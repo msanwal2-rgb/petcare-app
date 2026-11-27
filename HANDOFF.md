@@ -21,27 +21,54 @@ what landed.
 - **Phase 0** (`789edd0`): schema `006_monitoring` (applied to `petapp_dev`
   and `leash_review`), the partition and retention job, the trusted-proxy IP
   fix, `IRequestContext` and source detection.
-- **Phase 1** (the commit after): the request log — middleware → bounded
+- **Phase 1** (`1fc0798`): the request log — middleware → bounded
   queue → `RequestLogWriter` (binary `COPY` + hourly upsert); three admin
   routes under `/admin/monitoring/`; the **Monitoring** page (tiles, success
   and failure charts, p95, routes) and the **API requests** page; Recharts
   3.10.1 in its own chunk. No schema change.
+- **Phase 2** (the commit after): the error log — `UseExceptionHandler`
+  (500 in the envelope with `requestId`), `ErrorLogLoggerProvider` (Error and
+  Critical logs; jobs filed by category), `POST /client-errors` + the SPA's
+  route error page and global handlers, scrubbing, fingerprinting, the
+  **Errors** tab with resolve / ignore / reopen (audited; a resolved problem
+  reopens by itself). No schema change.
 
-1239 tests pass (1184 + 55); web build, `oxlint --deny-warnings` and `verify.sh` are clean.
+1274 tests pass (1239 + 35); web build, `oxlint --deny-warnings` and `verify.sh` are clean.
 
-**Next: Phase 2** — errors. A global exception handler that records the
-error and answers a 500 **in the envelope** (today an unhandled exception gets
-ASP.NET's default body). An `ILoggerProvider` that captures `Error`/`Critical`
-log entries (the jobs, the outbox, webhooks) — skipping the request log
-writer's own warning. `POST /api/v1/client-errors` for browser crashes (a
-React error boundary plus `window.onerror`/`unhandledrejection`), rate-limited,
-truncated, no user data. A fingerprint (error type + first frame in our code
-+ route) upserting `error_groups` beside each `error_events` row, queued and
-written off the request path like the request log. The Errors tab: groups
-with open/resolved/ignored (the status change audited), occurrences, links to
-the request by `requestId`. Admin only.
+**The brief for Phases 3–5, with a paste-in opener and the database notes
+(what 006 did, partitions, retention, how to write 007), is
+`MONITORING_PROMPT.md`.**
+
+**Next: Phase 3** — activity, the biggest phase. An `IActivityLog` writing
+`activity_events` **inside each action's own transaction** (like `IAuditLog`,
+never queued: an action and its record commit together or not at all),
+stamped from `IRequestContext` (IP, source, request id — Phase 0 built it for
+this). About 60 actions across every service: auth (signup, login, failed
+login, logout, reset, verify, guest claim), bookings and appointments (each
+status move, reschedule, the visit summary), availability saved (days
+opened/closed), profiles, pets, health records, orders, membership, adoption,
+messages and reviews, and the admin actions. `actorRole` and
+`subjectUserId` (the other party) on each. **A test that walks every
+POST/PATCH/DELETE endpoint and fails if one records nothing.** The Activity
+tab (filters: user — as actor or subject —, role, category, action, target,
+source, window; keyset on (`occurredAt`, id)) and an Activity section on the
+admin user page. Activity partitions exist already; rows land in the month's
+partition (or the default one, moved in by the job).
 
 **New traps from this session:**
+
+- **An unhandled exception no longer reaches ASP.NET's developer page** —
+  the exception handler answers first, in every environment. The exception
+  is still logged to the console (the handler middleware's own line) and
+  recorded in the Errors tab.
+- **`ErrorEndpointTests` adds a test-only controller** (`ThrowingController`,
+  `/api/v1/test-only/throw/{id}`) as an application part through
+  `WithWebHostBuilder`; the real app never has it.
+- **`LeashApp` turns the error log's writer off too**
+  (`Telemetry__Errors__WriterEnabled=false`); tests flush `IErrorLog`.
+- **The SPA's crash reporter must never call the API client** that throws
+  `ApiError`s — it uses its own fire-and-forget `fetch` (`api/clientErrors.ts`),
+  so a failing report cannot become another report.
 
 - **A cancelled request is not a server error.** A browser navigating away
   cancels its fetches; the cancellation surfaces as an exception, and the
@@ -190,7 +217,7 @@ rewritten without them on purpose.
 hardening, and an IIS deployment (`deploy/README.md`).
 
 ```bash
-cd API && dotnet test        # 1239 passing, ~7–13 min
+cd API && dotnet test        # 1274 passing, ~7–14 min
 cd web && npm run build && npx oxlint src --deny-warnings
 ./db/verify.sh               # must print ✓ IDENTICAL
 ```

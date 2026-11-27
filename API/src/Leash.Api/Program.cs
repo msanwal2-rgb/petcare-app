@@ -73,6 +73,12 @@ builder.Services.AddHostedService<Leash.Api.Jobs.TelemetryMaintenanceWorker>();
 // Safe on every instance — see Jobs/RequestLogWriter.cs.
 builder.Services.AddHostedService<Leash.Api.Jobs.RequestLogWriter>();
 
+// The error log (STATUS §3-MON, Phase 2): what is logged at Error or above is
+// captured (the jobs, the outbox, webhooks), and its writer drains the queue.
+// See Http/ErrorCapture.cs and Jobs/ErrorLogWriter.cs.
+builder.Services.AddSingleton<ILoggerProvider, ErrorLogLoggerProvider>();
+builder.Services.AddHostedService<Leash.Api.Jobs.ErrorLogWriter>();
+
 // ── CORS ─────────────────────────────────────────────────────────────────
 // Only for a deployment where the SPA is a separate site from this API (e.g.
 // the frontend on :8081, this on :8080). List the SPA's address(es):
@@ -101,6 +107,11 @@ app.UseForwardedHeaders();
 // Next, so it times the whole pipeline and sees that real address. Queues the
 // record and returns; never waits on the database. See Http/RequestLogMiddleware.cs.
 app.UseMiddleware<RequestLogMiddleware>();
+
+// Inside the request log, so it records the 500 this answers. An exception
+// that escapes is recorded in the error log and answered in the envelope, with
+// the request id to quote — never ASP.NET's default body. See Http/ErrorCapture.cs.
+app.UseExceptionHandler(new ExceptionHandlerOptions { ExceptionHandler = ApiExceptionHandler.HandleAsync });
 
 // Always in Development; elsewhere only while Swagger:Enabled is true
 // (appsettings.json ships it on so a review deployment can be checked from the

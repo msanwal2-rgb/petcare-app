@@ -33,7 +33,7 @@ Last updated: **2026-11-28**, Phase 0 of the admin monitoring dashboard (§3-MON
 | — | **Dashboards** (client, 2026-11-08) | ✅ Vet, caretaker and owner done — stats cards, an interactive calendar, the upcoming list, vet rescheduling; 4 endpoints, 66 tests. **Shelter not started.** See §3-D |
 | — | **Publishing availability** (2026-11-08) | ✅ An editor on the vet and caretaker profile pages; the booking calendar is a real month calendar; vet booking times fixed to the owner’s zone; 14 tests. See §3-AV |
 | — | **Guest booking** (2026-11-08) | ✅ Book a caretaker or vet without an account; claim it with an emailed set-password link; every booking now checked against the published calendar on the server; 3 endpoints, 100 tests. See §3-G |
-| — | **Admin monitoring** (client, 2026-11-28) | 🚧 **Phases 0–1 of 5 done**: schema `006`, the partition and retention job, the trusted-proxy IP fix; the request log, the Monitoring page (API charts, routes) and the API requests page; 3 endpoints. Phase 2 (errors) is next. See §3-MON |
+| — | **Admin monitoring** (client, 2026-11-28) | 🚧 **Phases 0–2 of 5 done**: schema `006`, the partition and retention job, the trusted-proxy IP fix; the request log, the Monitoring page and the API requests page; the error log (server crashes in the envelope, logged errors, browser crashes) and the Errors tab; 7 endpoints. Phase 3 (activity) is next. See §3-MON |
 
 **M0 → M1 → M2 are strictly sequential, and M2 comes before anything that
 touches data.**
@@ -153,6 +153,8 @@ GET    /admin/payments           POST  /admin/payments/{id}/refund     → finan
 GET    /admin/subscriptions      PATCH /admin/subscriptions/{id}        → finance
 GET    /admin/audit              GET /admin/settings   PATCH /admin/settings   → admin
 GET    /admin/monitoring/requests   /api-series   /api-routes             → admin (§3-MON)
+GET    /admin/monitoring/errors   /errors/{fingerprint}   PATCH /errors/{fingerprint}   → admin (§3-MON)
+POST   /client-errors                                      → public, rate-limited: the SPA's crash reports (§3-MON)
 ```
 
 Plus two background jobs in `Leash.Api/Jobs/`: `FulfilmentWorker` — hourly by
@@ -232,6 +234,7 @@ The route tree is the reference project's `app/` directory, path for path
 /plus  /account/membership     Leash Plus (M7)
 /dashboard/admin/*  the staff console (M9)               [guarded; roles in the API]
 /dashboard/admin/monitoring  /monitoring/requests  monitoring: charts, the request log  [admin only, §3-MON]
+/dashboard/admin/monitoring/errors  /errors/:fingerprint  the Errors tab           [admin only, §3-MON]
 ```
 
 Retired URLs redirect, carrying their query string: `/dashboard/pets`,
@@ -243,11 +246,14 @@ Shell, design system (`components/ui/`), session store, API client layer and the
 route guard are all in place. `web/src/types/index.ts` is the reference
 project's file, copied, with `PublicConfig.googleEnabled` added.
 
-### Tests — 1239 passing
+### Tests — 1274 passing
 
 | File | Covers |
 |---|---|
 | `TelemetryMaintenanceTests` | The monitoring tables' job (§3-MON): request days and activity months made ahead and only once (a leap day included), whole UTC days and months, stray default-partition rows moved in with their ids, request days dropped only once wholly past retention (the straddling day, the default, a hand-attached partition and activity all kept), batched retention of errors, groups, hourly rows and stray requests, retention from configuration, two runs at once, the histogram sum |
+| `ErrorLogTests` | The error log's write side (§3-MON, Phase 2): one fingerprint for one bug across ids, line numbers and async state-machine numbers, framework frames skipped, a different type/route/frame a different problem; a browser problem the same across builds (bundle hash) and browsers (Chrome/Firefox stacks); the message deciding only without a stack; the title; scrubbing emails, bearer tokens, JWTs, named secrets and long keys, and cutting long text; a flush writing occurrences and one group per problem with first/last seen and the latest title; **nothing secret stored anywhere**; a resolved problem reopening only after its resolution; an ignored one counting quietly; a full queue dropping and counting |
+| `ErrorMonitoringTests` | The Errors tab's service: admin only (customer and support/finance refused) for list, detail and status; the list last seen first and filtered by status, origin, text and window; paging without gaps; a problem's occurrences newest first and paged, users hit, the user joined; unknown → not found; resolve / reopen / ignore stamped and **audited in the same transaction** with actor and IP; the same status again changing and auditing nothing |
+| `ErrorEndpointTests` | Over HTTP: an unhandled exception a 500 **in the envelope** with `requestId` and nothing internal, **recorded exactly once**, against its route template and user, the request log holding the same 500; what an exception says scrubbed; each crash of one bug one problem; an error a background job logs recorded as `job` (a warning is not); a browser crash accepted (202), filed under its page template with the query redacted, with the user when signed in, 400 per bad field, 429 after 30; the Errors routes 401/403 (customer, support/finance), the wire shapes, resolve over PATCH, 404 for an unknown problem, 400 for a bad status or filter |
 | `MonitoringServiceTests` | The monitoring reads (§3-MON, Phase 1): admin only (customer, ops, support + finance refused, naming the role); the request log newest first and paged without gaps across shared timestamps, every filter and the window, the caller joined in, the default last day, the total capped at 10,000; the series bucket chosen by span (5 min / 1 h / 1 d), success and failure split, quiet buckets as zeros, the previous span, 5-minute points from the raw rows; the source filter; routes ranked with failures and latency; the p95 estimate and its buckets; a full queue dropping and counting; a flush adding to the hourly summary rather than replacing it |
 | `MonitoringEndpointTests` | The request log over HTTP: a call recorded with its route template, status, user, resolved IP and source; failures against their template; a native app's platform and version; secret query values redacted; **no body, password or bearer token stored anywhere**; health, preflights and pages not recorded; each flush adding to the hourly summary; a hung-up caller recorded as 499 and an escaped exception as 500 (and rethrown). The three admin routes: 401 anonymous, 403 for a customer and for support/finance staff naming "admin", the wire shapes, and every bad filter a 400 naming its field |
 | `RequestContextTests` | Source detection (§3-MON): the platform header against its list, the old mobile header, a browser by its own headers, a bare client as unknown; the app-version shape; the request context inside a request (IPv4-mapped address, truncated user agent) and outside one |
@@ -294,7 +300,7 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 
 ---
 
-## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — Phases 0–1 done
+## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — Phases 0–2 done
 
 The client asked for a monitoring area in the admin console with four
 sections: an **Overview** (API success and failure graphs, plus booking and
@@ -328,7 +334,7 @@ statement timeout. Charts read the hourly summaries, never the raw rows.
 |---|---|---|
 | **0** | Schema `006`, the trusted-proxy IP fix, the request context and source detection, the partition and retention job | ✅ **2026-11-28** |
 | **1** | Request logging (middleware → bounded queue → batched `COPY` + hourly upsert), the Requests tab, the two API charts | ✅ **2026-11-28** |
-| 2 | Global exception handler (500 in the envelope), error-log capture from `ILogger` and the jobs, browser errors (`POST /client-errors`, rate-limited), grouping, the Errors tab | next |
+| **2** | Global exception handler (500 in the envelope), error-log capture from `ILogger` and the jobs, browser errors (`POST /client-errors`, rate-limited), grouping, the Errors tab | ✅ **2026-11-28** |
 | 3 | `IActivityLog` in every service's transaction (~60 actions), a test that fails if a mutating endpoint records nothing, the Activity tab, the user timeline | |
 | 4 | Booking and money leaderboards, headline tiles. *Earned* = completed work at its recorded price; *Spent* = the ledger net of refunds plus completed care settled offline | |
 | 5 | Load test on a scratch database (10M requests, 2M actions; list < 150 ms, chart < 300 ms), the walk, the docs | |
@@ -371,6 +377,30 @@ page scrolls sideways. Tom (support + finance) has no monitoring tabs and the
 URL shows "Staff only". No console errors beyond the expected 401/403/404/400
 resources. **Every row the walks wrote was deleted** from `api_requests` and
 `api_stats_hourly`.
+
+### Phase 2 — errors (what landed)
+
+| | |
+|---|---|
+| **Server crashes** | `UseExceptionHandler` (inside the request log, so the log records the 500): an exception that escapes is recorded and answered **in the error envelope** — `{ error, requestId }`, the id to quote — never ASP.NET's default body and never anything about the exception. A caller that hung up is not recorded (499). Before this an unhandled exception got ASP.NET's default response and was recorded nowhere |
+| **Logged errors** | `ErrorLogLoggerProvider`: anything logged at Error or Critical is captured — inside a request as a `server` error of that route, outside one as a `job` filed under its logger category (the fulfilment job, the outbox, webhook handling). The exception handler's own "unhandled exception" line is skipped (one record per crash), and so is anything logged while the error log writes itself (`ErrorCapture.Suppress`), so a database outage cannot loop |
+| **Browser crashes** | `POST /api/v1/client-errors` — public (a crash can happen signed out; the user is attached when there is a session), **30 an hour per client**, validated (the page must be a path on this site), answered 202. The SPA reports from a route error page (replacing React Router's bare "Unexpected Application Error!", with Try again / Go home), `window.onerror` and `unhandledrejection`: at most 10 distinct errors per page load; never an `ApiError` (the request log has it), a network failure, an abort, the ResizeObserver notice, an opaque cross-origin "Script error." or an extension's error. The page is filed under its template (`/booking/b12` → `/booking/{id}`) with its query redacted |
+| **Scrubbed** | Before anything is stored, every message, stack, path and metadata value loses email addresses (`[email]`), bearer tokens, JWTs, the value after a secret-sounding name (`password=`, `token:`, `apiKey=`…) and long hex/base64 runs; then it is cut (message 2,000, stack 8,000). Tested by searching every stored column for a password, a token and an email |
+| **Grouping** | The fingerprint is origin + type + the first frame **in our code** (`Leash.…`; for the browser `function@file`) + route. Not the message, line numbers, async state-machine numbers or a bundle's content hash — so one bug stays one problem across ids, builds and browsers. With no stack, the message with anything containing a digit folded. The title is the latest wording |
+| **Status** | open → resolved / ignored → open. **A resolved problem reopens by itself** when it happens again *after* the resolution (an occurrence queued before the fix does not undo it); an ignored one keeps counting and stays quiet. Each change is audited in the same transaction (`error.resolve`, `error.ignore`, `error.reopen`); setting the status it already has changes and audits nothing |
+| **Writing** | Queued like the request log (2,000, drops and counts), written by `Jobs/ErrorLogWriter` a second later: the occurrences and one additive upsert per problem, in fingerprint order. `Telemetry:Errors:Enabled` / `:WriterEnabled` / `:QueueCapacity` |
+| **Reads (admin only)** | `GET /admin/monitoring/errors` (status, origin, title text, last-seen window; last seen first; keyset; capped total), `GET /admin/monitoring/errors/{fingerprint}` (the problem, signed-in users hit, occurrences newest first, keyset), `PATCH …/{fingerprint} { status }` (throttled like every console write). 404 for an unknown problem |
+| **Screens** | **Errors** tab (`/dashboard/admin/monitoring/errors`): Open / Resolved / Ignored / All, origin, search; each problem with its origin, route, last and first seen, count and status. A problem's page: Resolve / Ignore / Reopen, occurrences, users hit, first/last seen, the latest message and stack, every occurrence expandable to its own (and a browser's component stack). Admin only |
+
+**Walked** (headless Chrome, `petapp_dev`, my own API and Vite): a signed-out
+visitor on `/vets?token=…` threw two identical TypeErrors from timers and an
+unhandled rejection mentioning an email; three reports went out, the two
+TypeErrors were one problem, the token showed as `token=[redacted]` and the
+email as `[email]`. Priya resolved the TypeError (audited); the second run's
+crash reopened it by itself. 390 px: no sideways scroll. Tom has no Errors tab
+and the URL shows "Staff only". No console errors beyond signed-out `/me` 401s.
+**Everything the walks wrote was deleted** (error rows, request rows, the two
+audit rows, the walk's rate-limit hits).
 
 ---
 
@@ -1258,7 +1288,7 @@ because §4 requires the set ported in full, together, and reviewed once.
 
 | ❓ | **R7 — who may override the live-engagement refusal.** Built as the reference: the shelter, explicitly, after the dashboard names what is in the way; and any live booking or vet appointment refuses, not only boarding. If R7's "staff override" meant support staff only, it is a check in `AdoptionTransferService.CompleteAsync` and a button in the console. §3-M10 has the reasoning |
 | ❓ | **Four reference-screen gaps in adoption, left as the reference has them** (§3-M10; confirmed 2026-10-18 that the reference has every one — routes with no screen calling them, no paid-fee field, the same buttons, the same available-only search): no screen to create, publish or edit a listing, or to reverse an adoption (the API does all of it); the applicant's page cannot show that the fee is paid (would need `paymentStatus` on the applicant's view of an application — an API change); "Approve" offered on a brand-new application (always a 409) and "Decline" hidden once approved; "Not yet listed" includes animals whose listing is pending. The client chooses in `NEXT_PROMPT.md` §1 (D2) |
-| ⚠ | **Monitoring is Phase 1 of 5** (§3-MON): API requests are recorded and shown; errors and activity are not recorded yet. Phase 2 (errors) is next |
+| ⚠ | **Monitoring is Phase 2 of 5** (§3-MON): API requests and errors are recorded and shown; business activity is not recorded yet. Phase 3 (activity) is next |
 | ⚠ | **`npm audit --audit-level=high` fails on two findings that predate §3-MON**: `vite` 8.3.0 (fixed in a patch release, `npm audit fix`) and `zod` 3.x (fixed only in 4.x, a breaking upgrade for the forms). CI runs that audit, so the next push fails there until they are dealt with. Not changed: the zod upgrade wants its own pass over every form schema |
 | ⚠ | **No payment has ever gone through Stripe — in this build or in the reference.** Checked 2026-10-18: the reference had real Stripe code but ran `LEASH_PAYMENTS=demo` with no keys; this build is the same (`Payments:Provider` unset → demo, no keys, the publishable key empty in `config.js`). Orders, Leash Plus, the adoption fee, refunds and the webhook are tested with fakes and Stripe.net's signature check only. Going live is configuration (`deploy/README.md` §4) plus a test-mode purchase of each kind — `NEXT_PROMPT.md` §3 A |
 ---

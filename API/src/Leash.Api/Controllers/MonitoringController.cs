@@ -17,7 +17,7 @@ namespace Leash.Api.Controllers;
 [ApiController]
 [Route("api/v1/admin/monitoring")]
 [Authorize]
-public sealed class MonitoringController(IMonitoringService monitoring) : ControllerBase
+public sealed class MonitoringController(IMonitoringService monitoring, IRateLimitService rateLimits) : ControllerBase
 {
     /// <summary>GET /admin/monitoring/requests → ApiRequestPage — the request log, newest first.</summary>
     [HttpGet("requests")]
@@ -34,8 +34,36 @@ public sealed class MonitoringController(IMonitoringService monitoring) : Contro
     public async Task<IActionResult> Routes([FromQuery] ApiStatsQuery query, CancellationToken ct)
         => Respond(await monitoring.ApiRoutesAsync(User.RequireUserId(), query, Ids.Now(), ct));
 
-    private IActionResult Respond<T>((T? Value, AdminRefusal? Refusal) result)
-        => result.Refusal is null
-            ? Ok(result.Value)
-            : ApiResults.Forbidden(result.Refusal.Message);   // the only refusal a read has: not an admin (D2)
+    // ── Errors (Phase 2) ─────────────────────────────────────────────────
+
+    /// <summary>GET /admin/monitoring/errors → ErrorGroupPage — the problems, last seen first.</summary>
+    [HttpGet("errors")]
+    public async Task<IActionResult> Errors([FromQuery] ErrorGroupQuery query, CancellationToken ct)
+        => Respond(await monitoring.ListErrorGroupsAsync(User.RequireUserId(), query, Ids.Now(), ct));
+
+    /// <summary>GET /admin/monitoring/errors/{fingerprint} → ErrorGroupDetailDto — a problem and its occurrences.</summary>
+    [HttpGet("errors/{fingerprint}")]
+    public async Task<IActionResult> Error(string fingerprint, [FromQuery] ErrorEventQuery query, CancellationToken ct)
+        => Respond(await monitoring.GetErrorGroupAsync(User.RequireUserId(), fingerprint, query, ct));
+
+    /// <summary>PATCH /admin/monitoring/errors/{fingerprint} <c>{ status }</c> → ErrorGroupDto. Audited.</summary>
+    [HttpPatch("errors/{fingerprint}")]
+    public async Task<IActionResult> SetErrorStatus(
+        string fingerprint, [FromBody] ErrorStatusRequest request, CancellationToken ct)
+    {
+        var verdict = await rateLimits.ConsumeAsync(RateLimits.AdminWrite, $"uid:{User.RequireUserId()}", ct);
+        if (!verdict.Allowed)
+            return ApiResults.TooManyRequests(verdict.Message ?? "Too many requests", verdict.Limit);
+
+        var ip = ClientIp.Of(HttpContext) ?? "";
+        var actor = new StaffActor(User.RequireUserId(), ip.Length > 100 ? ip[..100] : ip);
+        return Respond(await monitoring.SetErrorStatusAsync(actor, fingerprint, request.Status!, ct));
+    }
+
+    private IActionResult Respond<T>((T? Value, AdminRefusal? Refusal) result) => result.Refusal switch
+    {
+        null => Ok(result.Value),
+        { Kind: AdminFailure.NotFound } refusal => ApiResults.NotFound(refusal.Message),
+        var refusal => ApiResults.Forbidden(refusal.Message),   // not an admin (D2)
+    };
 }

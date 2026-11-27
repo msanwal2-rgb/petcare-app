@@ -279,6 +279,7 @@ One shape, everywhere. `Leash.Api/Http/ApiResults.cs`.
 | 404 | `NotFound` | — |
 | 409 | `Conflict(msg, extra)` | Illegal transition, or no longer satisfiable |
 | 429 | `TooManyRequests(msg, limit)` | Rate limited |
+| 500 | *(the exception handler)* | An exception escaped: `{ error, requestId }`, recorded in the error log. Never thrown on purpose — answer a refusal with one of the above |
 | 502 | `BadGateway(msg, extra)` | Payment provider failed |
 | 503 | `Unavailable` | Feature not configured / switched off |
 
@@ -409,7 +410,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1239 tests, ~7–13m
+cd API && dotnet test          # 1274 tests, ~7–14m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL
@@ -464,6 +465,7 @@ production (double underscore for nesting: `ConnectionStrings__Default`).
 | `Payments:Stripe:SecretKey` | Stripe secret key. Environment variable only |
 | `Payments:Stripe:WebhookSecret` | The webhook endpoint's signing secret. **Unset ⇒ every webhook is a 403** |
 | `Telemetry:Requests:Enabled` / `:WriterEnabled` / `:QueueCapacity` | The request log (STATUS §3-MON): the middleware and its writer (default on), only the writer (the tests turn it off and flush by hand), and how many records may wait before new ones are dropped (10,000). Safe on every instance |
+| `Telemetry:Errors:Enabled` / `:WriterEnabled` / `:QueueCapacity` | The error log (STATUS §3-MON): capturing logged errors and its writer (default on; the exception handler's 500 answer does not depend on it), only the writer (off in the tests), and the queue (2,000) |
 | `Network:TrustedProxies` | Addresses or CIDR networks of proxies allowed to say who the client was in `X-Forwarded-For`. Loopback is always trusted. **A value that does not parse refuses to start.** `Http/NetworkSetup.cs` |
 | `Telemetry:Maintenance:Enabled` / `:IntervalMinutes` | The monitoring tables' partition and retention job (default on, 360). Safe on every instance |
 | `Telemetry:Retention:ApiRequestDays` / `:ErrorDays` / `:HourlyStatsMonths` | 30 / 90 / 13 (owner, 2026-11-28). Activity is never trimmed |

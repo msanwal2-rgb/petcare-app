@@ -95,6 +95,15 @@ public static class RateLimits
         "admin-write", 120, TimeSpan.FromHours(1),
         "Too many administrative changes in a short time.");
 
+    /// <summary>
+    /// Browser crash reports, per client (STATUS §3-MON, Phase 2). The SPA sends
+    /// at most a few per page load; this only stops a loop, or somebody filling
+    /// the error log on purpose.
+    /// </summary>
+    public static readonly RateLimitRule ClientErrors = new(
+        "client-errors", 30, TimeSpan.FromHours(1),
+        "Too many error reports.");
+
     public static readonly RateLimitRule Checkout = new(
         "checkout", 10, TimeSpan.FromHours(1),
         "Too many checkout attempts. Try again shortly.");

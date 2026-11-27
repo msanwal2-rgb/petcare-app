@@ -156,6 +156,7 @@ public static class DependencyInjection
         // API's RequestLogWriter; the reads are admin only (StaffGate).
         services.AddSingleton<IMonitoringRepository, MonitoringRepository>();
         services.AddSingleton<IApiRequestLog, ApiRequestLog>();
+        services.AddSingleton<IErrorLog, ErrorLog>();
         services.AddSingleton<IMonitoringService, MonitoringService>();
 
         // ── Supporting ───────────────────────────────────────────────────

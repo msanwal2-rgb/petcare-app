@@ -277,6 +277,215 @@ public sealed class MonitoringRepository(NpgsqlDataSource db) : IMonitoringRepos
         return rows;
     }
 
+    // ── Errors (Phase 2) ─────────────────────────────────────────────────
+
+    private const string GroupColumns =
+        """
+        g.fingerprint AS "Fingerprint", g.origin AS "Origin", g.title AS "Title",
+        g."exceptionType" AS "ExceptionType", g."routeTemplate" AS "RouteTemplate", g.status AS "Status",
+        g."eventCount" AS "EventCount", g."firstSeenAt" AS "FirstSeenAt", g."lastSeenAt" AS "LastSeenAt",
+        g."resolvedAt" AS "ResolvedAt", g."resolvedBy" AS "ResolvedBy",
+        u.name AS "ResolvedByName", u.email AS "ResolvedByEmail"
+        """;
+
+    public async Task WriteErrorsAsync(
+        IReadOnlyList<ErrorEventWrite> events, IReadOnlyList<ErrorGroupDelta> groups, CancellationToken ct = default)
+    {
+        if (events.Count == 0) return;
+
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+
+        // Errors are few, so a plain multi-row INSERT rather than COPY.
+        await conn.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO error_events (fingerprint, "occurredAt", origin, level, "exceptionType", message, "stackTrace",
+                                      method, "routeTemplate", path, status, "userId", ip, "userAgent", source,
+                                      "appVersion", "requestId", metadata)
+            VALUES (@Fingerprint, @OccurredAt, @Origin, @Level, @ExceptionType, @Message, @StackTrace,
+                    @Method, @Route, @Path, @Status, @UserId, CAST(@Ip AS inet), @UserAgent, @Source,
+                    @AppVersion, @RequestId, CAST(@Metadata AS jsonb))
+            """,
+            events.Select(e => new
+            {
+                e.Fingerprint, e.OccurredAt, e.Origin, e.Level, e.ExceptionType, e.Message, e.StackTrace,
+                e.Method, e.Route, e.Path, e.Status, e.UserId,
+                Ip = e.Ip is not null && IPAddress.TryParse(e.Ip, out _) ? e.Ip : null,
+                e.UserAgent, e.Source, e.AppVersion, e.RequestId, e.Metadata,
+            }),
+            tx, cancellationToken: ct));
+
+        // Counts are added, never replaced. A resolved problem reopens only
+        // when this batch saw it after the resolution — an occurrence queued
+        // before the fix shipped must not undo it. An ignored one stays so.
+        await conn.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO error_groups (fingerprint, origin, title, "exceptionType", "routeTemplate", status,
+                                      "eventCount", "firstSeenAt", "lastSeenAt")
+            VALUES (@Fingerprint, @Origin, @Title, @ExceptionType, @Route, 'open', @Count, @FirstSeenAt, @LastSeenAt)
+            ON CONFLICT (fingerprint) DO UPDATE SET
+              "eventCount" = error_groups."eventCount" + EXCLUDED."eventCount",
+              "firstSeenAt" = LEAST(error_groups."firstSeenAt", EXCLUDED."firstSeenAt"),
+              "lastSeenAt" = GREATEST(error_groups."lastSeenAt", EXCLUDED."lastSeenAt"),
+              title = CASE WHEN EXCLUDED."lastSeenAt" >= error_groups."lastSeenAt"
+                           THEN EXCLUDED.title ELSE error_groups.title END,
+              status = CASE WHEN error_groups.status = 'resolved' AND EXCLUDED."lastSeenAt" > error_groups."resolvedAt"
+                            THEN 'open' ELSE error_groups.status END,
+              "resolvedBy" = CASE WHEN error_groups.status = 'resolved' AND EXCLUDED."lastSeenAt" > error_groups."resolvedAt"
+                                  THEN NULL ELSE error_groups."resolvedBy" END,
+              "resolvedAt" = CASE WHEN error_groups.status = 'resolved' AND EXCLUDED."lastSeenAt" > error_groups."resolvedAt"
+                                  THEN NULL ELSE error_groups."resolvedAt" END
+            """,
+            groups, tx, cancellationToken: ct));
+
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task<(IReadOnlyList<ErrorGroupEntity> Rows, string? NextCursor, int Total)> ListErrorGroupsAsync(
+        ErrorGroupQuery query, int limit, int countCap, CancellationToken ct = default)
+    {
+        var where = new List<string> { "TRUE" };
+        var args = new DynamicParameters();
+
+        if (query.Status is { } status) { where.Add("g.status = @status"); args.Add("status", status); }
+        if (query.Origin is { } origin) { where.Add("g.origin = @origin"); args.Add("origin", origin); }
+        if (!string.IsNullOrWhiteSpace(query.Q))
+        {
+            where.Add(@"g.title ILIKE @q ESCAPE '\'");
+            args.Add("q", "%" + query.Q.Trim().Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%");
+        }
+        if (query.From is { } from) { where.Add("g.\"lastSeenAt\" >= @from"); args.Add("from", from); }
+        if (query.To is { } to) { where.Add("g.\"lastSeenAt\" < @to"); args.Add("to", to); }
+
+        var filter = string.Join(" AND ", where);
+
+        var keyset = "TRUE";
+        if (Cursor.DecodeParts(query.Cursor, 2) is [var atRaw, var afterFingerprint]
+            && DateTimeOffset.TryParse(atRaw, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at))
+        {
+            keyset = "(g.\"lastSeenAt\", g.fingerprint) < (@at, @afterFingerprint)";
+            args.Add("at", at);
+            args.Add("afterFingerprint", afterFingerprint);
+        }
+        args.Add("take", limit + 1);
+        args.Add("countLimit", countCap + 1);
+
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition(ReadTimeout, transaction: tx, cancellationToken: ct));
+
+        var rows = (await conn.QueryAsync<ErrorGroupEntity>(new CommandDefinition(
+            $"""
+             SELECT {GroupColumns}
+             FROM error_groups g LEFT JOIN users u ON u.id = g."resolvedBy"
+             WHERE {filter} AND {keyset}
+             ORDER BY g."lastSeenAt" DESC, g.fingerprint DESC
+             LIMIT @take
+             """, args, tx, cancellationToken: ct))).ToList();
+
+        var total = await conn.ExecuteScalarAsync<int>(new CommandDefinition(
+            $"SELECT count(*)::int FROM (SELECT 1 FROM error_groups g WHERE {filter} LIMIT @countLimit) capped",
+            args, tx, cancellationToken: ct));
+
+        await tx.CommitAsync(ct);
+
+        string? next = null;
+        if (rows.Count > limit)
+        {
+            rows.RemoveAt(rows.Count - 1);
+            var last = rows[^1];
+            next = Cursor.EncodeParts(
+                last.LastSeenAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture), last.Fingerprint);
+        }
+
+        return (rows, next, total);
+    }
+
+    public async Task<ErrorGroupEntity?> GetErrorGroupAsync(
+        string fingerprint, ITransactionScope? scope = null, CancellationToken ct = default)
+    {
+        await using var session = await DbSession.OpenAsync(db, scope, ct);
+        return await session.Connection.QuerySingleOrDefaultAsync<ErrorGroupEntity>(new CommandDefinition(
+            $"""
+             SELECT {GroupColumns}
+             FROM error_groups g LEFT JOIN users u ON u.id = g."resolvedBy"
+             WHERE g.fingerprint = @fingerprint
+             {(scope is null ? "" : "FOR UPDATE OF g")}
+             """,
+            new { fingerprint }, session.Transaction, cancellationToken: ct));
+    }
+
+    public async Task<(IReadOnlyList<ErrorEventEntity> Rows, string? NextCursor)> ListErrorEventsAsync(
+        string fingerprint, string? cursor, int limit, CancellationToken ct = default)
+    {
+        var args = new DynamicParameters();
+        args.Add("fingerprint", fingerprint);
+        args.Add("take", limit + 1);
+
+        var keyset = "TRUE";
+        if (Cursor.DecodeParts(cursor, 2) is [var atRaw, var idRaw]
+            && DateTimeOffset.TryParse(atRaw, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at)
+            && long.TryParse(idRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var afterId))
+        {
+            keyset = "(e.\"occurredAt\", e.id) < (@at, @afterId)";
+            args.Add("at", at);
+            args.Add("afterId", afterId);
+        }
+
+        await using var conn = await db.OpenConnectionAsync(ct);
+        var rows = (await conn.QueryAsync<ErrorEventEntity>(new CommandDefinition(
+            $"""
+             SELECT e.id AS "Id", e."occurredAt" AS "OccurredAt", e.level AS "Level",
+                    e."exceptionType" AS "ExceptionType", e.message AS "Message", e."stackTrace" AS "StackTrace",
+                    e.method AS "Method", e."routeTemplate" AS "RouteTemplate", e.path AS "Path",
+                    e.status::int AS "Status", e."userId" AS "UserId", u.name AS "UserName", u.email AS "UserEmail",
+                    host(e.ip) AS "Ip", e."userAgent" AS "UserAgent", e.source AS "Source",
+                    e."appVersion" AS "AppVersion", e."requestId" AS "RequestId", e.metadata::text AS "Metadata"
+             FROM error_events e LEFT JOIN users u ON u.id = e."userId"
+             WHERE e.fingerprint = @fingerprint AND {keyset}
+             ORDER BY e."occurredAt" DESC, e.id DESC
+             LIMIT @take
+             """, args, cancellationToken: ct))).ToList();
+
+        string? next = null;
+        if (rows.Count > limit)
+        {
+            rows.RemoveAt(rows.Count - 1);
+            var last = rows[^1];
+            next = Cursor.EncodeParts(
+                last.OccurredAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+                last.Id.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return (rows, next);
+    }
+
+    public async Task<int> UsersAffectedAsync(string fingerprint, CancellationToken ct = default)
+    {
+        await using var conn = await db.OpenConnectionAsync(ct);
+        return await conn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT count(DISTINCT \"userId\")::int FROM error_events WHERE fingerprint = @fingerprint",
+            new { fingerprint }, cancellationToken: ct));
+    }
+
+    public async Task SetErrorStatusAsync(
+        string fingerprint, string status, DateTimeOffset at, string byUserId,
+        ITransactionScope scope, CancellationToken ct = default)
+    {
+        await using var session = await DbSession.OpenAsync(db, scope, ct);
+        await session.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE error_groups SET
+              status = @status,
+              "resolvedAt" = CASE WHEN @status = 'resolved' THEN @at ELSE NULL END,
+              "resolvedBy" = CASE WHEN @status = 'resolved' THEN @byUserId ELSE NULL END
+            WHERE fingerprint = @fingerprint
+            """,
+            new { fingerprint, status, at, byUserId }, session.Transaction, cancellationToken: ct));
+    }
+
     /// <summary>
     /// <c>ARRAY[count(*) FILTER (WHERE d &lt;= 10), count(*) FILTER (WHERE d &gt; 10 AND d &lt;= 25), …]</c>
     /// over <see cref="LatencyBuckets.UpperBoundsMs"/> — the same buckets the

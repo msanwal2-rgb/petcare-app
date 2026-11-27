@@ -6,6 +6,8 @@ import HomePage from "./pages/HomePage";
 import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
 import NotFoundPage from "./pages/NotFoundPage";
+// Not lazy: it must render when loading a lazy page is what failed.
+import RouteErrorPage from "./components/RouteErrorPage";
 import {
   ForgotPasswordPage,
   ResetPasswordPage,
@@ -52,6 +54,8 @@ import {
   AdminSettingsPage,
   AdminMonitoringPage,
   AdminRequestsPage,
+  AdminErrorsPage,
+  AdminErrorDetailPage,
 } from "./lazyPages";
 
 
@@ -81,6 +85,8 @@ import {
 export const router = createBrowserRouter([
   {
     element: <AppShell />,
+    // A page that throws while rendering lands here, reported (STATUS §3-MON).
+    errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <HomePage /> },
 
@@ -313,6 +319,8 @@ export const router = createBrowserRouter([
       { path: "dashboard/admin/settings", element: <RequireAuth><AdminSettingsPage /></RequireAuth> },
       { path: "dashboard/admin/monitoring", element: <RequireAuth><AdminMonitoringPage /></RequireAuth> },
       { path: "dashboard/admin/monitoring/requests", element: <RequireAuth><AdminRequestsPage /></RequireAuth> },
+      { path: "dashboard/admin/monitoring/errors", element: <RequireAuth><AdminErrorsPage /></RequireAuth> },
+      { path: "dashboard/admin/monitoring/errors/:fingerprint", element: <RequireAuth><AdminErrorDetailPage /></RequireAuth> },
 
       { path: "*", element: <NotFoundPage /> },
     ],

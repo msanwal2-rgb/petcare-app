@@ -17,6 +17,37 @@ public interface IMonitoringService
 
     Task<(ApiRoutesDto? Routes, AdminRefusal? Refusal)> ApiRoutesAsync(
         string callerId, ApiStatsQuery query, DateTimeOffset now, CancellationToken ct = default);
+
+    // ── Errors (Phase 2) ─────────────────────────────────────────────────
+
+    Task<(ErrorGroupPage? Page, AdminRefusal? Refusal)> ListErrorGroupsAsync(
+        string callerId, ErrorGroupQuery query, DateTimeOffset now, CancellationToken ct = default);
+
+    /// <summary>A problem with a page of its occurrences. NotFound for an unknown fingerprint.</summary>
+    Task<(ErrorGroupDetailDto? Detail, AdminRefusal? Refusal)> GetErrorGroupAsync(
+        string callerId, string fingerprint, ErrorEventQuery query, CancellationToken ct = default);
+
+    /// <summary>
+    /// Resolve, ignore or reopen a problem — audited in the same transaction
+    /// (<c>error.resolve</c>, <c>error.ignore</c>, <c>error.reopen</c>). Setting
+    /// the status it already has changes and audits nothing.
+    /// </summary>
+    Task<(ErrorGroupDto? Group, AdminRefusal? Refusal)> SetErrorStatusAsync(
+        StaffActor actor, string fingerprint, string status, CancellationToken ct = default);
+}
+
+/// <summary>
+/// The error log's write side (Phase 2), the same shape as
+/// <see cref="IApiRequestLog"/>: a bounded queue that drops and counts rather
+/// than waits, drained by a background writer. Everything is scrubbed and
+/// fingerprinted at flush, off the request path.
+/// </summary>
+public interface IErrorLog
+{
+    bool TryEnqueue(ErrorRecord error);
+    Task<int> FlushAsync(CancellationToken ct = default);
+    ValueTask<bool> WaitForWorkAsync(CancellationToken ct = default);
+    long Dropped { get; }
 }
 
 /// <summary>

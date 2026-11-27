@@ -111,3 +111,26 @@ export function statusTone(status: number): "active" | "muted" | "pending" | "fa
   if (status >= 300) return "muted";
   return "active";
 }
+
+const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+
+/** "3 minutes ago", "yesterday" — for when something was last seen. */
+export function timeAgo(iso: string, now = Date.now()): string {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
+  const abs = Math.abs(seconds);
+  if (abs < 45) return "just now";
+  if (abs < 3_600) return RELATIVE.format(Math.round(seconds / 60), "minute");
+  if (abs < 86_400) return RELATIVE.format(Math.round(seconds / 3_600), "hour");
+  if (abs < 30 * 86_400) return RELATIVE.format(Math.round(seconds / 86_400), "day");
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+export const ORIGIN_LABEL: Record<string, string> = {
+  server: "Server",
+  job: "Background job",
+  browser: "Browser",
+};
+
+export function errorStatusTone(status: string): "failed" | "done" | "muted" {
+  return status === "open" ? "failed" : status === "resolved" ? "done" : "muted";
+}

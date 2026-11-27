@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Models.Entities;
 using Leash.Core.Models.Enums;
+using Leash.Core.Persistence;
 using Leash.Core.Repositories.Interfaces;
 using Leash.Core.Services.Interfaces;
 using Microsoft.Extensions.Configuration;
@@ -59,7 +60,9 @@ public static class LatencyBuckets
 public sealed class MonitoringService(
     IMonitoringRepository repository,
     StaffGate gate,
-    IApiRequestLog requestLog) : IMonitoringService
+    IApiRequestLog requestLog,
+    IUnitOfWork unitOfWork,
+    IAuditLog audit) : IMonitoringService
 {
     private const int CountCap = 10_000;
     private const int RouteTake = 50;
@@ -121,6 +124,65 @@ public sealed class MonitoringService(
             r.Method, r.Route, r.Requests, r.ClientErrors, r.ServerErrors,
             Average(r.DurationSum, r.Requests), LatencyBuckets.P95(r.Buckets, r.DurationMax), r.DurationMax))]), null);
     }
+
+    // ── Errors (Phase 2) ─────────────────────────────────────────────────
+
+    public async Task<(ErrorGroupPage? Page, AdminRefusal? Refusal)> ListErrorGroupsAsync(
+        string callerId, ErrorGroupQuery query, DateTimeOffset now, CancellationToken ct = default)
+    {
+        if (await gate.RequireAsync(callerId, StaffRoles.Admin, ct) is { } refusal) return (null, refusal);
+
+        var limit = Math.Clamp(query.Limit ?? 50, 1, 100);
+        var (rows, next, total) = await repository.ListErrorGroupsAsync(query, limit, CountCap, ct);
+
+        return (new ErrorGroupPage(
+            [.. rows.Select(r => r.ToDto())], next, Math.Min(total, CountCap), total > CountCap), null);
+    }
+
+    public async Task<(ErrorGroupDetailDto? Detail, AdminRefusal? Refusal)> GetErrorGroupAsync(
+        string callerId, string fingerprint, ErrorEventQuery query, CancellationToken ct = default)
+    {
+        if (await gate.RequireAsync(callerId, StaffRoles.Admin, ct) is { } refusal) return (null, refusal);
+
+        var group = await repository.GetErrorGroupAsync(fingerprint, ct: ct);
+        if (group is null) return (null, NoSuchError);
+
+        var limit = Math.Clamp(query.Limit ?? 20, 1, 100);
+        var (events, next) = await repository.ListErrorEventsAsync(fingerprint, query.Cursor, limit, ct);
+        var users = await repository.UsersAffectedAsync(fingerprint, ct);
+
+        return (new ErrorGroupDetailDto(group.ToDto(), users, [.. events.Select(e => e.ToDto())], next), null);
+    }
+
+    public async Task<(ErrorGroupDto? Group, AdminRefusal? Refusal)> SetErrorStatusAsync(
+        StaffActor actor, string fingerprint, string status, CancellationToken ct = default)
+    {
+        if (await gate.RequireAsync(actor.UserId, StaffRoles.Admin, ct) is { } refusal) return (null, refusal);
+
+        await using var scope = await unitOfWork.BeginAsync(ct);
+
+        var group = await repository.GetErrorGroupAsync(fingerprint, scope, ct);
+        if (group is null) return (null, NoSuchError);
+        if (group.Status == status) return (group.ToDto(), null);
+
+        await repository.SetErrorStatusAsync(fingerprint, status, Ids.Now(), actor.UserId, scope, ct);
+
+        var action = status switch
+        {
+            ErrorStatuses.Resolved => "error.resolve",
+            ErrorStatuses.Ignored => "error.ignore",
+            _ => "error.reopen",
+        };
+        await audit.RecordAsync(
+            actor, action, "error_group", fingerprint, $"Marked \"{group.Title}\" {status}",
+            new { from = group.Status, to = status }, scope, ct);
+
+        var updated = await repository.GetErrorGroupAsync(fingerprint, scope, ct);
+        await scope.CommitAsync(ct);
+        return (updated!.ToDto(), null);
+    }
+
+    private static readonly AdminRefusal NoSuchError = new(AdminFailure.NotFound, "No such error.");
 
     /// <summary>
     /// Five-minute buckets from the raw requests up to six hours; hourly from

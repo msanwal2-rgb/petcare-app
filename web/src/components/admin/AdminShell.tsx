@@ -37,6 +37,7 @@ const SECTIONS: { href: string; label: string; role: ConsoleRole; exact?: boolea
   { href: "/dashboard/admin/settings", label: "Settings", role: "admin" },
   // Monitoring is admin only (owner, 2026-11-28) — STATUS §3-MON.
   { href: "/dashboard/admin/monitoring", label: "Monitoring", role: "admin", exact: true },
+  { href: "/dashboard/admin/monitoring/errors", label: "Errors", role: "admin" },
   { href: "/dashboard/admin/monitoring/requests", label: "API requests", role: "admin" },
 ];
 

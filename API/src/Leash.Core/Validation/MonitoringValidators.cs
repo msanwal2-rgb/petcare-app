@@ -79,3 +79,63 @@ public sealed class ApiStatsQueryValidator : AbstractValidator<ApiStatsQuery>
             .WithMessage("Source is web, ios, android, mobile or unknown").OverridePropertyName("source");
     }
 }
+
+// ── Errors (Phase 2) ─────────────────────────────────────────────────────
+
+public sealed class ClientErrorReportValidator : AbstractValidator<ClientErrorReport>
+{
+    public ClientErrorReportValidator()
+    {
+        RuleFor(r => r.Message).NotEmpty().WithMessage("Say what went wrong")
+            .MaximumLength(4_000).OverridePropertyName("message");
+
+        // A path on this site, never a full URL: the page is recorded, and a
+        // report must not be able to plant a link to somewhere else.
+        RuleFor(r => r.Page).NotEmpty().WithMessage("Which page it happened on")
+            .Must(p => p!.StartsWith('/') && !p.StartsWith("//", StringComparison.Ordinal))
+            .WithMessage("A path on this site, starting with /")
+            .MaximumLength(2_000).OverridePropertyName("page");
+
+        RuleFor(r => r.Name!).MaximumLength(200).When(r => r.Name is not null).OverridePropertyName("name");
+        RuleFor(r => r.Stack!).MaximumLength(16_000).When(r => r.Stack is not null).OverridePropertyName("stack");
+        RuleFor(r => r.ComponentStack!).MaximumLength(8_000).When(r => r.ComponentStack is not null)
+            .OverridePropertyName("componentStack");
+        RuleFor(r => r.AppVersion!).MaximumLength(32).When(r => r.AppVersion is not null).OverridePropertyName("appVersion");
+    }
+}
+
+public sealed class ErrorGroupQueryValidator : AbstractValidator<ErrorGroupQuery>
+{
+    public ErrorGroupQueryValidator()
+    {
+        RuleFor(q => q.Status!).Must(s => ErrorStatuses.All.Contains(s)).When(q => q.Status is not null)
+            .WithMessage("Status is open, resolved or ignored").OverridePropertyName("status");
+        RuleFor(q => q.Origin!).Must(o => ErrorOrigins.All.Contains(o)).When(q => q.Origin is not null)
+            .WithMessage("Origin is server, job or browser").OverridePropertyName("origin");
+        RuleFor(q => q.Q!).MaximumLength(200).When(q => q.Q is not null).OverridePropertyName("q");
+        RuleFor(q => q.To).Must((q, to) => q.From is not { } from || to is not { } end || end > from)
+            .WithMessage("The window must end after it starts").OverridePropertyName("to");
+        RuleFor(q => q.Limit!.Value).InclusiveBetween(1, 100).When(q => q.Limit is not null)
+            .WithMessage("Limit is 1 to 100").OverridePropertyName("limit");
+        RuleFor(q => q.Cursor!).MaximumLength(500).When(q => q.Cursor is not null).OverridePropertyName("cursor");
+    }
+}
+
+public sealed class ErrorEventQueryValidator : AbstractValidator<ErrorEventQuery>
+{
+    public ErrorEventQueryValidator()
+    {
+        RuleFor(q => q.Limit!.Value).InclusiveBetween(1, 100).When(q => q.Limit is not null)
+            .WithMessage("Limit is 1 to 100").OverridePropertyName("limit");
+        RuleFor(q => q.Cursor!).MaximumLength(500).When(q => q.Cursor is not null).OverridePropertyName("cursor");
+    }
+}
+
+public sealed class ErrorStatusRequestValidator : AbstractValidator<ErrorStatusRequest>
+{
+    public ErrorStatusRequestValidator()
+    {
+        RuleFor(r => r.Status).NotEmpty().Must(s => ErrorStatuses.All.Contains(s!))
+            .WithMessage("Status is open, resolved or ignored").OverridePropertyName("status");
+    }
+}

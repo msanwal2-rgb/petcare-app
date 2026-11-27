@@ -2,7 +2,7 @@
  * The admin monitoring area (STATUS §3-MON) — admin only; the API checks the
  * role on every call and answers 403 otherwise.
  */
-import { getJson, qs } from "./_client";
+import { getJson, patchJson, qs } from "./_client";
 
 export const API_SOURCES = ["web", "ios", "android", "mobile", "unknown"] as const;
 export type ApiSource = (typeof API_SOURCES)[number];
@@ -124,4 +124,93 @@ export interface ApiRouteStat {
 /** GET /admin/monitoring/api-routes -> the 50 busiest routes. */
 export function getApiRoutes(filters: ApiStatsFilters): Promise<{ items: ApiRouteStat[] }> {
   return getJson<{ items: ApiRouteStat[] }>(`/admin/monitoring/api-routes${qs({ ...filters })}`);
+}
+
+/* ── Errors (Phase 2) ───────────────────────────────────────────── */
+
+export const ERROR_ORIGINS = ["server", "job", "browser"] as const;
+export type ErrorOrigin = (typeof ERROR_ORIGINS)[number];
+
+export const ERROR_STATUSES = ["open", "resolved", "ignored"] as const;
+export type ErrorStatus = (typeof ERROR_STATUSES)[number];
+
+/** One problem: every occurrence with the same fingerprint. */
+export interface ErrorGroup {
+  fingerprint: string;
+  origin: ErrorOrigin;
+  title: string;
+  exceptionType: string;
+  /** Route template, page template or logger category. */
+  route: string;
+  status: ErrorStatus;
+  eventCount: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  resolvedAt: string | null;
+  resolvedBy: MonitoringUser | null;
+}
+
+export interface ErrorGroupPage {
+  items: ErrorGroup[];
+  nextCursor: string | null;
+  total: number;
+  totalCapped: boolean;
+}
+
+/** One occurrence. Message, stack and path arrive scrubbed of emails, tokens and passwords. */
+export interface ErrorEvent {
+  id: number;
+  occurredAt: string;
+  level: string;
+  exceptionType: string;
+  message: string;
+  stackTrace: string;
+  method: string;
+  route: string;
+  path: string;
+  status: number | null;
+  user: MonitoringUser | null;
+  ip: string | null;
+  userAgent: string;
+  source: string;
+  appVersion: string;
+  requestId: string;
+  metadata: Record<string, string> | null;
+}
+
+export interface ErrorGroupDetail {
+  group: ErrorGroup;
+  usersAffected: number;
+  events: ErrorEvent[];
+  nextCursor: string | null;
+}
+
+export interface ErrorGroupFilters {
+  status?: string;
+  origin?: string;
+  q?: string;
+  from?: string;
+  to?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+
+/** GET /admin/monitoring/errors -> the problems, last seen first. */
+export function getErrorGroups(filters: ErrorGroupFilters): Promise<ErrorGroupPage> {
+  return getJson<ErrorGroupPage>(`/admin/monitoring/errors${qs({ ...filters })}`);
+}
+
+/** GET /admin/monitoring/errors/{fingerprint} -> the problem and a page of its occurrences. */
+export function getErrorGroup(
+  fingerprint: string,
+  page: { cursor?: string | null; limit?: number } = {},
+): Promise<ErrorGroupDetail> {
+  return getJson<ErrorGroupDetail>(
+    `/admin/monitoring/errors/${encodeURIComponent(fingerprint)}${qs({ ...page })}`,
+  );
+}
+
+/** PATCH /admin/monitoring/errors/{fingerprint} -> the problem, resolved, ignored or reopened. Audited. */
+export function setErrorStatus(fingerprint: string, status: ErrorStatus): Promise<ErrorGroup> {
+  return patchJson<ErrorGroup>(`/admin/monitoring/errors/${encodeURIComponent(fingerprint)}`, { status });
 }

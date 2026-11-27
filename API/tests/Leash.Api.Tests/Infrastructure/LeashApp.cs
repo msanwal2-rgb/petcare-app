@@ -90,6 +90,10 @@ public sealed class LeashApp : WebApplicationFactory<Program>
         // requests land in the database during the next test.
         Environment.SetEnvironmentVariable("Telemetry__Requests__WriterEnabled", "false");
 
+        // Likewise the error log's writer (Phase 2): ErrorEndpointTests flush
+        // IErrorLog themselves.
+        Environment.SetEnvironmentVariable("Telemetry__Errors__WriterEnabled", "false");
+
         // A deployment behind an internal proxy: 10.0.0.0/8 is trusted to say
         // who the client was, anything else is not (ClientIpTests). The test
         // server has no connection address, and ASP.NET then accepts the
