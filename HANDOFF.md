@@ -1,10 +1,63 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — and **brought up to date on 2026-11-08** after the client's first round of new work (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), and on **2026-11-28** after Phase 0 of the admin monitoring dashboard (§0).
 
 ---
 
-## 0. The 2026-11-08 session — read this first
+## 0. The 2026-11-28 session — read this first
+
+The client asked for an **admin monitoring area**: an Overview (API
+success/failure graphs, booking and money leaderboards), Activity (every
+business action), Errors (server and browser), and API requests (every call,
+who, IP, source). It must be filterable, paginated and fast as the data grows.
+The plan was approved with the owner's decisions: **admin only**, **retention**
+requests 30 d / errors 90 d / activity forever / hourly summaries 13 months,
+**Recharts** loaded only on the monitoring pages, and **browser errors
+included**. All of it is in **STATUS §3-MON**: the design, the six phases, and
+what landed.
+
+**Done and committed (one commit on `main_newDev`, rehman427, no trailer, not pushed): Phase 0.**
+Schema `006_monitoring` (applied to `petapp_dev` and `leash_review`), the
+partition and retention job, the trusted-proxy IP fix, `IRequestContext` and
+source detection. 1184 tests pass (1150 + 34); web build, `oxlint --deny-warnings` and
+`verify.sh` are clean.
+
+**Next: Phase 1** — the request log. Middleware (after `UseForwardedHeaders`,
+skipping `/health`, Swagger and `OPTIONS`) → a bounded `Channel` → a hosted
+writer doing binary `COPY` into `api_requests` and upserting
+`api_stats_hourly` with `leash_add_counts` → `GET /admin/requests` (filters,
+keyset on `("occurredAt", id)`, capped total, statement timeout) and the two
+API charts → the Requests tab with Recharts in its own chunk. Everything is
+admin only, checked by `StaffGate` in the service.
+
+**New traps from this session:**
+
+- **Never regenerate `petapp.sql` from `petapp_dev` again.** The telemetry
+  job creates dated partitions there at run time (`api_requests_p20261128`,
+  `activity_events_p202611`); they are not schema. Dump a scratch database
+  built from `petapp.sql` + the new script (ARCHITECTURE §2 step 1), then
+  convert to LF, because pg_dump on Windows writes CRLF.
+- **Stored strings in a change script must be ASCII** (or the script sets
+  `client_encoding`): psql on Windows read 006's em dash in a `COMMENT ON` in
+  the console code page and `verify.sh` reported drift.
+- **The caller's IP is `ClientIp.Of(HttpContext)`, nothing else.** The old
+  "first `X-Forwarded-For` hop" was caller-written, so a spoofed hop dodged
+  every per-client rate limit. `LeashApp` trusts `10.0.0.0/8`
+  (`Network__TrustedProxies__0`), and `AdminEndpointTests`' "who and from
+  where" relies on it.
+- **Tests that create partitions use their own far-off years.** Respawn
+  empties tables between tests but does not drop them, so partitions survive
+  into the next test. `TelemetryMaintenanceTests` uses 2032–2038.
+- **The web app deliberately sends no source header** — it would add a CORS
+  preflight to every GET. The API recognises browsers by `Origin` /
+  `Sec-Fetch-Mode` / `Referer`; the mobile apps will send `X-Leash-Platform`.
+
+Admin sign-in for walking the monitoring screens: `priya.raman@example.com`
+with `STAFF_PASSWORD` from the root `.env.local`.
+
+---
+
+## 0b. The 2026-11-08 session
 
 **Done and committed** (all on `main_newDev`, rehman427, no trailer, not pushed):
 
@@ -113,14 +166,14 @@ rewritten without them on purpose.
 hardening, and an IIS deployment (`deploy/README.md`).
 
 ```bash
-cd API && dotnet test        # 1150 passing, ~7 min
+cd API && dotnet test        # 1184 passing, ~7–13 min
 cd web && npm run build && npx oxlint src --deny-warnings
 ./db/verify.sh               # must print ✓ IDENTICAL
 ```
 
-All three green at the end of M10. M10 needed no schema change, so change
-scripts still run to `005`; **006 is next**.
-`petapp_dev` and `leash_review` are both at 005 (`leash_review` is updated by
+All three green at the end of M10, and again on 2026-11-28. Change scripts
+run to `006_monitoring` (§0); **007 is next**.
+`petapp_dev` and `leash_review` are both at 006 (`leash_review` is updated by
 hand — deploy/README.md). `psql` and `pg_dump` are at
 `C:\Program Files\PostgreSQL\18\bin` and are not on PATH.
 

@@ -78,6 +78,18 @@ public sealed class LeashApp : WebApplicationFactory<Program>
         // Likewise the outbox drain: tests that assert on email drive
         // INotificationOutbox themselves, at the service level.
         Environment.SetEnvironmentVariable("Notifications__Outbox__Enabled", "false");
+
+        // And the telemetry maintenance job: it creates and drops partitions,
+        // which takes locks a Respawn truncate between tests would wait on.
+        // TelemetryMaintenanceTests drive it directly.
+        Environment.SetEnvironmentVariable("Telemetry__Maintenance__Enabled", "false");
+
+        // A deployment behind an internal proxy: 10.0.0.0/8 is trusted to say
+        // who the client was, anything else is not (ClientIpTests). The test
+        // server has no connection address, and ASP.NET then accepts the
+        // nearest X-Forwarded-For entry as if a trusted proxy had connected —
+        // so a test's header behaves like one written by the server's proxy.
+        Environment.SetEnvironmentVariable("Network__TrustedProxies__0", "10.0.0.0/8");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

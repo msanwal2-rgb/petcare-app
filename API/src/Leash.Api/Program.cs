@@ -1,7 +1,10 @@
 using Leash.Api.Auth;
 using Leash.Api.Filters;
+using Leash.Api.Http;
 using Leash.Api.Json;
 using Leash.Core;
+using Leash.Core.Services.Interfaces;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -10,6 +13,14 @@ var builder = WebApplication.CreateBuilder(args);
 // call. The data source, the Dapper type handlers and the unit of work come
 // with it. See Leash.Core/DependencyInjection.cs.
 builder.Services.AddLeashCore(builder.Configuration);
+
+// ── Who is calling ───────────────────────────────────────────────────────
+// The caller's address through the trusted proxies only (Network:TrustedProxies,
+// loopback always), and the request context Leash.Core reads it through —
+// replacing Core's "system" one. See Http/NetworkSetup.cs and Http/ClientSource.cs.
+builder.Services.AddLeashForwardedHeaders(builder.Configuration);
+builder.Services.AddHttpContextAccessor();
+builder.Services.Replace(ServiceDescriptor.Singleton<IRequestContext, HttpRequestContext>());
 
 // ── Authentication ───────────────────────────────────────────────────────
 // Cookie for the browser, rotating JWT pair for native clients, one policy
@@ -54,6 +65,10 @@ builder.Services.AddHostedService<Leash.Api.Jobs.FulfilmentWorker>();
 // on every instance — see Jobs/NotificationOutboxWorker.cs.
 builder.Services.AddHostedService<Leash.Api.Jobs.NotificationOutboxWorker>();
 
+// Keeps the monitoring tables' partitions ahead and their retention behind
+// (STATUS §3-MON). Safe on every instance — see Jobs/TelemetryMaintenanceWorker.cs.
+builder.Services.AddHostedService<Leash.Api.Jobs.TelemetryMaintenanceWorker>();
+
 // ── CORS ─────────────────────────────────────────────────────────────────
 // Only for a deployment where the SPA is a separate site from this API (e.g.
 // the frontend on :8081, this on :8080). List the SPA's address(es):
@@ -74,6 +89,10 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
+
+// First, so everything after it — the rate limits, the audit log, the
+// monitoring logs — sees the caller's real address. See Http/NetworkSetup.cs.
+app.UseForwardedHeaders();
 
 // Always in Development; elsewhere only while Swagger:Enabled is true
 // (appsettings.json ships it on so a review deployment can be checked from the

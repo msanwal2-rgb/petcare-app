@@ -49,7 +49,7 @@ before writing code.
 Every module in the plan — M0 to M10 — is built, tested, walked in the
 running app and committed on `main_newDev` (last commit: M10, `d6895cd`).
 970 xUnit tests pass; web build and `oxlint --deny-warnings` are clean;
-`./db/verify.sh` prints IDENTICAL. Change scripts run to 005; **006 is next**.
+`./db/verify.sh` prints IDENTICAL. Change scripts run to 006; **007 is next**.
 
 Not yet done by the owner: the redeploy (needs an elevated shell — §5) and the
 first push, which is also the first CI run.
@@ -192,7 +192,7 @@ each in STATUS §3-M10 as a client-requested change.
   in the old session's scratchpad are gone — write a new walk), STATUS,
   HANDOFF and BUILD_PLAN §0 updated — then **commit** as `rehman427` with
   **no Co-Authored-By or other Claude trailer**. Do not push; the owner pushes.
-- Any schema change is the next `db/changes/006_*.sql`, mirrored into
+- Any schema change is the next `db/changes/007_*.sql`, mirrored into
   `db/petapp.sql` in the same commit, applied to `petapp_dev` and
   `leash_review`, and new columns appended to positional seed rows.
 - Tests first for every behaviour change; the API is checked on every request.

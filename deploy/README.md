@@ -49,6 +49,13 @@ Create this file in the backend folder, next to `Leash.Api.dll`:
   it: scheme, host and port, with no trailing slash.
 - **`App:Origin`** is also the frontend's address. Links in emails point
   there.
+- **`Network:TrustedProxies`** — only if a proxy on *another* machine sits in
+  front of IIS (a load balancer, a reverse proxy): its address or subnet,
+  e.g. `"Network": { "TrustedProxies": [ "10.0.0.0/8" ] }`. The API takes
+  the caller's address from `X-Forwarded-For` only through trusted proxies;
+  loopback is always trusted, so IIS alone and a Cloudflare tunnel running on
+  this PC need nothing. Leave it out rather than trusting a wide range — a
+  trusted proxy can tell the rate limits any address it likes.
 
 Then restart the backend: recycle its app pool, or run `iisreset`.
 
@@ -99,6 +106,9 @@ until then the plan shows as not for sale and checkout answers 503.
   with `FOR UPDATE SKIP LOCKED`. Turn it off with
   `Notifications__Outbox__Enabled=false` if you want it on one.
 - **Webhooks are safe on all of them** — each event is claimed once.
+- **The telemetry maintenance job is safe on all of them** — it creates the
+  monitoring tables' partitions and applies their retention under an advisory
+  lock, so one instance does each run and the others skip it.
 
 ## Making it public with Cloudflare Tunnel
 
@@ -144,7 +154,7 @@ createdb -U leash -h localhost leash_review
 Database changes are not applied automatically. When a new
 `db/changes/NNN_*.sql` arrives, run it once with `psql`. Check what a database
 already has with `SELECT script FROM schema_version;` — each script refuses
-to run twice. `leash_review` is at `005_audit_log_seq` (2026-10-17).
+to run twice. `leash_review` is at `006_monitoring` (2026-11-28).
 
 **Never forward port 5432 on your router.** PostgreSQL accepts connections
 from any address with the dev password.

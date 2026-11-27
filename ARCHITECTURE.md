@@ -74,12 +74,22 @@ Then, **in the same commit**:
 psql -U leash -d petapp_dev  -v ON_ERROR_STOP=1 -f db/changes/NNN_description.sql
 psql -U leash -d petapp_test -v ON_ERROR_STOP=1 -f db/changes/NNN_description.sql
 
-# regenerate the master from the converted database, re-attach the header
-pg_dump -U leash --schema-only --no-owner --no-privileges petapp_dev > /tmp/dump.sql
-#   ...prepend db/petapp.sql's 28-line header, append the schema_version INSERT
+# regenerate the master from a SCRATCH database (petapp.sql + the new script),
+# never from petapp_dev — it holds the run-time partitions of the monitoring
+# tables (§9 item 13), which are not schema
+createdb -U leash scratch && psql -U leash -d scratch -f db/petapp.sql -f db/changes/NNN_description.sql
+pg_dump -U leash --schema-only --no-owner --no-privileges scratch > /tmp/dump.sql
+#   ...prepend db/petapp.sql's header, append the schema_version INSERT,
+#   convert CRLF to LF (pg_dump on Windows writes CRLF), drop the scratch db
 
 ./db/verify.sh          # must print: ✓ IDENTICAL
 ```
+
+Keep text that is **stored** — `COMMENT ON` strings, defaults — ASCII, or
+start the script with `SET client_encoding = 'UTF8';` (006 does both). psql
+on Windows reads a script in the console code page, so an em dash inside a
+stored string arrives garbled and `verify.sh` reports drift. Comments in the
+script itself are never stored and can say what they like.
 
 `verify.sh` builds one database from the master and one from
 `petapp_at_last_release.sql` + `changes/`, and diffs the schema dumps. It
@@ -399,7 +409,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1150 tests, ~7m
+cd API && dotnet test          # 1184 tests, ~7–13m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL
@@ -453,6 +463,9 @@ production (double underscore for nesting: `ConnectionStrings__Default`).
 | `Payments:Provider` | `demo` (default) or `stripe`. **`stripe` without `Payments:Stripe:SecretKey` refuses to start**; an unknown value refuses to start |
 | `Payments:Stripe:SecretKey` | Stripe secret key. Environment variable only |
 | `Payments:Stripe:WebhookSecret` | The webhook endpoint's signing secret. **Unset ⇒ every webhook is a 403** |
+| `Network:TrustedProxies` | Addresses or CIDR networks of proxies allowed to say who the client was in `X-Forwarded-For`. Loopback is always trusted. **A value that does not parse refuses to start.** `Http/NetworkSetup.cs` |
+| `Telemetry:Maintenance:Enabled` / `:IntervalMinutes` | The monitoring tables' partition and retention job (default on, 360). Safe on every instance |
+| `Telemetry:Retention:ApiRequestDays` / `:ErrorDays` / `:HourlyStatsMonths` | 30 / 90 / 13 (owner, 2026-11-28). Activity is never trimmed |
 
 Anything damaging if published goes in an environment variable, not in a file.
 
@@ -488,3 +501,16 @@ Anything damaging if published goes in an environment variable, not in a file.
 12. **FluentValidation runs every rule in a chain even after one fails.** A
     `.Must(x => x.Length …)` after `.NotNull()` gets the null. Use
     `.Cascade(CascadeMode.Stop)`.
+13. **The monitoring tables are partitioned, and their partitions are not
+    schema.** `api_requests` (by UTC day) and `activity_events` (by UTC
+    month) get their partitions from the telemetry maintenance job at run
+    time; the schema has only each table's `_default` partition. So: never
+    regenerate `petapp.sql` from `petapp_dev` (§2 step 1); never create a
+    dated partition in a change script (it would depend on the day it ran);
+    a primary key or unique index on them must include `"occurredAt"`; and a
+    test that creates partitions should use its own far-off dates, because
+    Respawn empties tables between tests but does not drop them.
+14. **Read the caller's address with `ClientIp.Of`, never from a header.**
+    `X-Forwarded-For`'s first entry is whatever the caller wrote. The
+    forwarded-headers middleware resolves the real one through
+    `Network:TrustedProxies` into `Connection.RemoteIpAddress`.

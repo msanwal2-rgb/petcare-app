@@ -362,21 +362,8 @@ public sealed class AuthController(
             : ApiResults.TooManyRequests(verdict.Message ?? "Too many requests", verdict.Limit);
     }
 
-    /// <summary>
-    /// Derive the rate-limit key for this caller. Reading the request is the
-    /// controller's job; hashing and salting it is the service's.
-    /// </summary>
-    private string ClientKey()
-    {
-        var forwarded = Request.Headers["X-Forwarded-For"].FirstOrDefault();
-
-        var ip =
-            forwarded?.Split(',').FirstOrDefault()?.Trim() is { Length: > 0 } fwd ? fwd
-            : Request.Headers["X-Real-IP"].FirstOrDefault() is { Length: > 0 } real ? real
-            : HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-
-        return rateLimits.ClientKey(ip, UserAgent());
-    }
+    /// <summary>The rate-limit key for this caller — <see cref="ClientKeys"/>, shared with every rate-limited route.</summary>
+    private string ClientKey() => ClientKeys.For(Request, rateLimits);
 
     private string UserAgent() => Request.Headers.UserAgent.FirstOrDefault() ?? string.Empty;
 }

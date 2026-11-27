@@ -148,10 +148,8 @@ public sealed class AdminController(
 
     private StaffActor Actor()
     {
-        var forwarded = Request.Headers["X-Forwarded-For"].FirstOrDefault();
-        var ip = !string.IsNullOrWhiteSpace(forwarded)
-            ? forwarded.Split(',')[0].Trim()
-            : HttpContext.Connection.RemoteIpAddress?.ToString() ?? "";
+        // Resolved through the trusted proxies (NetworkSetup) — recorded, never trusted.
+        var ip = ClientIp.Of(HttpContext) ?? "";
         return new StaffActor(User.RequireUserId(), ip.Length > 100 ? ip[..100] : ip);
     }
 

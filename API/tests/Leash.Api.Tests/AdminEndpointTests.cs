@@ -218,6 +218,25 @@ public sealed class AdminEndpointTests(DatabaseFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_audit_row_ignores_an_address_no_trusted_proxy_vouches_for()
+    {
+        // 203.0.113.7 is not a trusted proxy (LeashApp trusts 10.0.0.0/8), so
+        // whatever it claims the client was is the caller's own say-so. Before
+        // §3-MON the log recorded 6.6.6.6 — the first, made-up hop.
+        var tom = await SignedInAsync(Tom);
+        var request = new HttpRequestMessage(HttpMethod.Patch, "/api/v1/admin/users/u2")
+        {
+            Content = JsonContent.Create(new { action = "verify", verified = true }),
+        };
+        request.Headers.Add("X-Forwarded-For", "6.6.6.6, 203.0.113.7");
+        Assert.Equal(HttpStatusCode.OK, (await tom.SendAsync(request)).StatusCode);
+
+        var priya = await SignedInAsync(Priya);
+        var log = await JsonOf(await priya.GetAsync("/api/v1/admin/audit?targetId=u2"));
+        Assert.Equal("203.0.113.7", log.GetProperty("items")[0].GetProperty("ip").GetString());
+    }
+
+    [Fact]
     public async Task Settings_reach_the_public_config()
     {
         var priya = await SignedInAsync(Priya);

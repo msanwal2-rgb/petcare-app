@@ -2,7 +2,7 @@
 
 Where the build is, and what to pick up next.
 
-Last updated: **2026-11-08**, guest booking (§3-G) after the client's dashboard round (§3-D). **Every module in the plan is built**; what remains is deploying it — see §4 and `NEXT_PROMPT.md`.
+Last updated: **2026-11-28**, Phase 0 of the admin monitoring dashboard (§3-MON), after guest booking (§3-G) and the client's dashboard round (§3-D). **Every module in the plan is built**; what remains is deploying it — see §4 and `NEXT_PROMPT.md`.
 
 - `REQUIREMENTS.md` — what to build
 - `BUILD_PLAN.md` — when, and the decisions
@@ -33,6 +33,7 @@ Last updated: **2026-11-08**, guest booking (§3-G) after the client's dashboard
 | — | **Dashboards** (client, 2026-11-08) | ✅ Vet, caretaker and owner done — stats cards, an interactive calendar, the upcoming list, vet rescheduling; 4 endpoints, 66 tests. **Shelter not started.** See §3-D |
 | — | **Publishing availability** (2026-11-08) | ✅ An editor on the vet and caretaker profile pages; the booking calendar is a real month calendar; vet booking times fixed to the owner’s zone; 14 tests. See §3-AV |
 | — | **Guest booking** (2026-11-08) | ✅ Book a caretaker or vet without an account; claim it with an emailed set-password link; every booking now checked against the published calendar on the server; 3 endpoints, 100 tests. See §3-G |
+| — | **Admin monitoring** (client, 2026-11-28) | 🚧 **Phase 0 of 5 done**: schema `006`, the partition and retention job, the trusted-proxy IP fix, the request context. Phase 1 (request logging, the Requests tab, API charts) is next. See §3-MON |
 
 **M0 → M1 → M2 are strictly sequential, and M2 comes before anything that
 touches data.**
@@ -70,8 +71,9 @@ demo password.
 
 ### Database
 
-32 tables (five change scripts since the bootstrap). 29 from the original schema (32 minus the three assistant tables),
-plus `schema_version`, `refresh_tokens` and `notification_outbox`.
+37 tables (six change scripts since the bootstrap). 29 from the original schema (32 minus the three assistant tables),
+plus `schema_version`, `refresh_tokens` and `notification_outbox`, and the five monitoring tables of 006 — two of
+them partitioned, each with a `_default` partition (their dated partitions are made at run time, §3-MON).
 
 | Script | What |
 |---|---|
@@ -83,6 +85,7 @@ plus `schema_version`, `refresh_tokens` and `notification_outbox`.
 | `db/changes/003_vet_clinic_phone.sql` | `vet_profiles."clinicPhone"` — the practice's public line. Empty by default, deliberately not backfilled from `users.phone` |
 | `db/changes/004_notification_outbox.sql` | `notification_outbox` (one row per out-of-band channel per notification, claimed under a lease) and `notifications.seq`, an identity tie-break for "newest first". Applied to `petapp_dev` and `leash_review` |
 | `db/changes/005_audit_log_seq.sql` | `admin_audit_log.seq`, an identity tie-break for the newest-first log, plus an index on `("createdAt" DESC, seq DESC)`. Applied to `petapp_dev` and `leash_review` |
+| `db/changes/006_monitoring.sql` | The admin monitoring tables (§3-MON): `activity_events` (by month) and `api_requests` (by day), partitioned with a `_default` partition each; `error_groups`, `error_events`, `api_stats_hourly`; `leash_ensure_partition()`, `leash_add_counts()`. Applied to `petapp_dev` and `leash_review` |
 | `db/reference/R001_*.sql` | Plans, settings, catalogue — every environment |
 | `db/devseed/D001_*.sql` | 25 users, 12 pets, bookings, orders — **dev/test only** |
 
@@ -238,10 +241,13 @@ Shell, design system (`components/ui/`), session store, API client layer and the
 route guard are all in place. `web/src/types/index.ts` is the reference
 project's file, copied, with `PublicConfig.googleEnabled` added.
 
-### Tests — 1150 passing
+### Tests — 1184 passing
 
 | File | Covers |
 |---|---|
+| `TelemetryMaintenanceTests` | The monitoring tables' job (§3-MON): request days and activity months made ahead and only once (a leap day included), whole UTC days and months, stray default-partition rows moved in with their ids, request days dropped only once wholly past retention (the straddling day, the default, a hand-attached partition and activity all kept), batched retention of errors, groups, hourly rows and stray requests, retention from configuration, two runs at once, the histogram sum |
+| `RequestContextTests` | Source detection (§3-MON): the platform header against its list, the old mobile header, a browser by its own headers, a bare client as unknown; the app-version shape; the request context inside a request (IPv4-mapped address, truncated user agent) and outside one |
+| `ClientIpTests` | The caller's address (§3-MON): trusted proxies parsed (addresses, networks, loopback kept) and a bad one refusing to start; **a made-up first `X-Forwarded-For` hop no longer starts the sign-in limit afresh**. Plus in `AdminEndpointTests`: the audit row ignores an address no trusted proxy vouches for |
 | `PublishedHoursTests` | The server's reading of a published calendar (§3-G): a visit inside one set (or sets carrying straight on over midnight), a stay's drop-off and pick-up in open hours, 23:59 as midnight, closed and unpublished days, malformed hours, the requester's zone deciding both the day and the hour |
 | `GuestBookingServiceTests` | Booking as a guest (§3-G): user, pet and booking written together or not at all, the rate-card price, the 24-hour lead time, the calendar, an account email refused (any case or spacing), a suspended one the same, a reused guest keeps its stored details, an unclaimed guest's pet never reused, guest → pending and never back, two first bookings at one email make one guest, the guest's notice and its outbox row, a mail outage not losing the booking, vet visits at the list fee |
 | `GuestAccountTests` | A guest becoming an account (§3-G): the link activates, verifies and brings the bookings and pets; single-use; dead after 7 days; reset and verify tokens refused; a set-password token cannot touch an active account; a new link replaces the old; guests cannot sign in; forgot-password sends a guest the set-password link; Google does not link to a guest; the outbox emails guests with the setup link; staff cannot "reactivate" a guest |
@@ -281,6 +287,63 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 | `AuthEndpointTests` | REQUIREMENTS §3.4 acceptance over HTTP, rate limits, revocation |
 | `UserEndpointTests` | The two projections, self-only patching, the privilege boundary |
 | `MobileTokenTests` | Dual auth, rotation, replay detection |
+
+---
+
+## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — Phase 0 done
+
+The client asked for a monitoring area in the admin console with four
+sections: an **Overview** (API success and failure graphs, plus booking and
+money leaderboards), **Activity** (every business action), **Errors** (server
+and browser), and **API requests** (every call: status, who, IP, source).
+Each list is filterable and paginated, and it must stay fast as the data
+grows. The plan below was approved on 2026-11-28, along with these decisions:
+
+| | Owner's decision, 2026-11-28 |
+|---|---|
+| **Access** | The whole monitoring area is **admin only** (`StaffGate`, `admin` role, in the service). Owners, caretakers, vets, shelters and the other staff roles see none of it |
+| **Retention** | API requests **30 days**; errors **90 days**; activity **indefinitely**; hourly API summaries **13 months** |
+| **Charts** | **Recharts**, loaded only on the admin monitoring pages (its own lazy chunk) |
+| **Browser errors** | **Yes**: crashes and unhandled JS errors are recorded beside server errors, with nothing sensitive (no bodies, no tokens, no passwords, no owner or pet details) |
+
+### The design
+
+| | Activity | Errors | API requests |
+|---|---|---|---|
+| Volume | medium | low, spiky | **high** |
+| May a row be lost | **never** | rarely | under overload |
+| Written | **inside the action's own transaction** (like `IAuditLog`) | queued, written off the request path | queued in memory, batched `COPY` off the request path; a full queue drops and counts |
+| Table | `activity_events`, **monthly partitions** | `error_groups` (by fingerprint) + `error_events` | `api_requests`, **daily partitions**; `api_stats_hourly` for the charts |
+
+Every log query is time-bounded and keyset-paged, with capped totals and a
+statement timeout. Charts read the hourly summaries, never the raw rows.
+
+### The phases
+
+| | | |
+|---|---|---|
+| **0** | Schema `006`, the trusted-proxy IP fix, the request context and source detection, the partition and retention job | ✅ **2026-11-28** |
+| 1 | Request logging (middleware → bounded queue → batched `COPY` + hourly upsert), the Requests tab, the two API charts | next |
+| 2 | Global exception handler (500 in the envelope), error-log capture from `ILogger` and the jobs, browser errors (`POST /client-errors`, rate-limited), grouping, the Errors tab | |
+| 3 | `IActivityLog` in every service's transaction (~60 actions), a test that fails if a mutating endpoint records nothing, the Activity tab, the user timeline | |
+| 4 | Booking and money leaderboards, headline tiles. *Earned* = completed work at its recorded price; *Spent* = the ledger net of refunds plus completed care settled offline | |
+| 5 | Load test on a scratch database (10M requests, 2M actions; list < 150 ms, chart < 300 ms), the walk, the docs | |
+
+### Phase 0 — what landed
+
+| | |
+|---|---|
+| **Schema `006_monitoring`** | `activity_events` (partitioned by month), `api_requests` (partitioned by day), each with a `_default` partition; `error_groups`, `error_events`, `api_stats_hourly`; `leash_ensure_partition()` and `leash_add_counts()`. Ids are bigint identities, with no foreign keys onto users, so a log never blocks scrubbing an account. Applied to `petapp_dev` and `leash_review` |
+| **Partitions are made at run time** | `TelemetryMaintenance` (Core) run by `TelemetryMaintenanceWorker` (API, every 6 h, first run 5 s after start): request days from yesterday to 3 ahead, activity months from this one to 2 ahead. A row that arrives before its partition exists lands in the default partition, and `leash_ensure_partition` moves it in when the partition is made, keeping its id. **No change script ever creates a dated partition** (it would build a different schema depending on the day it ran) |
+| **Retention** | A request day is `DROP`ped once all of it is past 30 days. Stray default rows, `error_events`, `error_groups` not seen in 90 days and hourly rows over 13 months old are deleted in 5,000-row batches. Activity is never touched. It only drops partitions whose name it made (`api_requests_pYYYYMMDD`), never the default or one attached by hand. `Telemetry:Retention:*` overrides, clamped to at least 1 |
+| **Safe everywhere** | An advisory lock: one instance runs, the others skip. Each DDL statement runs with `lock_timeout = 5s`, so it gives up rather than queueing inserts behind a long query |
+| **The caller's address — a security fix** | The rate limits and the audit log took the **first** `X-Forwarded-For` entry, which the caller writes, so a new made-up address per request escaped every per-client limit. Now `UseForwardedHeaders()` runs first and walks the header from the right through trusted proxies only: loopback, plus `Network:TrustedProxies` (addresses or CIDRs; a bad value refuses to start). `ClientIp.Of` is the one reader; `X-Real-IP` is no longer honoured |
+| **Request context** | `IRequestContext` in Core (address, source, app version, request id, user agent). `HttpRequestContext` in the API; `SystemRequestContext` for jobs and service tests. Nothing reads it yet — Phases 1–3 do |
+| **Source** | `X-Leash-Platform: web | ios | android` + `X-Leash-App-Version` for the mobile apps; any other value reads `unknown`; `X-Leash-Client: mobile` alone reads `mobile`. **The web app sends no header** — its GETs carry none today, so they need no CORS preflight, and one header on every call would add a preflight to every new URL. A browser is recognised by `Origin` / `Sec-Fetch-Mode` / `Referer`. Reported, never used to grant anything |
+
+**Departure from the approved plan:** the batched request writer moved from
+Phase 0 to Phase 1, where the first code uses it. Phase 0 ships no code that
+nothing calls, apart from the request context.
 
 ---
 
@@ -1168,6 +1231,7 @@ because §4 requires the set ported in full, together, and reviewed once.
 
 | ❓ | **R7 — who may override the live-engagement refusal.** Built as the reference: the shelter, explicitly, after the dashboard names what is in the way; and any live booking or vet appointment refuses, not only boarding. If R7's "staff override" meant support staff only, it is a check in `AdoptionTransferService.CompleteAsync` and a button in the console. §3-M10 has the reasoning |
 | ❓ | **Four reference-screen gaps in adoption, left as the reference has them** (§3-M10; confirmed 2026-10-18 that the reference has every one — routes with no screen calling them, no paid-fee field, the same buttons, the same available-only search): no screen to create, publish or edit a listing, or to reverse an adoption (the API does all of it); the applicant's page cannot show that the fee is paid (would need `paymentStatus` on the applicant's view of an application — an API change); "Approve" offered on a brand-new application (always a 409) and "Decline" hidden once approved; "Not yet listed" includes animals whose listing is pending. The client chooses in `NEXT_PROMPT.md` §1 (D2) |
+| ⚠ | **Monitoring is Phase 0 of 5** (§3-MON): the tables and the job exist, but nothing writes requests, errors or activity yet, and there is no screen. Phase 1 is next |
 | ⚠ | **No payment has ever gone through Stripe — in this build or in the reference.** Checked 2026-10-18: the reference had real Stripe code but ran `LEASH_PAYMENTS=demo` with no keys; this build is the same (`Payments:Provider` unset → demo, no keys, the publishable key empty in `config.js`). Orders, Leash Plus, the adoption fee, refunds and the webhook are tested with fakes and Stripe.net's signature check only. Going live is configuration (`deploy/README.md` §4) plus a test-mode purchase of each kind — `NEXT_PROMPT.md` §3 A |
 ---
 

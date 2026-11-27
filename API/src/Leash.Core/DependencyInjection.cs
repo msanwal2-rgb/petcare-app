@@ -145,6 +145,13 @@ public static class DependencyInjection
         services.AddSingleton<IAdoptionApplicationService, AdoptionApplicationService>();
         services.AddSingleton<IAdoptionTransferService, AdoptionTransferService>();
 
+        // ── Monitoring (STATUS §3-MON) ──────────────────────────────────
+        // The request context is the system's here; the API replaces it with
+        // one that reads the current request (Leash.Api/Http/HttpRequestContext).
+        services.AddSingleton<IRequestContext, SystemRequestContext>();
+        services.AddSingleton<ITelemetryMaintenanceRepository, TelemetryMaintenanceRepository>();
+        services.AddSingleton<ITelemetryMaintenance, TelemetryMaintenance>();
+
         // ── Supporting ───────────────────────────────────────────────────
         services.AddSingleton<AppOrigin>();
         services.AddSingleton<EmailDevMode>();
