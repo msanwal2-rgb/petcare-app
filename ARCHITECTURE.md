@@ -409,7 +409,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1184 tests, ~7–13m
+cd API && dotnet test          # 1239 tests, ~7–13m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL
@@ -463,6 +463,7 @@ production (double underscore for nesting: `ConnectionStrings__Default`).
 | `Payments:Provider` | `demo` (default) or `stripe`. **`stripe` without `Payments:Stripe:SecretKey` refuses to start**; an unknown value refuses to start |
 | `Payments:Stripe:SecretKey` | Stripe secret key. Environment variable only |
 | `Payments:Stripe:WebhookSecret` | The webhook endpoint's signing secret. **Unset ⇒ every webhook is a 403** |
+| `Telemetry:Requests:Enabled` / `:WriterEnabled` / `:QueueCapacity` | The request log (STATUS §3-MON): the middleware and its writer (default on), only the writer (the tests turn it off and flush by hand), and how many records may wait before new ones are dropped (10,000). Safe on every instance |
 | `Network:TrustedProxies` | Addresses or CIDR networks of proxies allowed to say who the client was in `X-Forwarded-For`. Loopback is always trusted. **A value that does not parse refuses to start.** `Http/NetworkSetup.cs` |
 | `Telemetry:Maintenance:Enabled` / `:IntervalMinutes` | The monitoring tables' partition and retention job (default on, 360). Safe on every instance |
 | `Telemetry:Retention:ApiRequestDays` / `:ErrorDays` / `:HourlyStatsMonths` | 30 / 90 / 13 (owner, 2026-11-28). Activity is never trimmed |
@@ -514,3 +515,6 @@ Anything damaging if published goes in an environment variable, not in a file.
     `X-Forwarded-For`'s first entry is whatever the caller wrote. The
     forwarded-headers middleware resolves the real one through
     `Network:TrustedProxies` into `Connection.RemoteIpAddress`.
+15. **Dapper sends a `TimeSpan` parameter as SQL `time`, not `interval`.**
+    `date_bin(@step, …)` then fails. Pass seconds and build the interval in
+    SQL (`make_interval(secs => @stepSeconds)`), as `MonitoringRepository` does.

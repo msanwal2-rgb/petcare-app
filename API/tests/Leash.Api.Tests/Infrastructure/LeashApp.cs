@@ -84,6 +84,12 @@ public sealed class LeashApp : WebApplicationFactory<Program>
         // TelemetryMaintenanceTests drive it directly.
         Environment.SetEnvironmentVariable("Telemetry__Maintenance__Enabled", "false");
 
+        // The request log still records every call into its queue, but the
+        // background writer is off: a test that asserts on api_requests
+        // flushes the queue itself (MonitoringEndpointTests), and no test's
+        // requests land in the database during the next test.
+        Environment.SetEnvironmentVariable("Telemetry__Requests__WriterEnabled", "false");
+
         // A deployment behind an internal proxy: 10.0.0.0/8 is trusted to say
         // who the client was, anything else is not (ClientIpTests). The test
         // server has no connection address, and ASP.NET then accepts the

@@ -50,6 +50,8 @@ import {
   AdminSubscriptionsPage,
   AdminAuditPage,
   AdminSettingsPage,
+  AdminMonitoringPage,
+  AdminRequestsPage,
 } from "./lazyPages";
 
 
@@ -309,6 +311,8 @@ export const router = createBrowserRouter([
       { path: "dashboard/admin/subscriptions", element: <RequireAuth><AdminSubscriptionsPage /></RequireAuth> },
       { path: "dashboard/admin/audit", element: <RequireAuth><AdminAuditPage /></RequireAuth> },
       { path: "dashboard/admin/settings", element: <RequireAuth><AdminSettingsPage /></RequireAuth> },
+      { path: "dashboard/admin/monitoring", element: <RequireAuth><AdminMonitoringPage /></RequireAuth> },
+      { path: "dashboard/admin/monitoring/requests", element: <RequireAuth><AdminRequestsPage /></RequireAuth> },
 
       { path: "*", element: <NotFoundPage /> },
     ],

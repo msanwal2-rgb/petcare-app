@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
  * security.
  */
 
-const SECTIONS: { href: string; label: string; role: ConsoleRole }[] = [
+const SECTIONS: { href: string; label: string; role: ConsoleRole; exact?: boolean }[] = [
   // Any staff role: the overview is the console's front door (§10.2). The
   // reference gated it on support, which left ops-only staff with no landing page.
   { href: "/dashboard/admin", label: "Overview", role: "any" },
@@ -35,6 +35,9 @@ const SECTIONS: { href: string; label: string; role: ConsoleRole }[] = [
   { href: "/dashboard/orders", label: "Fulfilment", role: "ops" },
   { href: "/dashboard/admin/audit", label: "Audit", role: "admin" },
   { href: "/dashboard/admin/settings", label: "Settings", role: "admin" },
+  // Monitoring is admin only (owner, 2026-11-28) — STATUS §3-MON.
+  { href: "/dashboard/admin/monitoring", label: "Monitoring", role: "admin", exact: true },
+  { href: "/dashboard/admin/monitoring/requests", label: "API requests", role: "admin" },
 ];
 
 export function AdminShell({
@@ -104,7 +107,7 @@ export function AdminShell({
       <nav className="mt-6 flex flex-wrap gap-1 border-b border-mist pb-px">
         {visible.map((s) => {
           const current =
-            s.href === "/dashboard/admin"
+            s.href === "/dashboard/admin" || s.exact
               ? pathname === s.href
               : pathname === s.href || pathname.startsWith(`${s.href}/`);
           return (

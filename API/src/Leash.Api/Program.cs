@@ -69,6 +69,10 @@ builder.Services.AddHostedService<Leash.Api.Jobs.NotificationOutboxWorker>();
 // (STATUS §3-MON). Safe on every instance — see Jobs/TelemetryMaintenanceWorker.cs.
 builder.Services.AddHostedService<Leash.Api.Jobs.TelemetryMaintenanceWorker>();
 
+// Writes the request log's queue to the database in batches (STATUS §3-MON).
+// Safe on every instance — see Jobs/RequestLogWriter.cs.
+builder.Services.AddHostedService<Leash.Api.Jobs.RequestLogWriter>();
+
 // ── CORS ─────────────────────────────────────────────────────────────────
 // Only for a deployment where the SPA is a separate site from this API (e.g.
 // the frontend on :8081, this on :8080). List the SPA's address(es):
@@ -93,6 +97,10 @@ var app = builder.Build();
 // First, so everything after it — the rate limits, the audit log, the
 // monitoring logs — sees the caller's real address. See Http/NetworkSetup.cs.
 app.UseForwardedHeaders();
+
+// Next, so it times the whole pipeline and sees that real address. Queues the
+// record and returns; never waits on the database. See Http/RequestLogMiddleware.cs.
+app.UseMiddleware<RequestLogMiddleware>();
 
 // Always in Development; elsewhere only while Swagger:Enabled is true
 // (appsettings.json ships it on so a review deployment can be checked from the

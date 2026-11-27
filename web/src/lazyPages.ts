@@ -50,3 +50,6 @@ export const AdminPaymentsPage = lazy(() => import("./pages/admin/AdminPaymentsP
 export const AdminSubscriptionsPage = lazy(() => import("./pages/admin/AdminSubscriptionsPage"));
 export const AdminAuditPage = lazy(() => import("./pages/admin/AdminAuditPage"));
 export const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
+// Its own chunk with Recharts — the only page that loads the chart library.
+export const AdminMonitoringPage = lazy(() => import("./pages/admin/AdminMonitoringPage"));
+export const AdminRequestsPage = lazy(() => import("./pages/admin/AdminRequestsPage"));

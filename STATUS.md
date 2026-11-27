@@ -33,7 +33,7 @@ Last updated: **2026-11-28**, Phase 0 of the admin monitoring dashboard (§3-MON
 | — | **Dashboards** (client, 2026-11-08) | ✅ Vet, caretaker and owner done — stats cards, an interactive calendar, the upcoming list, vet rescheduling; 4 endpoints, 66 tests. **Shelter not started.** See §3-D |
 | — | **Publishing availability** (2026-11-08) | ✅ An editor on the vet and caretaker profile pages; the booking calendar is a real month calendar; vet booking times fixed to the owner’s zone; 14 tests. See §3-AV |
 | — | **Guest booking** (2026-11-08) | ✅ Book a caretaker or vet without an account; claim it with an emailed set-password link; every booking now checked against the published calendar on the server; 3 endpoints, 100 tests. See §3-G |
-| — | **Admin monitoring** (client, 2026-11-28) | 🚧 **Phase 0 of 5 done**: schema `006`, the partition and retention job, the trusted-proxy IP fix, the request context. Phase 1 (request logging, the Requests tab, API charts) is next. See §3-MON |
+| — | **Admin monitoring** (client, 2026-11-28) | 🚧 **Phases 0–1 of 5 done**: schema `006`, the partition and retention job, the trusted-proxy IP fix; the request log, the Monitoring page (API charts, routes) and the API requests page; 3 endpoints. Phase 2 (errors) is next. See §3-MON |
 
 **M0 → M1 → M2 are strictly sequential, and M2 comes before anything that
 touches data.**
@@ -152,6 +152,7 @@ GET    /admin/professionals      PATCH /admin/professionals/{id}        → supp
 GET    /admin/payments           POST  /admin/payments/{id}/refund     → finance
 GET    /admin/subscriptions      PATCH /admin/subscriptions/{id}        → finance
 GET    /admin/audit              GET /admin/settings   PATCH /admin/settings   → admin
+GET    /admin/monitoring/requests   /api-series   /api-routes             → admin (§3-MON)
 ```
 
 Plus two background jobs in `Leash.Api/Jobs/`: `FulfilmentWorker` — hourly by
@@ -230,6 +231,7 @@ The route tree is the reference project's `app/` directory, path for path
 /dashboard/shelter-profile     the shelter's own profile  [guarded]
 /plus  /account/membership     Leash Plus (M7)
 /dashboard/admin/*  the staff console (M9)               [guarded; roles in the API]
+/dashboard/admin/monitoring  /monitoring/requests  monitoring: charts, the request log  [admin only, §3-MON]
 ```
 
 Retired URLs redirect, carrying their query string: `/dashboard/pets`,
@@ -241,11 +243,13 @@ Shell, design system (`components/ui/`), session store, API client layer and the
 route guard are all in place. `web/src/types/index.ts` is the reference
 project's file, copied, with `PublicConfig.googleEnabled` added.
 
-### Tests — 1184 passing
+### Tests — 1239 passing
 
 | File | Covers |
 |---|---|
 | `TelemetryMaintenanceTests` | The monitoring tables' job (§3-MON): request days and activity months made ahead and only once (a leap day included), whole UTC days and months, stray default-partition rows moved in with their ids, request days dropped only once wholly past retention (the straddling day, the default, a hand-attached partition and activity all kept), batched retention of errors, groups, hourly rows and stray requests, retention from configuration, two runs at once, the histogram sum |
+| `MonitoringServiceTests` | The monitoring reads (§3-MON, Phase 1): admin only (customer, ops, support + finance refused, naming the role); the request log newest first and paged without gaps across shared timestamps, every filter and the window, the caller joined in, the default last day, the total capped at 10,000; the series bucket chosen by span (5 min / 1 h / 1 d), success and failure split, quiet buckets as zeros, the previous span, 5-minute points from the raw rows; the source filter; routes ranked with failures and latency; the p95 estimate and its buckets; a full queue dropping and counting; a flush adding to the hourly summary rather than replacing it |
+| `MonitoringEndpointTests` | The request log over HTTP: a call recorded with its route template, status, user, resolved IP and source; failures against their template; a native app's platform and version; secret query values redacted; **no body, password or bearer token stored anywhere**; health, preflights and pages not recorded; each flush adding to the hourly summary; a hung-up caller recorded as 499 and an escaped exception as 500 (and rethrown). The three admin routes: 401 anonymous, 403 for a customer and for support/finance staff naming "admin", the wire shapes, and every bad filter a 400 naming its field |
 | `RequestContextTests` | Source detection (§3-MON): the platform header against its list, the old mobile header, a browser by its own headers, a bare client as unknown; the app-version shape; the request context inside a request (IPv4-mapped address, truncated user agent) and outside one |
 | `ClientIpTests` | The caller's address (§3-MON): trusted proxies parsed (addresses, networks, loopback kept) and a bad one refusing to start; **a made-up first `X-Forwarded-For` hop no longer starts the sign-in limit afresh**. Plus in `AdminEndpointTests`: the audit row ignores an address no trusted proxy vouches for |
 | `PublishedHoursTests` | The server's reading of a published calendar (§3-G): a visit inside one set (or sets carrying straight on over midnight), a stay's drop-off and pick-up in open hours, 23:59 as midnight, closed and unpublished days, malformed hours, the requester's zone deciding both the day and the hour |
@@ -290,7 +294,7 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 
 ---
 
-## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — Phase 0 done
+## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — Phases 0–1 done
 
 The client asked for a monitoring area in the admin console with four
 sections: an **Overview** (API success and failure graphs, plus booking and
@@ -323,8 +327,8 @@ statement timeout. Charts read the hourly summaries, never the raw rows.
 | | | |
 |---|---|---|
 | **0** | Schema `006`, the trusted-proxy IP fix, the request context and source detection, the partition and retention job | ✅ **2026-11-28** |
-| 1 | Request logging (middleware → bounded queue → batched `COPY` + hourly upsert), the Requests tab, the two API charts | next |
-| 2 | Global exception handler (500 in the envelope), error-log capture from `ILogger` and the jobs, browser errors (`POST /client-errors`, rate-limited), grouping, the Errors tab | |
+| **1** | Request logging (middleware → bounded queue → batched `COPY` + hourly upsert), the Requests tab, the two API charts | ✅ **2026-11-28** |
+| 2 | Global exception handler (500 in the envelope), error-log capture from `ILogger` and the jobs, browser errors (`POST /client-errors`, rate-limited), grouping, the Errors tab | next |
 | 3 | `IActivityLog` in every service's transaction (~60 actions), a test that fails if a mutating endpoint records nothing, the Activity tab, the user timeline | |
 | 4 | Booking and money leaderboards, headline tiles. *Earned* = completed work at its recorded price; *Spent* = the ledger net of refunds plus completed care settled offline | |
 | 5 | Load test on a scratch database (10M requests, 2M actions; list < 150 ms, chart < 300 ms), the walk, the docs | |
@@ -344,6 +348,29 @@ statement timeout. Charts read the hourly summaries, never the raw rows.
 **Departure from the approved plan:** the batched request writer moved from
 Phase 0 to Phase 1, where the first code uses it. Phase 0 ships no code that
 nothing calls, apart from the request context.
+
+### Phase 1 — the request log (what landed)
+
+| | |
+|---|---|
+| **Recording** | `Http/RequestLogMiddleware`, right after `UseForwardedHeaders`: every `/api/*` call except `OPTIONS` — method, **route template** (`/api/v1/pets/{id}`) and path, redacted query, status, duration, request/response size (from `Content-Length`, so often blank for JSON), user, IP, user agent, source, app version, trace id. Hands the record to `IApiRequestLog`'s bounded queue (10,000, `Telemetry:Requests:QueueCapacity`) and returns. **A full queue drops and counts, never waits**; the count is shown on the Monitoring page |
+| **Never recorded** | Bodies, cookies, the `Authorization` header. A query value whose parameter name contains `token`, `pass`, `secret`, `code`, `state`, `key`, `sig`, `auth`, `session`, `cookie`, `jwt`, `otp`, `email` or `phone` becomes `[redacted]` (`QueryRedaction`); values over 200 characters and queries over 1,024 are cut. Tested by searching every stored column for a posted password and a bearer token |
+| **Status** | What the client got. A caller that hung up is **499**, not a 500 — the cancellation surfaces as an exception, and the first walk recorded two aborted `GET /notifications` as 500s before this was fixed. An exception that escapes is 500 and still rethrown |
+| **Writing** | `Jobs/RequestLogWriter`: waits for work, gathers for a second, then writes in batches of 500 — one transaction each: binary `COPY` into `api_requests`, and the batch summed per (hour, route, method, status class, source) and **added** to `api_stats_hourly` (`leash_add_counts` for the duration histogram), in key order so two servers cannot deadlock. A failed write drops the batch, counts it, and logs a warning. Safe on every instance. `Telemetry:Requests:Enabled` / `:WriterEnabled` (the tests turn the writer off and flush by hand) |
+| **Latency** | Ten fixed duration buckets (≤10, 25, 50, 100, 250, 500 ms, 1, 2.5, 5 s, slower) — the same in the raw reads and the summaries, so they sum across hours, routes and servers. **p95 is an estimate**: the bucket where 95% is reached ("95% finished within 250 ms"); past 5 s it is the slowest call |
+| **Reads (admin only)** | `GET /admin/monitoring/requests` — newest first, keyset on (`occurredAt`, id), 50 a page (max 100), filters `from` `to` `status` `statusClass` `failed` `method` `route` `userId` `ip` `source` `minDurationMs`; window default 24 h, **max 31 days**; the total stops at 10,000 (`totalCapped`). `GET /admin/monitoring/api-series` — **5-minute** buckets from the raw rows up to 6 h, **hourly** from the summaries up to 8 days, **daily** beyond (max 400 days); quiet buckets are zeros; with the same span before it for comparison, and this server's dropped count. `GET /admin/monitoring/api-routes` — the 50 busiest routes with 4xx, 5xx, avg, p95, slowest. Every read runs under `statement_timeout = 5s`. 403 for every non-admin (D2) |
+| **Screens** | **Monitoring** (`/dashboard/admin/monitoring`): range (1 h, 24 h, 7 d, 30 d) and source in one row; tiles for calls, success rate, 5xx and p95, each against the previous span; **Successful requests** and **Failed requests** (4xx under 5xx) as separate charts; **Response time (p95)**; the route table (busiest / most failures / slowest), each route linking into the log. **API requests** (`/dashboard/admin/monitoring/requests`): range, outcome, method and source apply at once, route / user / IP / slower-than on Apply; every filter in the URL; click a row for everything recorded; Newer / Older. Both tabs show for admins only |
+| **Charts** | Recharts **3.10.1** (+ `react-is` 19.3.0), pinned, only in the Monitoring page's lazy chunk (412 kB, 117 kB gzipped; the entry chunk unchanged). Colours checked with the dataviz palette validator against the white panel: success is categorical blue; 4xx/5xx the reserved serious/critical pair. The 4xx orange is under 3:1 on white, so its total is in the legend and the chart has a "Show as table" view. An isolated latency point gets a marker (a line with gaps draws nothing for it) |
+
+**Walked** (headless Chrome, `petapp_dev`, my own API and Vite): Priya made
+calls from the vets and store pages plus a deliberate 404; Monitoring at 1 h
+showed them (31 + 3 + 2 = 36), the failure table, the route table; the request
+log listed them newest first, a row opened its detail, "Failures" showed only
+4xx/5xx, a bad IP showed "Not an IP address" on the field. At 390 px neither
+page scrolls sideways. Tom (support + finance) has no monitoring tabs and the
+URL shows "Staff only". No console errors beyond the expected 401/403/404/400
+resources. **Every row the walks wrote was deleted** from `api_requests` and
+`api_stats_hourly`.
 
 ---
 
@@ -1231,7 +1258,8 @@ because §4 requires the set ported in full, together, and reviewed once.
 
 | ❓ | **R7 — who may override the live-engagement refusal.** Built as the reference: the shelter, explicitly, after the dashboard names what is in the way; and any live booking or vet appointment refuses, not only boarding. If R7's "staff override" meant support staff only, it is a check in `AdoptionTransferService.CompleteAsync` and a button in the console. §3-M10 has the reasoning |
 | ❓ | **Four reference-screen gaps in adoption, left as the reference has them** (§3-M10; confirmed 2026-10-18 that the reference has every one — routes with no screen calling them, no paid-fee field, the same buttons, the same available-only search): no screen to create, publish or edit a listing, or to reverse an adoption (the API does all of it); the applicant's page cannot show that the fee is paid (would need `paymentStatus` on the applicant's view of an application — an API change); "Approve" offered on a brand-new application (always a 409) and "Decline" hidden once approved; "Not yet listed" includes animals whose listing is pending. The client chooses in `NEXT_PROMPT.md` §1 (D2) |
-| ⚠ | **Monitoring is Phase 0 of 5** (§3-MON): the tables and the job exist, but nothing writes requests, errors or activity yet, and there is no screen. Phase 1 is next |
+| ⚠ | **Monitoring is Phase 1 of 5** (§3-MON): API requests are recorded and shown; errors and activity are not recorded yet. Phase 2 (errors) is next |
+| ⚠ | **`npm audit --audit-level=high` fails on two findings that predate §3-MON**: `vite` 8.3.0 (fixed in a patch release, `npm audit fix`) and `zod` 3.x (fixed only in 4.x, a breaking upgrade for the forms). CI runs that audit, so the next push fails there until they are dealt with. Not changed: the zod upgrade wants its own pass over every form schema |
 | ⚠ | **No payment has ever gone through Stripe — in this build or in the reference.** Checked 2026-10-18: the reference had real Stripe code but ran `LEASH_PAYMENTS=demo` with no keys; this build is the same (`Payments:Provider` unset → demo, no keys, the publishable key empty in `config.js`). Orders, Leash Plus, the adoption fee, refunds and the webhook are tested with fakes and Stripe.net's signature check only. Going live is configuration (`deploy/README.md` §4) plus a test-mode purchase of each kind — `NEXT_PROMPT.md` §3 A |
 ---
 

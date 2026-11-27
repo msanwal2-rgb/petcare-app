@@ -152,6 +152,12 @@ public static class DependencyInjection
         services.AddSingleton<ITelemetryMaintenanceRepository, TelemetryMaintenanceRepository>();
         services.AddSingleton<ITelemetryMaintenance, TelemetryMaintenance>();
 
+        // The request log: one bounded queue per process, drained by the
+        // API's RequestLogWriter; the reads are admin only (StaffGate).
+        services.AddSingleton<IMonitoringRepository, MonitoringRepository>();
+        services.AddSingleton<IApiRequestLog, ApiRequestLog>();
+        services.AddSingleton<IMonitoringService, MonitoringService>();
+
         // ── Supporting ───────────────────────────────────────────────────
         services.AddSingleton<AppOrigin>();
         services.AddSingleton<EmailDevMode>();

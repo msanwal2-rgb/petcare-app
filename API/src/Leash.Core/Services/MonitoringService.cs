@@ -1,0 +1,268 @@
+using System.Threading.Channels;
+using Leash.Core.Models.Dtos;
+using Leash.Core.Models.Entities;
+using Leash.Core.Models.Enums;
+using Leash.Core.Repositories.Interfaces;
+using Leash.Core.Services.Interfaces;
+using Microsoft.Extensions.Configuration;
+
+namespace Leash.Core.Services;
+
+/// <summary>
+/// Request durations are counted into ten fixed buckets — the same in the raw
+/// reads and in <c>api_stats_hourly."durationBuckets"</c> — so latency can be
+/// summed across hours, routes and servers, which a stored percentile cannot.
+/// The price is that p95 is an estimate: the upper bound of the bucket where
+/// 95% of requests are reached ("95% finished within 250 ms").
+/// </summary>
+public static class LatencyBuckets
+{
+    /// <summary>Upper bounds in ms; the tenth bucket is everything slower than the last.</summary>
+    public static readonly int[] UpperBoundsMs = [10, 25, 50, 100, 250, 500, 1_000, 2_500, 5_000];
+
+    public const int Count = 10;
+
+    public static int Index(int ms)
+    {
+        for (var i = 0; i < UpperBoundsMs.Length; i++)
+            if (ms <= UpperBoundsMs[i]) return i;
+        return Count - 1;
+    }
+
+    /// <summary>The p95 estimate, or null with no requests. Past the last bound it is the slowest request seen.</summary>
+    public static int? P95(IReadOnlyList<long> buckets, int maxMs)
+    {
+        var total = buckets.Sum();
+        if (total == 0) return null;
+
+        var threshold = (long)Math.Ceiling(total * 0.95);
+        long seen = 0;
+        for (var i = 0; i < buckets.Count; i++)
+        {
+            seen += buckets[i];
+            if (seen >= threshold) return i < UpperBoundsMs.Length ? UpperBoundsMs[i] : maxMs;
+        }
+        return maxMs;
+    }
+
+    public static long[] Merge(IEnumerable<long[]> histograms)
+    {
+        var merged = new long[Count];
+        foreach (var histogram in histograms)
+            for (var i = 0; i < Math.Min(Count, histogram.Length); i++)
+                merged[i] += histogram[i];
+        return merged;
+    }
+}
+
+/// <summary>See <see cref="IMonitoringService"/>.</summary>
+public sealed class MonitoringService(
+    IMonitoringRepository repository,
+    StaffGate gate,
+    IApiRequestLog requestLog) : IMonitoringService
+{
+    private const int CountCap = 10_000;
+    private const int RouteTake = 50;
+    private static readonly TimeSpan DefaultWindow = TimeSpan.FromHours(24);
+
+    public async Task<(ApiRequestPage? Page, AdminRefusal? Refusal)> ListRequestsAsync(
+        string callerId, ApiRequestQuery query, DateTimeOffset now, CancellationToken ct = default)
+    {
+        if (await gate.RequireAsync(callerId, StaffRoles.Admin, ct) is { } refusal) return (null, refusal);
+
+        var (from, to) = Window(query.From, query.To, now);
+        var limit = Math.Clamp(query.Limit ?? 50, 1, 100);
+
+        var (rows, next, total) = await repository.ListRequestsAsync(query, from, to, limit, CountCap, ct);
+
+        return (new ApiRequestPage(
+            [.. rows.Select(r => r.ToDto())], next, Math.Min(total, CountCap), total > CountCap), null);
+    }
+
+    public async Task<(ApiSeriesDto? Series, AdminRefusal? Refusal)> ApiSeriesAsync(
+        string callerId, ApiStatsQuery query, DateTimeOffset now, CancellationToken ct = default)
+    {
+        if (await gate.RequireAsync(callerId, StaffRoles.Admin, ct) is { } refusal) return (null, refusal);
+
+        var (requestedFrom, to) = Window(query.From, query.To, now);
+        var (label, step, raw) = BucketFor(to - requestedFrom);
+
+        // Whole buckets: the first point starts at or before the window, so
+        // no point is a fraction of a bucket that reads as a dip.
+        var from = Floor(requestedFrom, step);
+
+        var rows = await repository.SeriesAsync(from, to, step, raw, query.Source, ct);
+        var byStart = rows.ToDictionary(r => r.At.UtcTicks);
+
+        var points = new List<ApiSeriesPointDto>();
+        for (var at = from; at < to; at += step)
+        {
+            points.Add(byStart.TryGetValue(at.UtcTicks, out var row)
+                ? Point(row)
+                : new ApiSeriesPointDto(at, 0, 0, 0, 0, null, null));
+        }
+
+        var span = to - from;
+        var previous = await repository.SeriesAsync(from - span, from, step, raw, query.Source, ct);
+
+        return (new ApiSeriesDto(
+            label, from, to, [.. points], Summarise(rows), Summarise(previous), requestLog.Dropped), null);
+    }
+
+    public async Task<(ApiRoutesDto? Routes, AdminRefusal? Refusal)> ApiRoutesAsync(
+        string callerId, ApiStatsQuery query, DateTimeOffset now, CancellationToken ct = default)
+    {
+        if (await gate.RequireAsync(callerId, StaffRoles.Admin, ct) is { } refusal) return (null, refusal);
+
+        var (from, to) = Window(query.From, query.To, now);
+        var rows = await repository.RoutesAsync(Floor(from, TimeSpan.FromHours(1)), to, query.Source, RouteTake, ct);
+
+        return (new ApiRoutesDto([.. rows.Select(r => new ApiRouteStatDto(
+            r.Method, r.Route, r.Requests, r.ClientErrors, r.ServerErrors,
+            Average(r.DurationSum, r.Requests), LatencyBuckets.P95(r.Buckets, r.DurationMax), r.DurationMax))]), null);
+    }
+
+    /// <summary>
+    /// Five-minute buckets from the raw requests up to six hours; hourly from
+    /// the summaries up to eight days; daily beyond. Each keeps a chart at
+    /// 12–200 points, which is what fits a screen.
+    /// </summary>
+    private static (string Label, TimeSpan Step, bool Raw) BucketFor(TimeSpan span)
+        => span <= TimeSpan.FromHours(6) ? ("5m", TimeSpan.FromMinutes(5), true)
+         : span <= TimeSpan.FromDays(8) ? ("1h", TimeSpan.FromHours(1), false)
+         : ("1d", TimeSpan.FromDays(1), false);
+
+    private static (DateTimeOffset From, DateTimeOffset To) Window(
+        DateTimeOffset? from, DateTimeOffset? to, DateTimeOffset now)
+    {
+        var end = (to ?? now).ToUniversalTime();
+        return ((from ?? end - DefaultWindow).ToUniversalTime(), end);
+    }
+
+    /// <summary>Down to a whole step since the Unix epoch — the same alignment <c>date_bin</c> uses in the repository.</summary>
+    private static DateTimeOffset Floor(DateTimeOffset at, TimeSpan step)
+    {
+        var ticks = (at.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks) / step.Ticks * step.Ticks;
+        return new DateTimeOffset(DateTimeOffset.UnixEpoch.UtcTicks + ticks, TimeSpan.Zero);
+    }
+
+    private static ApiSeriesPointDto Point(ApiSeriesRow row)
+    {
+        var total = row.Ok + row.ClientErrors + row.ServerErrors;
+        return new ApiSeriesPointDto(
+            row.At, row.Ok, row.ClientErrors, row.ServerErrors, total,
+            Average(row.DurationSum, total), LatencyBuckets.P95(row.Buckets, row.DurationMax));
+    }
+
+    private static ApiSummaryDto Summarise(IReadOnlyList<ApiSeriesRow> rows)
+    {
+        var ok = rows.Sum(r => r.Ok);
+        var client = rows.Sum(r => r.ClientErrors);
+        var server = rows.Sum(r => r.ServerErrors);
+        var total = ok + client + server;
+        var max = rows.Count == 0 ? 0 : rows.Max(r => r.DurationMax);
+
+        return new ApiSummaryDto(
+            total, ok, client, server,
+            total == 0 ? null : (double)ok / total,
+            Average(rows.Sum(r => r.DurationSum), total),
+            LatencyBuckets.P95(LatencyBuckets.Merge(rows.Select(r => r.Buckets)), max));
+    }
+
+    private static int? Average(long sum, long count)
+        => count == 0 ? null : (int)Math.Round((double)sum / count);
+}
+
+/// <summary>See <see cref="IApiRequestLog"/>.</summary>
+public sealed class ApiRequestLog : IApiRequestLog
+{
+    private const int BatchSize = 500;
+
+    private readonly IMonitoringRepository _repository;
+    private readonly Channel<ApiRequestRecord> _queue;
+    private long _dropped;
+
+    public ApiRequestLog(IMonitoringRepository repository, IConfiguration config)
+    {
+        _repository = repository;
+
+        // Bounded, and TryWrite on a full "Wait" channel returns false rather
+        // than waiting — which is what lets a full queue be counted.
+        var capacity = Math.Clamp(config.GetValue("Telemetry:Requests:QueueCapacity", 10_000), 1, 1_000_000);
+        _queue = Channel.CreateBounded<ApiRequestRecord>(new BoundedChannelOptions(capacity)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+        });
+    }
+
+    public long Dropped => Interlocked.Read(ref _dropped);
+
+    public bool TryEnqueue(ApiRequestRecord record)
+    {
+        if (_queue.Writer.TryWrite(record)) return true;
+        Interlocked.Increment(ref _dropped);
+        return false;
+    }
+
+    public ValueTask<bool> WaitForWorkAsync(CancellationToken ct = default) => _queue.Reader.WaitToReadAsync(ct);
+
+    public async Task<int> FlushAsync(CancellationToken ct = default)
+    {
+        var written = 0;
+        var batch = new List<ApiRequestRecord>(BatchSize);
+
+        while (true)
+        {
+            batch.Clear();
+            while (batch.Count < BatchSize && _queue.Reader.TryRead(out var record)) batch.Add(record);
+            if (batch.Count == 0) return written;
+
+            try
+            {
+                await _repository.WriteRequestsAsync(batch, Summarise(batch), ct);
+            }
+            catch
+            {
+                // The batch is gone either way; say so on the screen.
+                Interlocked.Add(ref _dropped, batch.Count);
+                throw;
+            }
+
+            written += batch.Count;
+            if (batch.Count < BatchSize) return written;
+        }
+    }
+
+    /// <summary>
+    /// The batch as additions to its hourly rows, in key order — so two
+    /// servers flushing at once lock the summary rows in the same order and
+    /// cannot deadlock each other.
+    /// </summary>
+    public static IReadOnlyList<ApiStatsDelta> Summarise(IReadOnlyList<ApiRequestRecord> batch)
+        => [.. batch
+            .GroupBy(r => (
+                Hour: HourOf(r.OccurredAt),
+                r.RouteTemplate,
+                r.Method,
+                StatusClass: Math.Clamp(r.Status / 100, 1, 5),
+                r.Source))
+            .OrderBy(g => g.Key.Hour)
+            .ThenBy(g => g.Key.RouteTemplate, StringComparer.Ordinal)
+            .ThenBy(g => g.Key.Method, StringComparer.Ordinal)
+            .ThenBy(g => g.Key.StatusClass)
+            .ThenBy(g => g.Key.Source, StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var buckets = new long[LatencyBuckets.Count];
+                foreach (var r in g) buckets[LatencyBuckets.Index(r.DurationMs)]++;
+                return new ApiStatsDelta(
+                    g.Key.Hour, g.Key.RouteTemplate, g.Key.Method, g.Key.StatusClass, g.Key.Source,
+                    g.LongCount(), g.Sum(r => (long)r.DurationMs), g.Max(r => r.DurationMs), buckets);
+            })];
+
+    private static DateTimeOffset HourOf(DateTimeOffset at)
+    {
+        var utc = at.ToUniversalTime();
+        return new DateTimeOffset(utc.Year, utc.Month, utc.Day, utc.Hour, 0, 0, TimeSpan.Zero);
+    }
+}

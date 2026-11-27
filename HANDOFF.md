@@ -16,21 +16,45 @@ requests 30 d / errors 90 d / activity forever / hourly summaries 13 months,
 included**. All of it is in **STATUS §3-MON**: the design, the six phases, and
 what landed.
 
-**Done and committed (one commit on `main_newDev`, rehman427, no trailer, not pushed): Phase 0.**
-Schema `006_monitoring` (applied to `petapp_dev` and `leash_review`), the
-partition and retention job, the trusted-proxy IP fix, `IRequestContext` and
-source detection. 1184 tests pass (1150 + 34); web build, `oxlint --deny-warnings` and
-`verify.sh` are clean.
+**Done and committed (on `main_newDev`, rehman427, no trailer, not pushed):**
 
-**Next: Phase 1** — the request log. Middleware (after `UseForwardedHeaders`,
-skipping `/health`, Swagger and `OPTIONS`) → a bounded `Channel` → a hosted
-writer doing binary `COPY` into `api_requests` and upserting
-`api_stats_hourly` with `leash_add_counts` → `GET /admin/requests` (filters,
-keyset on `("occurredAt", id)`, capped total, statement timeout) and the two
-API charts → the Requests tab with Recharts in its own chunk. Everything is
-admin only, checked by `StaffGate` in the service.
+- **Phase 0** (`789edd0`): schema `006_monitoring` (applied to `petapp_dev`
+  and `leash_review`), the partition and retention job, the trusted-proxy IP
+  fix, `IRequestContext` and source detection.
+- **Phase 1** (the commit after): the request log — middleware → bounded
+  queue → `RequestLogWriter` (binary `COPY` + hourly upsert); three admin
+  routes under `/admin/monitoring/`; the **Monitoring** page (tiles, success
+  and failure charts, p95, routes) and the **API requests** page; Recharts
+  3.10.1 in its own chunk. No schema change.
+
+1239 tests pass (1184 + 55); web build, `oxlint --deny-warnings` and `verify.sh` are clean.
+
+**Next: Phase 2** — errors. A global exception handler that records the
+error and answers a 500 **in the envelope** (today an unhandled exception gets
+ASP.NET's default body). An `ILoggerProvider` that captures `Error`/`Critical`
+log entries (the jobs, the outbox, webhooks) — skipping the request log
+writer's own warning. `POST /api/v1/client-errors` for browser crashes (a
+React error boundary plus `window.onerror`/`unhandledrejection`), rate-limited,
+truncated, no user data. A fingerprint (error type + first frame in our code
++ route) upserting `error_groups` beside each `error_events` row, queued and
+written off the request path like the request log. The Errors tab: groups
+with open/resolved/ignored (the status change audited), occurrences, links to
+the request by `requestId`. Admin only.
 
 **New traps from this session:**
+
+- **A cancelled request is not a server error.** A browser navigating away
+  cancels its fetches; the cancellation surfaces as an exception, and the
+  request log first recorded two of them as 500s. It checks
+  `RequestAborted` first and records **499**. Phase 2's exception handler
+  must make the same distinction, or every page change looks like an outage.
+- **`LeashApp` turns the request log's writer off**
+  (`Telemetry__Requests__WriterEnabled=false`); a test that reads
+  `api_requests` flushes `IApiRequestLog` itself. The middleware still queues.
+- **Dapper sends `TimeSpan` as SQL `time`** (ARCHITECTURE §9 item 15).
+- **`npm audit --audit-level=high` now fails on `vite` 8.3.0 and `zod` 3.x** —
+  both were already installed; the advisories are new. CI runs that step
+  (STATUS §4).
 
 - **Never regenerate `petapp.sql` from `petapp_dev` again.** The telemetry
   job creates dated partitions there at run time (`api_requests_p20261128`,
@@ -166,7 +190,7 @@ rewritten without them on purpose.
 hardening, and an IIS deployment (`deploy/README.md`).
 
 ```bash
-cd API && dotnet test        # 1184 passing, ~7–13 min
+cd API && dotnet test        # 1239 passing, ~7–13 min
 cd web && npm run build && npx oxlint src --deny-warnings
 ./db/verify.sh               # must print ✓ IDENTICAL
 ```
