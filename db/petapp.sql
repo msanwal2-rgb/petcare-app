@@ -34,7 +34,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict lV9ZIUgWRY9ptWjtTEN0BR1bdelVPVJ7ohFyJ0q5XstCTzDkWk8B2na76KsE1Ra
+\restrict ydpniUkwf5HLMGP7uwuNdYD2jIzkuaA4bwftPRcaS25ZcVRGfkpbqDGwGka93RN
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -1383,6 +1383,13 @@ CREATE INDEX "activity_events_action_occurredAt_idx" ON ONLY public.activity_eve
 
 
 --
+-- Name: activity_events_actorRole_occurredAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "activity_events_actorRole_occurredAt_idx" ON ONLY public.activity_events USING btree ("actorRole", "occurredAt" DESC);
+
+
+--
 -- Name: activity_events_actorUserId_occurredAt_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1401,6 +1408,13 @@ CREATE INDEX "activity_events_category_occurredAt_idx" ON ONLY public.activity_e
 --
 
 CREATE INDEX "activity_events_default_action_occurredAt_idx" ON public.activity_events_default USING btree (action, "occurredAt" DESC);
+
+
+--
+-- Name: activity_events_default_actorRole_occurredAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "activity_events_default_actorRole_occurredAt_idx" ON public.activity_events_default USING btree ("actorRole", "occurredAt" DESC);
 
 
 --
@@ -1530,6 +1544,20 @@ CREATE INDEX adoption_listings_status_idx ON public.adoption_listings USING btre
 
 
 --
+-- Name: api_requests_durationMs_occurredAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "api_requests_durationMs_occurredAt_idx" ON ONLY public.api_requests USING btree ("durationMs", "occurredAt" DESC);
+
+
+--
+-- Name: api_requests_default_durationMs_occurredAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "api_requests_default_durationMs_occurredAt_idx" ON public.api_requests_default USING btree ("durationMs", "occurredAt" DESC);
+
+
+--
 -- Name: api_requests_ip_occurredAt_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1544,6 +1572,20 @@ CREATE INDEX "api_requests_default_ip_occurredAt_idx" ON public.api_requests_def
 
 
 --
+-- Name: api_requests_method_occurredAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "api_requests_method_occurredAt_idx" ON ONLY public.api_requests USING btree (method, "occurredAt" DESC);
+
+
+--
+-- Name: api_requests_default_method_occurredAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "api_requests_default_method_occurredAt_idx" ON public.api_requests_default USING btree (method, "occurredAt" DESC);
+
+
+--
 -- Name: api_requests_occurredAt_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1555,6 +1597,20 @@ CREATE INDEX "api_requests_occurredAt_id_idx" ON ONLY public.api_requests USING 
 --
 
 CREATE INDEX "api_requests_default_occurredAt_id_idx" ON public.api_requests_default USING btree ("occurredAt" DESC, id DESC);
+
+
+--
+-- Name: api_requests_routeTemplate_occurredAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "api_requests_routeTemplate_occurredAt_idx" ON ONLY public.api_requests USING btree ("routeTemplate", "occurredAt" DESC) INCLUDE (method, status);
+
+
+--
+-- Name: api_requests_default_routeTemplate_occurredAt_method_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "api_requests_default_routeTemplate_occurredAt_method_status_idx" ON public.api_requests_default USING btree ("routeTemplate", "occurredAt" DESC) INCLUDE (method, status);
 
 
 --
@@ -1583,6 +1639,13 @@ CREATE INDEX "api_requests_userId_occurredAt_idx" ON ONLY public.api_requests US
 --
 
 CREATE INDEX "api_requests_default_userId_occurredAt_idx" ON public.api_requests_default USING btree ("userId", "occurredAt" DESC) WHERE ("userId" IS NOT NULL);
+
+
+--
+-- Name: api_stats_hourly_source_hour_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX api_stats_hourly_source_hour_idx ON public.api_stats_hourly USING btree (source, hour);
 
 
 --
@@ -2013,6 +2076,13 @@ ALTER INDEX public."activity_events_action_occurredAt_idx" ATTACH PARTITION publ
 
 
 --
+-- Name: activity_events_default_actorRole_occurredAt_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public."activity_events_actorRole_occurredAt_idx" ATTACH PARTITION public."activity_events_default_actorRole_occurredAt_idx";
+
+
+--
 -- Name: activity_events_default_actorUserId_occurredAt_idx; Type: INDEX ATTACH; Schema: public; Owner: -
 --
 
@@ -2055,10 +2125,24 @@ ALTER INDEX public."activity_events_target_occurredAt_idx" ATTACH PARTITION publ
 
 
 --
+-- Name: api_requests_default_durationMs_occurredAt_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public."api_requests_durationMs_occurredAt_idx" ATTACH PARTITION public."api_requests_default_durationMs_occurredAt_idx";
+
+
+--
 -- Name: api_requests_default_ip_occurredAt_idx; Type: INDEX ATTACH; Schema: public; Owner: -
 --
 
 ALTER INDEX public."api_requests_ip_occurredAt_idx" ATTACH PARTITION public."api_requests_default_ip_occurredAt_idx";
+
+
+--
+-- Name: api_requests_default_method_occurredAt_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public."api_requests_method_occurredAt_idx" ATTACH PARTITION public."api_requests_default_method_occurredAt_idx";
 
 
 --
@@ -2073,6 +2157,13 @@ ALTER INDEX public."api_requests_occurredAt_id_idx" ATTACH PARTITION public."api
 --
 
 ALTER INDEX public.api_requests_pkey ATTACH PARTITION public.api_requests_default_pkey;
+
+
+--
+-- Name: api_requests_default_routeTemplate_occurredAt_method_status_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public."api_requests_routeTemplate_occurredAt_idx" ATTACH PARTITION public."api_requests_default_routeTemplate_occurredAt_method_status_idx";
 
 
 --
@@ -2301,7 +2392,7 @@ ALTER TABLE ONLY public.vet_profiles
 -- PostgreSQL database dump complete
 --
 
-\unrestrict lV9ZIUgWRY9ptWjtTEN0BR1bdelVPVJ7ohFyJ0q5XstCTzDkWk8B2na76KsE1Ra
+\unrestrict ydpniUkwf5HLMGP7uwuNdYD2jIzkuaA4bwftPRcaS25ZcVRGfkpbqDGwGka93RN
 
 
 
@@ -2319,5 +2410,6 @@ INSERT INTO public.schema_version (script) VALUES
   ('004_notification_outbox'),
   ('005_audit_log_seq'),
   ('006_monitoring'),
-  ('007_created_at_indexes')
+  ('007_created_at_indexes'),
+  ('008_monitoring_filter_indexes')
 ON CONFLICT (script) DO NOTHING;

@@ -1,6 +1,6 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), and on **2026-11-28** after Phase 4 of the admin monitoring dashboard (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), and on **2026-11-28** when the admin monitoring dashboard was finished (§0).
 
 ---
 
@@ -49,19 +49,54 @@ what landed.
   (`createdAt` indexes on `bookings`, `vet_appointments`, `payments`, measured
   on a 2.5M-row scratch database), applied to `petapp_dev` and `leash_review`.
   STATUS §3-MON "Phase 4" has the definitions and the numbers.
+- **Phase 5** (the commit after): the load test on a scratch `leash_load`
+  (10M requests over 30 days, 2M actions over 12 months, 55k errors, 1M
+  bookings and visits, rows in time order; dropped afterwards). It found
+  the charts **failing** at that volume — the summary series and route
+  table ran a per-bucket rescan (30 days 4.9 s through the API, over the 5 s
+  timeout for 400) — now one grouped pass with `work_mem` 32 MB in the read
+  (30 days 256 ms, routes 133 ms); and five filters with no index (a rare
+  route 771 ms, slower-than-5 s 4.9 s, a method, acting as staff, a chart's
+  source) — schema **`008_monitoring_filter_indexes`**, applied to
+  `petapp_dev` and `leash_review` (all now 4–128 ms). The maintenance job
+  drops a 337k-row day in 11 ms. Every page walked as Priya, Tom, Rosa and
+  Maya at 1280 and 390 px. STATUS §3-MON "Phase 5" has every number and
+  the three reads left as they are.
 
-1342 tests pass (1328 + 14); web build, `oxlint --deny-warnings` and `verify.sh` are clean.
+**The monitoring dashboard is done.** 1342 tests pass; web build,
+`oxlint --deny-warnings` and `verify.sh` are clean.
 
 **The brief for Phases 3–5, with a paste-in opener and the database notes
-(what 006 did, partitions, retention, how to write 007), is
+(what 006 did, partitions, retention, how to write a change script), is
 `MONITORING_PROMPT.md`.**
 
-**Next: Phase 5** — the load test and the final walk (MONITORING_PROMPT.md
-Part D): a scratch `leash_load` with 10M requests, 2M actions, 50k errors;
-`EXPLAIN (ANALYZE, BUFFERS)` every read (list < 150 ms, chart < 300 ms); the
-maintenance job's drop timing; every monitoring page as Priya, Tom, Rosa and
-Maya at 1280 and 390 px; then drop `leash_load`. The business endpoint was
-already timed for Phase 4 (STATUS §3-MON); include it in the final pass.
+**On the server:** `leash_review` already has `008`; any other database at
+`007` needs it (`deploy/README.md`, Database — on a big `api_requests`,
+build the indexes by hand first without blocking writes), then the usual
+`.\deploy\publish-iis.ps1` from an elevated shell.
+
+**Traps from Phase 5:**
+
+- **A read over `api_stats_hourly` groups in one pass.** Sum each histogram
+  bucket inside the GROUP BY (`SummedHistogram`); never unnest into a CTE
+  and pick buckets back out with a correlated subquery — the planner reruns
+  the CTE per bucket. Keep `SummaryMemory` (`work_mem` 32 MB, transaction
+  local) on any new read that groups the summaries.
+- **A new filter on a log list needs an index or a measurement.** The
+  capped count reads the whole window when fewer than 10,000 rows match, so
+  a filter the indexes cannot serve costs a full scan of up to 31 days
+  (10M rows) per page view. Time it on a load database before shipping it.
+- **The load generator wrote `api_stats_hourly` in hash order** at first,
+  9 rows a block instead of ~48, and the charts read 5× the pages; real
+  rows arrive hour by hour. `CLUSTER` on the primary key fixed the copy. A
+  future load test should insert in time order from the start.
+- **Headless Chrome crashed** moving one signed-in session from 1280 to 390
+  px for some accounts (not reproducible directly, no leak). Run each
+  width as its own session.
+- **Bash will not set an environment variable with a dot in its name**
+  (`Logging__LogLevel__Npgsql.Command`): use `env "NAME=value" cmd`. Git
+  Bash rewrites an argument starting with `/` into a Windows path: set
+  `MSYS_NO_PATHCONV=1`.
 
 **Traps from Phase 4:**
 

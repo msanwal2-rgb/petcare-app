@@ -154,13 +154,28 @@ createdb -U leash -h localhost leash_review
 Database changes are not applied automatically. When a new
 `db/changes/NNN_*.sql` arrives, run it once with `psql`. Check what a database
 already has with `SELECT script FROM schema_version;` — each script refuses
-to run twice. `leash_review` is at `007_created_at_indexes` (2026-11-28).
+to run twice. `leash_review` is at `008_monitoring_filter_indexes` (2026-11-28).
 
-`007` only adds three indexes and is quick at today's size. On a database
-whose `bookings`, `vet_appointments` or `payments` hold millions of rows,
-build each index first with `CREATE INDEX CONCURRENTLY` under the same name
-(outside a transaction, so writes carry on), then run the script: it skips an
-index that already exists. The script's header has the commands' names.
+`007` and `008` only add indexes and are quick at today's size. On a large
+database, build each index by hand first so writes carry on, then run the
+script: it skips an index that already exists. Each script's header has the
+exact indexes.
+
+- **A plain table** (`007`'s `bookings`, `vet_appointments`, `payments`;
+  `008`'s `api_stats_hourly`): `CREATE INDEX CONCURRENTLY` under the same
+  name, outside a transaction.
+- **A partitioned table** (`008`'s other four, on `api_requests` and `activity_events`):
+  `CONCURRENTLY` is not allowed on the parent, so create the parent's index
+  `ON ONLY` (it waits, invalid), build each partition's with `CREATE INDEX
+  CONCURRENTLY`, then `ALTER INDEX <parent index> ATTACH PARTITION <partition
+  index>` for each; the parent's turns valid when the last is attached.
+  Partitions the telemetry job makes later get the index by themselves.
+
+What `008` costs: on the load test (10M requests over 30 days) its three
+`api_requests` indexes took 10–19 MB per day's partition each, ~1.2 GB in
+all at that volume, and they go when a day is dropped. The monitoring reads
+need nothing from the server's PostgreSQL settings: the two that group the
+hourly summaries raise `work_mem` to 32 MB inside their own transaction.
 
 **Never forward port 5432 on your router.** PostgreSQL accepts connections
 from any address with the dev password.

@@ -2,7 +2,7 @@
 
 Where the build is, and what to pick up next.
 
-Last updated: **2026-11-28**, Phase 4 (business charts) of the admin monitoring dashboard (§3-MON), after guest booking (§3-G) and the client's dashboard round (§3-D). **Every module in the plan is built**; what remains is deploying it — see §4 and `NEXT_PROMPT.md`.
+Last updated: **2026-11-28**, the admin monitoring dashboard finished — Phase 5, the load test and the final walk (§3-MON), after guest booking (§3-G) and the client's dashboard round (§3-D). **Every module in the plan is built**; what remains is deploying it — see §4 and `NEXT_PROMPT.md`.
 
 - `REQUIREMENTS.md` — what to build
 - `BUILD_PLAN.md` — when, and the decisions
@@ -33,7 +33,7 @@ Last updated: **2026-11-28**, Phase 4 (business charts) of the admin monitoring 
 | — | **Dashboards** (client, 2026-11-08) | ✅ Vet, caretaker and owner done — stats cards, an interactive calendar, the upcoming list, vet rescheduling; 4 endpoints, 66 tests. **Shelter not started.** See §3-D |
 | — | **Publishing availability** (2026-11-08) | ✅ An editor on the vet and caretaker profile pages; the booking calendar is a real month calendar; vet booking times fixed to the owner’s zone; 14 tests. See §3-AV |
 | — | **Guest booking** (2026-11-08) | ✅ Book a caretaker or vet without an account; claim it with an emailed set-password link; every booking now checked against the published calendar on the server; 3 endpoints, 100 tests. See §3-G |
-| — | **Admin monitoring** (client, 2026-11-28) | 🚧 **Phases 0–4 of 5 done**: schemas `006` and `007`, the partition and retention job, the trusted-proxy IP fix; the request log, the Monitoring page and the API requests page; the error log and the Errors tab; the activity log in every service's transaction, the Activity tab and the user timeline; the booking and money leaderboards and tiles; 10 endpoints. Phase 5 (load test, final walk) is next. See §3-MON |
+| — | **Admin monitoring** (client, 2026-11-28) | ✅ **Done (Phases 0–5)**: schemas `006`, `007` and `008`, the partition and retention job, the trusted-proxy IP fix; the request log, the Monitoring page and the API requests page; the error log and the Errors tab; the activity log in every service's transaction, the Activity tab and the user timeline; the booking and money leaderboards and tiles; 10 endpoints; load-tested on 10M requests and 2M actions (every list read under 150 ms but one corner case at 342 ms; every chart the page offers under 300 ms). See §3-MON |
 
 **M0 → M1 → M2 are strictly sequential, and M2 comes before anything that
 touches data.**
@@ -87,6 +87,7 @@ them partitioned, each with a `_default` partition (their dated partitions are m
 | `db/changes/005_audit_log_seq.sql` | `admin_audit_log.seq`, an identity tie-break for the newest-first log, plus an index on `("createdAt" DESC, seq DESC)`. Applied to `petapp_dev` and `leash_review` |
 | `db/changes/006_monitoring.sql` | The admin monitoring tables (§3-MON): `activity_events` (by month) and `api_requests` (by day), partitioned with a `_default` partition each; `error_groups`, `error_events`, `api_stats_hourly`; `leash_ensure_partition()`, `leash_add_counts()`. Applied to `petapp_dev` and `leash_review` |
 | `db/changes/007_created_at_indexes.sql` | Indexes on `"createdAt"` for `bookings`, `vet_appointments` and `payments`, for the monitoring Overview's time-windowed business figures (§3-MON, Phase 4; measured in the script's header). Applied to `petapp_dev` and `leash_review` |
+| `db/changes/008_monitoring_filter_indexes.sql` | Indexes for the monitoring logs' filters (§3-MON, Phase 5; measured in the script's header): `api_requests` by route (carrying method and status), by method and by duration; `activity_events` by acting role; `api_stats_hourly` by source. Applied to `petapp_dev` and `leash_review` |
 | `db/reference/R001_*.sql` | Plans, settings, catalogue — every environment |
 | `db/devseed/D001_*.sql` | 25 users, 12 pets, bookings, orders — **dev/test only** |
 
@@ -306,7 +307,7 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 
 ---
 
-## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — Phases 0–4 done
+## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — done
 
 The client asked for a monitoring area in the admin console with four
 sections: an **Overview** (API success and failure graphs, plus booking and
@@ -343,7 +344,7 @@ statement timeout. Charts read the hourly summaries, never the raw rows.
 | **2** | Global exception handler (500 in the envelope), error-log capture from `ILogger` and the jobs, browser errors (`POST /client-errors`, rate-limited), grouping, the Errors tab | ✅ **2026-11-28** |
 | **3** | `IActivityLog` in every service's transaction (74 actions), a test that fails if a mutating endpoint records nothing, the Activity tab, the user timeline | ✅ **2026-11-28** |
 | **4** | Booking and money leaderboards, headline tiles. *Earned* = completed work at its recorded price; *Spent* = the ledger net of refunds plus completed care settled offline | ✅ **2026-11-28** |
-| 5 | Load test on a scratch database (10M requests, 2M actions; list < 150 ms, chart < 300 ms), the walk, the docs | |
+| **5** | Load test on a scratch database (10M requests, 2M actions; list < 150 ms, chart < 300 ms), the walk, the docs. Two chart queries reshaped, schema `008` (five indexes) | ✅ **2026-11-28** |
 
 ### Phase 0 — what landed
 
@@ -460,6 +461,117 @@ rows, the sign-in rate-limit hits).
 Two small things left as they are: a spender with nothing settled offline has
 a square end on their blue segment (Recharts rounds per series, not per bar),
 and the spend axis can tick at uneven dollar steps.
+
+### Phase 5 — the load test, the walk (what landed)
+
+**The load database** (`leash_load`, built from `petapp.sql` + `R001` + `D001`,
+its foreign keys dropped; dropped again at the end, 7.8 GB). Partitions made
+with `leash_ensure_partition` (36 request days, 15 activity months); every
+table filled with `generate_series`, **rows in time order** as real ones
+arrive, then `VACUUM ANALYZE`:
+
+| | Rows | Shape |
+|---|---|---|
+| `api_requests` | **10.0M in the last 30 days** (+2 older days for the job to drop, +5,000 strays in the default partition) | ~14k an hour on a daily curve (peak 3× the trough); 60 routes, the top 5 ~60% and 20 under 0.1%; GET 85%; 2xx 93%, 304 1%, 4xx 5.5%, 5xx 0.5%; log-normal durations by route (median 4–180 ms, tail to 30 s); 35% anonymous, signed-in calls a power law over 20,000 owners (the busiest 2.4% of all traffic); web 80 / ios 10 / android 8 / unknown 2 |
+| `api_stats_hourly` | 3.45M over 13+ months | the 30 days summed from the raw rows as `RequestLogWriter` sums them; the 12 months before, that shape shifted back and scaled down |
+| `activity_events` | **1.99M over 12 months** | the busiest month 3× the first; auth 40%, booking 15%, appointment 12%, message 12%, pet 8%, order 5%, the rest 8% (54 real actions); a busiest user acting in 55k rows and subject of 15k |
+| errors | 300 problems, 55,500 occurrences over 100 days | the worst problem 27k occurrences; server / browser / job 50 / 40 / 10; open, resolved and ignored |
+| business | 1M bookings, 1M visits, 500k payments over two years; 20,000 owners, 1,000 caretakers, 500 vets | completed 55%, declined and cancelled 15% |
+
+**Every monitoring read** — the repositories' SQL under `EXPLAIN (ANALYZE,
+BUFFERS)`, then through a Release build of the API pointed at `leash_load`
+(1 warm-up, median of 5, round trip). 64 reads; those that moved or matter:
+
+| Read | Before | After |
+|---|---|---|
+| requests: 24 h, 31 d, page 2, failed, 5xx, a user, an IP, a busy route | 4–12 ms | 4–10 ms |
+| requests: a rare route, 24 h / 31 d | 249 / 771 ms | **3 / 8 ms** |
+| requests: a route + 5xx, 31 d | 771 ms | **21 ms** |
+| requests: method DELETE, 7 d / 31 d | 152 / 553 ms | **4 / 8 ms** |
+| requests: slower than 2 s (24 h) / 5 s (31 d) | 103 / **4,896** ms | **6 / 11 ms** |
+| requests: source unknown (2%), 31 d | 82 ms | 82 ms |
+| chart: 1 h / 6 h (raw rows) | 10 / 39 ms | 8 / 37 ms |
+| chart: 24 h / 7 d / 30 d (summaries) | 63 / **3,909 / 4,947** ms | **15 / 93 / 256 ms** |
+| chart: 30 d, one source | 1,251 ms | **128 ms** |
+| chart: 400 d (the API's maximum; the page offers 30 d) | over the 5 s timeout | 1,063 ms |
+| route table: 24 h / 7 d / 30 d | 50 / 771 / **3,388** ms | **10 / 77 / 133 ms** |
+| errors: every list filter, page 2 | 2–3 ms | 2–3 ms |
+| a problem's page (27k occurrences; users affected is a count over all of them) | 34 ms | 35 ms |
+| activity: 7 d, 366 d, category, a rare action, target, source, a busy user (7 d / 366 d), page 2 | 4–14 ms | 4–14 ms |
+| activity: acting as staff, 366 d | 162 ms | **6 ms** |
+| activity: a busy user + category, 366 d | 114 ms | 110 ms |
+| activity: the busiest user + a role they never act in, 366 d | 347 ms | 342 ms — the one list read over target, left (below) |
+| business: 24 h / 7 d / 30 d | 25 / 65 / 236 ms | 23 / 61 / 225 ms |
+| business: 400 d (the API's maximum; the page offers 30 d) | 3,118 ms | 2,999 ms |
+
+**Fixed by the query's shape — the charts.** The summary series and the
+route table unnested every hourly histogram in a CTE and picked each
+bucket's back out with a correlated subquery. The planner ran that as a
+rescan of the whole (spilled-to-disk) CTE **per bucket**: 7 days 2.2 s, 30
+days 3.1 s, 400 days **268 s** in `EXPLAIN`, so at this volume the 30-day
+Overview hit the 5 s timeout and failed. Now one grouped pass adds the
+histograms element by element (`sum("durationBuckets"[k])`, built from
+`LatencyBuckets` like the raw read's `HistogramOf`), with `SET LOCAL work_mem
+= '32MB'` in the read's own transaction so the grouping stays in memory
+(4 MB spilled: 430 → 120 ms for 30 days). Same results; the existing
+series, p95 and route tests cover it.
+
+**Fixed by indexes — change script `008`.** Filters no index served walked
+the time index through every day of the window, and the capped count read
+the whole window when under 10,000 rows matched: `api_requests
+("routeTemplate", "occurredAt" DESC) INCLUDE (method, status)` (the route
+table's link, route + method, narrowed to failures is counted from the
+index alone), `api_requests (method, "occurredAt" DESC)`, `api_requests
+("durationMs", "occurredAt" DESC)`, `activity_events ("actorRole",
+"occurredAt" DESC)`, `api_stats_hourly (source, hour)`. 10–19 MB per day's
+partition each for the request indexes (~1.2 GB at 10M requests; gone when
+the day is dropped), 24 MB for the summaries'. Applied to `petapp_dev` and
+`leash_review`; `petapp.sql` regenerated from a scratch database; `verify.sh`
+identical. `deploy/README.md` has how to build them without blocking writes
+on a big server.
+
+**Left as they are, with the reason:**
+
+- *The busiest user + a filter matching none of their rows* (342 ms): the
+  page reads every row of that user's year through the actor and subject
+  indexes to find nothing. 70k rows is an extreme account; the read stays
+  well inside the 5 s timeout. Covering it means rebuilding two indexes on
+  a table kept forever — not worth it at this size.
+- *The 30-day chart* is 256 ms median (330 ms slowest of five): two reads
+  (the window and the span before, for the tiles' comparison) of ~250k
+  summary rows each. At three times this traffic it would pass 300 ms; the
+  step then is a daily summary table beside the hourly one.
+- *400-day reads* (chart 1.1 s, business 3.0 s): the API accepts them, the
+  page never asks for more than 30 days. Inside the timeout.
+
+**The maintenance job on 10M rows**: dropped a day's partition (337k rows,
+170 MB, eight indexes) in **11 ms** inside the job (`Npgsql.Command` log),
+and **44 ms** by hand with the same statements, commit and file unlink
+included. The same run deleted 5,564 errors past 90 days, 121,318 hourly
+summaries past 13 months in 25 batches of 5,000 (slowest 204 ms) and the
+5,000 strays; the whole run under a second.
+
+**Walked** (headless Chrome, `petapp_dev`, my own API on :5001 and Vite on
+:5173 — yours were not running — with eight `walk5-` rows dated this week
+and one `walk5-err` problem): Priya at 1280 and 390 px on Monitoring
+(Bookings and money: 3 bookings with the declined one left out, 2 visits,
+$345.00 completed care, $65.99 takings net of a $10 refund — each checked by
+hand), Errors, the problem's page, Activity, API requests and Maya's admin
+user page with its Activity section: everything renders, no sideways scroll,
+no console errors. Tom (support + finance), Rosa (ops) and Maya (customer):
+"Staff only" on every monitoring page at both widths and 403 from all seven
+monitoring reads; Tom opens Maya's user page (support) without its Activity
+section; Rosa and Maya get "Staff only" there too. The only console errors
+are those expected 403s. Priya was also walked against `leash_load` (2.3M
+calls in the 7-day view, the 50-route table, full leaderboards): the same.
+*Harness note*: headless Chrome's renderer crashed when one signed-in
+session went from the 1280 to the 390 px pass (Tom, Rosa, Maya, never
+reproducible opening the page directly; heap, DOM and request count flat
+over 12 s), so each account's 390 px pass ran as its own session. **Every
+row the walk wrote was deleted** (`api_requests`, `api_stats_hourly`, the
+seven sign-ins in `activity_events`, the error rows, the `walk5-` rows, the
+seven `signin:client` rate-limit hits) and the four accounts' last sign-in
+times put back. `008` stays on `petapp_dev`, intended.
 
 ---
 
@@ -1347,7 +1459,7 @@ because §4 requires the set ported in full, together, and reviewed once.
 
 | ❓ | **R7 — who may override the live-engagement refusal.** Built as the reference: the shelter, explicitly, after the dashboard names what is in the way; and any live booking or vet appointment refuses, not only boarding. If R7's "staff override" meant support staff only, it is a check in `AdoptionTransferService.CompleteAsync` and a button in the console. §3-M10 has the reasoning |
 | ❓ | **Four reference-screen gaps in adoption, left as the reference has them** (§3-M10; confirmed 2026-10-18 that the reference has every one — routes with no screen calling them, no paid-fee field, the same buttons, the same available-only search): no screen to create, publish or edit a listing, or to reverse an adoption (the API does all of it); the applicant's page cannot show that the fee is paid (would need `paymentStatus` on the applicant's view of an application — an API change); "Approve" offered on a brand-new application (always a 409) and "Decline" hidden once approved; "Not yet listed" includes animals whose listing is pending. The client chooses in `NEXT_PROMPT.md` §1 (D2) |
-| ⚠ | **Monitoring is Phase 2 of 5** (§3-MON): API requests and errors are recorded and shown; business activity is not recorded yet. Phase 3 (activity) is next |
+| ✅ | **Monitoring is done** (§3-MON, Phases 0–5): requests, errors, business activity and the booking and money leaderboards are recorded and shown, load-tested on 10M requests and 2M actions, and walked as admin, other staff and a customer. On a server: apply `008` (`deploy/README.md`, Database), then redeploy |
 | ⚠ | **`npm audit --audit-level=high` fails on two findings that predate §3-MON**: `vite` 8.3.0 (fixed in a patch release, `npm audit fix`) and `zod` 3.x (fixed only in 4.x, a breaking upgrade for the forms). CI runs that audit, so the next push fails there until they are dealt with. Not changed: the zod upgrade wants its own pass over every form schema |
 | ⚠ | **No payment has ever gone through Stripe — in this build or in the reference.** Checked 2026-10-18: the reference had real Stripe code but ran `LEASH_PAYMENTS=demo` with no keys; this build is the same (`Payments:Provider` unset → demo, no keys, the publishable key empty in `config.js`). Orders, Leash Plus, the adoption fee, refunds and the webhook are tested with fakes and Stripe.net's signature check only. Going live is configuration (`deploy/README.md` §4) plus a test-mode purchase of each kind — `NEXT_PROMPT.md` §3 A |
 ---

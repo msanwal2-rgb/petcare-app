@@ -538,3 +538,13 @@ Anything damaging if published goes in an environment variable, not in a file.
 15. **Dapper sends a `TimeSpan` parameter as SQL `time`, not `interval`.**
     `date_bin(@step, …)` then fails. Pass seconds and build the interval in
     SQL (`make_interval(secs => @stepSeconds)`), as `MonitoringRepository` does.
+16. **Monitoring reads are measured on a load database, not on the seed.**
+    Two that looked fine on a few hundred rows failed on the Phase 5 load
+    (10M requests; STATUS §3-MON): a CTE whose histogram buckets a
+    correlated subquery picked back out, which the planner reran per bucket
+    (the 30-day chart over the 5 s timeout), and filters no index served,
+    whose capped count then reads the whole window. So: group
+    `api_stats_hourly` in one pass, summing each bucket in the `GROUP BY`
+    (`SummedHistogram`, with `SummaryMemory`'s transaction-local
+    `work_mem`); and give a new log filter an index, or time it on a load
+    database first — never drop the time window to make it fast.

@@ -20,6 +20,14 @@ public sealed class MonitoringRepository(NpgsqlDataSource db) : IMonitoringRepos
     /// </summary>
     private const string ReadTimeout = "SET LOCAL statement_timeout = '5s'";
 
+    /// <summary>
+    /// For the reads that group the hourly summaries. A 30-day window is about
+    /// 250,000 summary rows; at the default 4 MB the grouping spills to disk
+    /// and took ~430 ms on the Phase 5 load database, in memory ~120 ms.
+    /// Transaction-local, admin-only, and a handful of these run at a time.
+    /// </summary>
+    private const string SummaryMemory = "SET LOCAL work_mem = '32MB'";
+
     // ── Write ────────────────────────────────────────────────────────────
 
     public async Task WriteRequestsAsync(
@@ -183,7 +191,12 @@ public sealed class MonitoringRepository(NpgsqlDataSource db) : IMonitoringRepos
 
         // Short windows read the raw rows (a 5-minute bucket is finer than the
         // summaries), with the histogram built in the same pass; longer ones
-        // read the summaries, whose histograms are summed element by element.
+        // read the summaries, whose histograms are summed element by element —
+        // in the same single grouped pass, one sum per bucket. (The first
+        // version unnested every histogram in a CTE and picked each bucket's
+        // back out with a correlated subquery, which the planner ran as a
+        // rescan of the whole window per bucket: 2.2 s for 7 days and 268 s
+        // for 400 on the Phase 5 load database.)
         var sql = raw
             ? $"""
                SELECT date_bin(make_interval(secs => @stepSeconds), r."occurredAt", @origin) AS "At",
@@ -199,35 +212,25 @@ public sealed class MonitoringRepository(NpgsqlDataSource db) : IMonitoringRepos
                GROUP BY 1
                ORDER BY 1
                """
-            : """
-              WITH f AS (
-                SELECT date_bin(make_interval(secs => @stepSeconds), s.hour, @origin) AS bucket, s.*
-                FROM api_stats_hourly s
-                WHERE s.hour >= @from AND s.hour < @to
-                  AND (CAST(@source AS text) IS NULL OR s.source = @source)
-              ), agg AS (
-                SELECT bucket,
-                       coalesce(sum(count) FILTER (WHERE "statusClass" < 4), 0)::bigint AS ok,
-                       coalesce(sum(count) FILTER (WHERE "statusClass" = 4), 0)::bigint AS c4,
-                       coalesce(sum(count) FILTER (WHERE "statusClass" >= 5), 0)::bigint AS c5,
-                       coalesce(sum("durationMsSum"), 0)::bigint AS dsum,
-                       coalesce(max("durationMsMax"), 0) AS dmax
-                FROM f GROUP BY bucket
-              ), h AS (
-                SELECT f.bucket, u.i, sum(u.v)::bigint AS v
-                FROM f CROSS JOIN LATERAL unnest(f."durationBuckets") WITH ORDINALITY AS u(v, i)
-                GROUP BY 1, 2
-              )
-              SELECT agg.bucket AS "At", agg.ok AS "Ok", agg.c4 AS "ClientErrors", agg.c5 AS "ServerErrors",
-                     agg.dsum AS "DurationSum", agg.dmax AS "DurationMax",
-                     coalesce((SELECT array_agg(h.v ORDER BY h.i) FROM h WHERE h.bucket = agg.bucket), '{}'::bigint[]) AS "Buckets"
-              FROM agg
-              ORDER BY 1
-              """;
+            : $"""
+               SELECT date_bin(make_interval(secs => @stepSeconds), s.hour, @origin) AS "At",
+                      coalesce(sum(s.count) FILTER (WHERE s."statusClass" < 4), 0)::bigint AS "Ok",
+                      coalesce(sum(s.count) FILTER (WHERE s."statusClass" = 4), 0)::bigint AS "ClientErrors",
+                      coalesce(sum(s.count) FILTER (WHERE s."statusClass" >= 5), 0)::bigint AS "ServerErrors",
+                      coalesce(sum(s."durationMsSum"), 0)::bigint AS "DurationSum",
+                      coalesce(max(s."durationMsMax"), 0) AS "DurationMax",
+                      {SummedHistogram("s.\"durationBuckets\"")} AS "Buckets"
+               FROM api_stats_hourly s
+               WHERE s.hour >= @from AND s.hour < @to
+                 AND (CAST(@source AS text) IS NULL OR s.source = @source)
+               GROUP BY 1
+               ORDER BY 1
+               """;
 
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await conn.ExecuteAsync(new CommandDefinition(ReadTimeout, transaction: tx, cancellationToken: ct));
+        if (!raw) await conn.ExecuteAsync(new CommandDefinition(SummaryMemory, transaction: tx, cancellationToken: ct));
         var rows = (await conn.QueryAsync<ApiSeriesRow>(new CommandDefinition(sql, args, tx, cancellationToken: ct))).AsList();
         await tx.CommitAsync(ct);
         return rows;
@@ -239,38 +242,26 @@ public sealed class MonitoringRepository(NpgsqlDataSource db) : IMonitoringRepos
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await conn.ExecuteAsync(new CommandDefinition(ReadTimeout, transaction: tx, cancellationToken: ct));
+        await conn.ExecuteAsync(new CommandDefinition(SummaryMemory, transaction: tx, cancellationToken: ct));
 
+        // One grouped pass, the histogram summed bucket by bucket beside the
+        // counts (see SeriesAsync for the shape this replaced: 3.4 s → ~120 ms
+        // for 30 days on the Phase 5 load database).
         var rows = (await conn.QueryAsync<ApiRouteRow>(new CommandDefinition(
-            """
-            WITH f AS (
-              SELECT * FROM api_stats_hourly s
-              WHERE s.hour >= @from AND s.hour < @to
-                AND (CAST(@source AS text) IS NULL OR s.source = @source)
-            ), top AS (
-              SELECT "routeTemplate", method,
-                     sum(count)::bigint AS n,
-                     coalesce(sum(count) FILTER (WHERE "statusClass" = 4), 0)::bigint AS c4,
-                     coalesce(sum(count) FILTER (WHERE "statusClass" >= 5), 0)::bigint AS c5,
-                     coalesce(sum("durationMsSum"), 0)::bigint AS dsum,
-                     coalesce(max("durationMsMax"), 0) AS dmax
-              FROM f GROUP BY 1, 2
-              ORDER BY n DESC, 1, 2
-              LIMIT @take
-            ), h AS (
-              SELECT f."routeTemplate", f.method, u.i, sum(u.v)::bigint AS v
-              FROM f
-              JOIN top USING ("routeTemplate", method)
-              CROSS JOIN LATERAL unnest(f."durationBuckets") WITH ORDINALITY AS u(v, i)
-              GROUP BY 1, 2, 3
-            )
-            SELECT top.method AS "Method", top."routeTemplate" AS "Route", top.n AS "Requests",
-                   top.c4 AS "ClientErrors", top.c5 AS "ServerErrors",
-                   top.dsum AS "DurationSum", top.dmax AS "DurationMax",
-                   coalesce((SELECT array_agg(h.v ORDER BY h.i) FROM h
-                             WHERE h."routeTemplate" = top."routeTemplate" AND h.method = top.method), '{}'::bigint[]) AS "Buckets"
-            FROM top
-            ORDER BY top.n DESC, top."routeTemplate", top.method
-            """,
+            $"""
+             SELECT s.method AS "Method", s."routeTemplate" AS "Route", sum(s.count)::bigint AS "Requests",
+                    coalesce(sum(s.count) FILTER (WHERE s."statusClass" = 4), 0)::bigint AS "ClientErrors",
+                    coalesce(sum(s.count) FILTER (WHERE s."statusClass" >= 5), 0)::bigint AS "ServerErrors",
+                    coalesce(sum(s."durationMsSum"), 0)::bigint AS "DurationSum",
+                    coalesce(max(s."durationMsMax"), 0) AS "DurationMax",
+                    {SummedHistogram("s.\"durationBuckets\"")} AS "Buckets"
+             FROM api_stats_hourly s
+             WHERE s.hour >= @from AND s.hour < @to
+               AND (CAST(@source AS text) IS NULL OR s.source = @source)
+             GROUP BY s."routeTemplate", s.method
+             ORDER BY "Requests" DESC, s."routeTemplate", s.method
+             LIMIT @take
+             """,
             new { from, to, source, take }, tx, cancellationToken: ct))).AsList();
 
         await tx.CommitAsync(ct);
@@ -502,6 +493,19 @@ public sealed class MonitoringRepository(NpgsqlDataSource db) : IMonitoringRepos
                 : $"count(*) FILTER (WHERE {column} > {bounds[i - 1]} AND {column} <= {bounds[i]})");
         }
         parts.Add($"count(*) FILTER (WHERE {column} > {bounds[^1]})");
+        return $"ARRAY[{string.Join(", ", parts)}]::bigint[]";
+    }
+
+    /// <summary>
+    /// <c>ARRAY[coalesce(sum(h[1]), 0), …, coalesce(sum(h[n]), 0)]</c> — the
+    /// summaries' stored histograms added element by element inside a GROUP
+    /// BY, one bucket per <see cref="LatencyBuckets.UpperBoundsMs"/> bound plus
+    /// the slower-than-all bucket (the arrays the writer stores).
+    /// </summary>
+    private static string SummedHistogram(string column)
+    {
+        var parts = Enumerable.Range(1, LatencyBuckets.UpperBoundsMs.Length + 1)
+            .Select(i => $"coalesce(sum({column}[{i}]), 0)");
         return $"ARRAY[{string.Join(", ", parts)}]::bigint[]";
     }
 }

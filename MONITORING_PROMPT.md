@@ -1,26 +1,70 @@
 # Leash — prompt for the admin monitoring dashboard, Phases 3–5
 
-**How to use.** Paste the opener below into a new chat. It tells the session to
-read this file, which carries everything else. Part F explains what happened to
-the database and how to use the scripts; it is written for the owner as well
-as the session.
+**Status.** All six phases are done (2026-11-28); the dashboard is finished.
+The Phase 5 opener below is kept as the record of what was asked. Part F's
+database notes still apply; `008_monitoring_filter_indexes` came after them
+(STATUS §3-MON "Phase 5", `deploy/README.md` Database).
+
+**How it was used.** Phases 0–4 were done. The Phase 5 opener below was pasted into a new
+chat. It tells the session to read this file, which carries everything else.
+Part F explains what happened to the database and how to use the scripts; it
+is written for the owner as well as the session.
 
 > This repo is Leash, a pet-care app. We are building the admin monitoring
-> dashboard in phases; Phases 0–2 are done and committed. Before anything
-> else read AGENTS.md, HANDOFF.md §0, STATUS.md §3-MON, ARCHITECTURE.md and
-> MONITORING_PROMPT.md (this brief — it has the plan, the decisions, the rules
-> and the database notes). The app is API/ (.NET 10), web/ (React + Vite) and
-> db/ (PostgreSQL 18); the root folders (app/, lib/, components/, prisma/,
-> tests/) are the old reference app — never edit or run them. Then do **Phase 3
-> (activity)** as MONITORING_PROMPT.md Part B describes: show me a short plan
-> first (the action catalogue and anything you would change), wait for my OK,
-> then tests first. `dotnet test`, `npm run build`, `npx oxlint src
-> --deny-warnings` and `./db/verify.sh` must all pass; walk it in a browser;
-> update STATUS/HANDOFF; commit as rehman427 with **no Co-Authored-By line**;
-> don't push. I may already have the API (:5001) and Vite (:5173/5174)
-> running — check the ports and use mine; never stop my servers, and stop any
-> you start by process tree. Phases 4 and 5 follow in the same way, one
-> commit each, after I say go.
+> dashboard in phases; Phases 0–4 are done and committed on main_newDev
+> (latest eb90c05). Before anything else read AGENTS.md, HANDOFF.md §0,
+> STATUS.md §3-MON (Phases 0–4 "what landed"), ARCHITECTURE.md and
+> MONITORING_PROMPT.md (Part D is this phase; Parts E and F are the rules and
+> the database notes). The app is API/ (.NET 10), web/ (React + Vite) and db/
+> (PostgreSQL 18); the root folders (app/, lib/, components/, prisma/, tests/)
+> are the old reference app — never edit or run them.
+>
+> Then do **Phase 5 (load test, final walk, docs)** as MONITORING_PROMPT.md
+> Part D describes. Show me a short plan first (the data you will generate and
+> its distributions, the reads you will time, and anything you would change),
+> wait for my OK, then carry it out:
+>
+> - Build a scratch database `leash_load` from db/petapp.sql (never
+>   petapp_dev), create partitions for the last 30 days and 12 months with
+>   leash_ensure_partition(...), and fill it with generate_series: 10M
+>   api_requests over 30 days, 2M activity_events over 12 months, 50k error
+>   events, plus enough bookings, vet_appointments and payments for the Phase 4
+>   business endpoint. Realistic skew: a few busy routes, a few busy users;
+>   rows in time order, as real ones arrive. You are not a superuser, so
+>   session_replication_role is refused; in a scratch DB you may drop its
+>   foreign keys instead.
+> - EXPLAIN (ANALYZE, BUFFERS) every monitoring read — requests list,
+>   api-series at each bucket size, api-routes, errors list and detail,
+>   activity list (including the userId actor-or-subject UNION ALL with other
+>   filters), and /admin/monitoring/business — and time each through the API
+>   pointed at leash_load. Targets: a list page < 150 ms, a chart < 300 ms. Fix
+>   with an index (change script 008, procedure in Part F5) or the query shape
+>   — never by removing the time window.
+> - Run the telemetry maintenance job against leash_load and check that
+>   dropping a day's partition takes milliseconds.
+> - Walk every monitoring page (Monitoring incl. "Bookings and money", Errors,
+>   Activity, API requests, an error's page, the admin user page's Activity
+>   section) as Priya (admin, works), Tom, Rosa (other staff — refused) and
+>   Maya (customer — refused), at 1280 px and 390 px. The seed's bookings are
+>   mid-2026, outside the page's ranges: insert clearly-prefixed walk rows
+>   dated this week and delete them afterwards.
+> - Then drop leash_load, put back every petapp_dev row you wrote, and update
+>   the docs: STATUS §3-MON (final, a Phase 5 section with the measured
+>   numbers), HANDOFF §0, ARCHITECTURE if a convention changed,
+>   deploy/README.md for anything the server needs, and this file's phase
+>   table.
+>
+> Note: two small doc edits are uncommitted — STATUS.md §4's open-items line
+> (monitoring "Phase 4 of 5") and this opener in MONITORING_PROMPT.md. Keep
+> both, mark monitoring done in STATUS §4, and include them in this phase's
+> commit.
+>
+> `dotnet test` (1342 at the end of Phase 4, ~20 min — run it in the
+> background), `npm run build`, `npx oxlint src --deny-warnings` and
+> `./db/verify.sh` must all pass. Commit once, as rehman427 with **no
+> Co-Authored-By line**; don't push. I may already have the API (:5001) and
+> Vite (:5173/5174) running — check the ports and use mine; never stop my
+> servers, and stop any you start by process tree.
 
 ---
 
@@ -56,7 +100,7 @@ later). "Scalable, secure, and it should look beautiful."
 | 2 | Error log: exception handler (500 in the envelope), logged errors, browser crashes, **Errors** tab | ✅ `6f57d39` |
 | 3 | Activity — Part B | ✅ `ccd67da` |
 | 4 | Business charts: booking and money leaderboards, more tiles — Part C | ✅ the commit after `ccd67da` |
-| **5** | **Load test, final walk, docs** — Part D | **next** |
+| 5 | Load test, final walk, docs — Part D. Chart queries reshaped, schema `008` (five filter indexes); STATUS §3-MON "Phase 5" | ✅ the commit after Phase 4's |
 
 ### What exists — the map
 
