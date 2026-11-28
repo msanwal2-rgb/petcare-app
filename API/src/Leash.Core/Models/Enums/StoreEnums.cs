@@ -84,6 +84,14 @@ public static class PaymentStatuses
     public const string Refunded = "refunded";
     public const string Failed = "failed";
     public const string Disputed = "disputed";
+
+    /// <summary>
+    /// Money that was captured: what counts as spent (the owner dashboard) and
+    /// as Leash's takings (the monitoring Overview), net of
+    /// <c>amountRefundedCents</c>. A refund leaves the kept part counted; a
+    /// disputed payment is still held until the dispute is lost, which refunds it.
+    /// </summary>
+    public static readonly string[] Settled = [Paid, PartiallyRefunded, Refunded, Disputed];
 }
 
 /// <summary>Why a cart line could not be priced. The client keys its copy on these.</summary>

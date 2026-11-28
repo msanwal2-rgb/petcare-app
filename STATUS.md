@@ -2,7 +2,7 @@
 
 Where the build is, and what to pick up next.
 
-Last updated: **2026-11-28**, Phase 3 (activity) of the admin monitoring dashboard (§3-MON), after guest booking (§3-G) and the client's dashboard round (§3-D). **Every module in the plan is built**; what remains is deploying it — see §4 and `NEXT_PROMPT.md`.
+Last updated: **2026-11-28**, Phase 4 (business charts) of the admin monitoring dashboard (§3-MON), after guest booking (§3-G) and the client's dashboard round (§3-D). **Every module in the plan is built**; what remains is deploying it — see §4 and `NEXT_PROMPT.md`.
 
 - `REQUIREMENTS.md` — what to build
 - `BUILD_PLAN.md` — when, and the decisions
@@ -33,7 +33,7 @@ Last updated: **2026-11-28**, Phase 3 (activity) of the admin monitoring dashboa
 | — | **Dashboards** (client, 2026-11-08) | ✅ Vet, caretaker and owner done — stats cards, an interactive calendar, the upcoming list, vet rescheduling; 4 endpoints, 66 tests. **Shelter not started.** See §3-D |
 | — | **Publishing availability** (2026-11-08) | ✅ An editor on the vet and caretaker profile pages; the booking calendar is a real month calendar; vet booking times fixed to the owner’s zone; 14 tests. See §3-AV |
 | — | **Guest booking** (2026-11-08) | ✅ Book a caretaker or vet without an account; claim it with an emailed set-password link; every booking now checked against the published calendar on the server; 3 endpoints, 100 tests. See §3-G |
-| — | **Admin monitoring** (client, 2026-11-28) | 🚧 **Phases 0–2 of 5 done**: schema `006`, the partition and retention job, the trusted-proxy IP fix; the request log, the Monitoring page and the API requests page; the error log (server crashes in the envelope, logged errors, browser crashes) and the Errors tab; 7 endpoints. Phase 3 (activity) is next. See §3-MON |
+| — | **Admin monitoring** (client, 2026-11-28) | 🚧 **Phases 0–4 of 5 done**: schemas `006` and `007`, the partition and retention job, the trusted-proxy IP fix; the request log, the Monitoring page and the API requests page; the error log and the Errors tab; the activity log in every service's transaction, the Activity tab and the user timeline; the booking and money leaderboards and tiles; 10 endpoints. Phase 5 (load test, final walk) is next. See §3-MON |
 
 **M0 → M1 → M2 are strictly sequential, and M2 comes before anything that
 touches data.**
@@ -86,6 +86,7 @@ them partitioned, each with a `_default` partition (their dated partitions are m
 | `db/changes/004_notification_outbox.sql` | `notification_outbox` (one row per out-of-band channel per notification, claimed under a lease) and `notifications.seq`, an identity tie-break for "newest first". Applied to `petapp_dev` and `leash_review` |
 | `db/changes/005_audit_log_seq.sql` | `admin_audit_log.seq`, an identity tie-break for the newest-first log, plus an index on `("createdAt" DESC, seq DESC)`. Applied to `petapp_dev` and `leash_review` |
 | `db/changes/006_monitoring.sql` | The admin monitoring tables (§3-MON): `activity_events` (by month) and `api_requests` (by day), partitioned with a `_default` partition each; `error_groups`, `error_events`, `api_stats_hourly`; `leash_ensure_partition()`, `leash_add_counts()`. Applied to `petapp_dev` and `leash_review` |
+| `db/changes/007_created_at_indexes.sql` | Indexes on `"createdAt"` for `bookings`, `vet_appointments` and `payments`, for the monitoring Overview's time-windowed business figures (§3-MON, Phase 4; measured in the script's header). Applied to `petapp_dev` and `leash_review` |
 | `db/reference/R001_*.sql` | Plans, settings, catalogue — every environment |
 | `db/devseed/D001_*.sql` | 25 users, 12 pets, bookings, orders — **dev/test only** |
 
@@ -246,10 +247,12 @@ Shell, design system (`components/ui/`), session store, API client layer and the
 route guard are all in place. `web/src/types/index.ts` is the reference
 project's file, copied, with `PublicConfig.googleEnabled` added.
 
-### Tests — 1328 passing
+### Tests — 1342 passing
 
 | File | Covers |
 |---|---|
+| `BusinessMonitoringTests` | The Overview's business figures (§3-MON, Phase 4) against a hand-worked fixture: booked = created in the window, declined and cancelled out by default and in with the toggle, ties by name; vets and caretakers booked; **earned = completed work at its recorded price**, the toggle never adding uncompleted work; **spent = payments through Leash net of refunds (a failed one counts nothing, a refunded one nets to zero) stacked on completed care settled offline**; the tiles against the span before; top ten; an empty window; admin only (support + finance, ops and a customer refused) |
+| `BusinessEndpointTests` | Over HTTP: 401 and 403 (support + finance, ops, customer), the seeded year in the page's shape (cents as integers, boards ordered, each spender's parts summing to the total), 400 for a window over 400 days or ending before it starts |
 | `ActivityLogTests` | The activity log's write side (§3-MON, Phase 3): a row commits with its action and **rolls back with it**; no row outside a transaction; the caller's address, source and request id stamped, none outside a request; **a system action never carries the address of the request it ran in**; an unparseable address dropped rather than failing the action; account-level actions take the account's role (owner, caretaker, vet, shelter, staff); a subject who is the actor not recorded; literals cannot become placeholders; **names filled in when read**, so deleting an account takes its name out; **deletion clears the address on every row the account is in, as actor or subject**, keeping the rows and their metadata; audited actions mirrored as `admin.*` without staff free text or emails; an unknown audit action writing nothing; **a staff refund audited in the refund row's own transaction**: a failed activity or audit write leaves no refund and never calls the provider, a retry then succeeds, and a refund the provider refuses is still on record |
 | `ActivityCoverageTests` | **Every POST, PATCH, PUT and DELETE on every controller**, found by reflection, either records named activity or is a listed exception with its reason; the lists name only real endpoints, once; every catalogue action is recorded somewhere; the catalogue is consistent |
 | `ActivityEndpointTests` | Journeys over HTTP with their rows asserted (actor, capacity, subject, target, metadata): a booking request → accept → start → complete → message → review, and an owner's cancel; a visit request → confirm → reschedule → start → summary (nothing clinical stored); sign-up, verify, sign-out, sign-in, reset (a refused login and a second sign-out record nothing); a guest booking and the guest claiming the account; pets, health records, account details (field names, never values), a caretaker profile and a published calendar (days opened, closed, open); orders (placed, cancelled, an ops move) and membership (started by the system, cancelled, resumed); an adoption from application to reversal. Reads: admin only (support + finance, ops and a customer 403, anonymous 401, the user page's query included), the catalogue, names filled in, **the user filter paging through actor and subject rows once each**, every filter combined with it and with 7-row pages, the window, 400 per bad filter |
@@ -303,7 +306,7 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 
 ---
 
-## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — Phases 0–3 done
+## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — Phases 0–4 done
 
 The client asked for a monitoring area in the admin console with four
 sections: an **Overview** (API success and failure graphs, plus booking and
@@ -339,7 +342,7 @@ statement timeout. Charts read the hourly summaries, never the raw rows.
 | **1** | Request logging (middleware → bounded queue → batched `COPY` + hourly upsert), the Requests tab, the two API charts | ✅ **2026-11-28** |
 | **2** | Global exception handler (500 in the envelope), error-log capture from `ILogger` and the jobs, browser errors (`POST /client-errors`, rate-limited), grouping, the Errors tab | ✅ **2026-11-28** |
 | **3** | `IActivityLog` in every service's transaction (74 actions), a test that fails if a mutating endpoint records nothing, the Activity tab, the user timeline | ✅ **2026-11-28** |
-| 4 | Booking and money leaderboards, headline tiles. *Earned* = completed work at its recorded price; *Spent* = the ledger net of refunds plus completed care settled offline | |
+| **4** | Booking and money leaderboards, headline tiles. *Earned* = completed work at its recorded price; *Spent* = the ledger net of refunds plus completed care settled offline | ✅ **2026-11-28** |
 | 5 | Load test on a scratch database (10M requests, 2M actions; list < 150 ms, chart < 300 ms), the walk, the docs | |
 
 ### Phase 0 — what landed
@@ -432,6 +435,31 @@ Activity tab and no section on the user page; Tom, Rosa (ops) and Maya get 403
 from the API and "Staff only" on the URL. No unexpected console errors. **Every
 row the walks wrote was deleted** (activity, request and hourly rows, the walk's
 sign-in rate-limit hits); the four accounts' last-sign-in times moved.
+
+### Phase 4 — the business charts (what landed)
+
+| | |
+|---|---|
+| **The definitions** | Everything counts by **when it was booked** (`createdAt`) in the window: a start time would put next month's visits in this month, and nothing records when work was completed. **Booked**: bookings and vet visits, declined and cancelled left out unless the toggle includes them. **Earned**: completed work at the price recorded on the row. Vets are paid offline and completed counts as paid, as the vet dashboard counts it; caretakers are not charged through Leash either, and the chart says so. **Spent**: payments through Leash (store, Leash Plus, adoption fees) in a settled status, less refunds, stacked on the owner's completed care settled offline. The settled statuses are now one shared rule (`PaymentStatuses.Settled`), used by the owner dashboard and the Overview alike |
+| **Read (admin only)** | `GET /admin/monitoring/business?from&to&includeCancelled`: the tiles (bookings, vet visits, completed care value, Leash takings net of refunds) for the window and the same span before it, and six top-10 boards: owners who book most, vets and caretakers booked most, vets and caretakers who earn most, owners who spend most (two parts and the total). Ties by name, then id. Window default 24 hours, max 400 days; one read transaction under `statement_timeout = 5s`. Integer cents throughout; the web app divides by 100 in `formatCents` / `formatCentsCompact` only |
+| **Indexes — `007`** | `bookings`, `vet_appointments` and `payments` gain an index on `"createdAt"`. On a scratch database (1M bookings, 1M visits, 500k payments over two years, rows in time order), a 30-day window: bookings count 104 → 6–10 ms, owners who book most 184 → 37 ms, vets who earn most 90 → 11 ms, takings 79 → 4 ms. `payments` needed its own: `(userId, createdAt)` cannot serve a filter on time alone. Applied to `petapp_dev` and `leash_review`; `petapp.sql` regenerated from a scratch database; `verify.sh` identical |
+| **Screens** | A **Bookings and money** section under the API charts on the Monitoring page, on the page's time range (the source filter does not apply to bookings), with an *Include declined and cancelled* checkbox kept in the URL. Four tiles against the previous span; five single-series boards (horizontal bars, categorical blue, no legend box since the title names it); the stacked spend chart (blue through Leash, orange settled offline) whose legend is also a toggle per part, never both off, the ranking kept by the total. Each board has a caption saying what is counted, a hover tooltip and a **Show as table** view; **every bar and every name opens that person's Activity**. Colours checked with the dataviz palette validator against the white panel: ΔE 24.7 under protanopia, both at least 3:1. Recharts stays in the monitoring page's chunk (the entry chunk unchanged at 410.94 kB) |
+
+**Walked** (headless Chrome, `petapp_dev`, my own API and Vite, with eight
+`walk4-` rows dated this week): Priya at 1280 saw every tile and board; Maya
+Chen led the owners who book (table view, her name linking to her activity);
+the checkbox raised Daniel Reyes from 1 to 3 bookings and went into the URL;
+each spend part switched off (never both); a bar opened that person's
+activity. The endpoint answered in 10–70 ms round trip. 390 px: no sideways
+scroll. Tom gets 403 and "Staff only". No unexpected console errors. The walk
+found that the checkbox lagged its click (its state came only from the URL,
+which the router applies a moment later); it now answers at once. **Every row
+the walk wrote was deleted** (the `walk4-` rows, activity, request and hourly
+rows, the sign-in rate-limit hits).
+
+Two small things left as they are: a spender with nothing settled offline has
+a square end on their blue segment (Recharts rounds per series, not per bar),
+and the spend axis can tick at uneven dollar steps.
 
 ---
 

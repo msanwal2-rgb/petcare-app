@@ -80,6 +80,17 @@ public sealed class ApiStatsQueryValidator : AbstractValidator<ApiStatsQuery>
     }
 }
 
+// ── The business section (Phase 4) ───────────────────────────────────────
+
+public sealed class BusinessQueryValidator : AbstractValidator<BusinessQuery>
+{
+    public BusinessQueryValidator()
+    {
+        // The same window as the API charts beside it.
+        MonitoringFilters.Window(this, q => q.From, q => q.To, maxDays: 400);
+    }
+}
+
 // ── Activity (Phase 3) ───────────────────────────────────────────────────
 
 public sealed class ActivityQueryValidator : AbstractValidator<ActivityQuery>

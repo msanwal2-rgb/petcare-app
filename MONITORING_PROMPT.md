@@ -54,9 +54,9 @@ later). "Scalable, secure, and it should look beautiful."
 | 0 | Schema `006`, partition + retention job, trusted-proxy IP fix, `IRequestContext` | ✅ `789edd0` |
 | 1 | Request log, **Monitoring** page (tiles, success / failure / p95 charts, routes), **API requests** page | ✅ `1fc0798` |
 | 2 | Error log: exception handler (500 in the envelope), logged errors, browser crashes, **Errors** tab | ✅ `6f57d39` |
-| 3 | Activity — Part B | ✅ the commit after `6f57d39` |
-| **4** | **Business charts**: booking and money leaderboards, more tiles — Part C | **next** |
-| 5 | Load test, final walk, docs — Part D | |
+| 3 | Activity — Part B | ✅ `ccd67da` |
+| 4 | Business charts: booking and money leaderboards, more tiles — Part C | ✅ the commit after `ccd67da` |
+| **5** | **Load test, final walk, docs** — Part D | **next** |
 
 ### What exists — the map
 
@@ -279,7 +279,7 @@ one row runs in one transaction; integer cents; timestamps
 **Verify before calling a phase done:**
 
 ```bash
-cd API && dotnet test                                  # 1328 at the end of Phase 3; see HANDOFF §0 for the latest
+cd API && dotnet test                                  # 1342 at the end of Phase 4; see HANDOFF §0 for the latest
 cd web && npm run build && npx oxlint src --deny-warnings
 ./db/verify.sh                                         # ✓ IDENTICAL
 ```

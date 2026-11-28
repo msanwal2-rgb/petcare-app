@@ -34,7 +34,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict rSpl2PWOBOct9Oi2TZvP4sbEkMHY2QAsmmQQl71sKvJtPKNINIv40U7e8YSEMD4
+\restrict lV9ZIUgWRY9ptWjtTEN0BR1bdelVPVJ7ohFyJ0q5XstCTzDkWk8B2na76KsE1Ra
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -1600,6 +1600,13 @@ CREATE INDEX "bookings_caretakerId_idx" ON public.bookings USING btree ("caretak
 
 
 --
+-- Name: bookings_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "bookings_createdAt_idx" ON public.bookings USING btree ("createdAt");
+
+
+--
 -- Name: bookings_ownerId_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1730,6 +1737,13 @@ CREATE INDEX "orders_userId_idx" ON public.orders USING btree ("userId");
 --
 
 CREATE UNIQUE INDEX "payments_adoptionApplicationId_key" ON public.payments USING btree ("adoptionApplicationId");
+
+
+--
+-- Name: payments_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "payments_createdAt_idx" ON public.payments USING btree ("createdAt");
 
 
 --
@@ -1933,6 +1947,13 @@ CREATE INDEX verification_tokens_identifier_idx ON public.verification_tokens US
 --
 
 CREATE UNIQUE INDEX "verification_tokens_tokenHash_key" ON public.verification_tokens USING btree ("tokenHash");
+
+
+--
+-- Name: vet_appointments_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "vet_appointments_createdAt_idx" ON public.vet_appointments USING btree ("createdAt");
 
 
 --
@@ -2280,7 +2301,7 @@ ALTER TABLE ONLY public.vet_profiles
 -- PostgreSQL database dump complete
 --
 
-\unrestrict rSpl2PWOBOct9Oi2TZvP4sbEkMHY2QAsmmQQl71sKvJtPKNINIv40U7e8YSEMD4
+\unrestrict lV9ZIUgWRY9ptWjtTEN0BR1bdelVPVJ7ohFyJ0q5XstCTzDkWk8B2na76KsE1Ra
 
 
 
@@ -2297,5 +2318,6 @@ INSERT INTO public.schema_version (script) VALUES
   ('003_vet_clinic_phone'),
   ('004_notification_outbox'),
   ('005_audit_log_seq'),
-  ('006_monitoring')
+  ('006_monitoring'),
+  ('007_created_at_indexes')
 ON CONFLICT (script) DO NOTHING;

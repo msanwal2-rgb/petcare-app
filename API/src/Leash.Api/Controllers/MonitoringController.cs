@@ -60,6 +60,13 @@ public sealed class MonitoringController(IMonitoringService monitoring, IRateLim
         return Respond(await monitoring.SetErrorStatusAsync(actor, fingerprint, request.Status!, ct));
     }
 
+    // ── The business section (Phase 4) ───────────────────────────────────
+
+    /// <summary>GET /admin/monitoring/business → BusinessOverviewDto — the booking and money tiles and leaderboards.</summary>
+    [HttpGet("business")]
+    public async Task<IActionResult> Business([FromQuery] BusinessQuery query, CancellationToken ct)
+        => Respond(await monitoring.BusinessAsync(User.RequireUserId(), query, Ids.Now(), ct));
+
     // ── Activity (Phase 3) ───────────────────────────────────────────────
 
     /// <summary>GET /admin/monitoring/activity → ActivityPage — business actions, newest first.</summary>

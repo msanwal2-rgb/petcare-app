@@ -63,7 +63,8 @@ public sealed class MonitoringService(
     IApiRequestLog requestLog,
     IUnitOfWork unitOfWork,
     IAuditLog audit,
-    IActivityRepository activity) : IMonitoringService
+    IActivityRepository activity,
+    IBusinessRepository business) : IMonitoringService
 {
     private const int CountCap = 10_000;
     private const int RouteTake = 50;
@@ -202,6 +203,30 @@ public sealed class MonitoringService(
 
         return (new ActivityPage(
             [.. rows.Select(r => r.ToDto())], next, Math.Min(total, CountCap), total > CountCap), null);
+    }
+
+    // ── The business section (Phase 4) ───────────────────────────────────
+
+    private const int LeaderboardSize = 10;
+
+    public async Task<(BusinessOverviewDto? Overview, AdminRefusal? Refusal)> BusinessAsync(
+        string callerId, BusinessQuery query, DateTimeOffset now, CancellationToken ct = default)
+    {
+        if (await gate.RequireAsync(callerId, StaffRoles.Admin, ct) is { } refusal) return (null, refusal);
+
+        var (from, to) = Window(query.From, query.To, now);
+        var all = query.IncludeCancelled == true;
+        var rows = await business.ReadAsync(from, to, all, LeaderboardSize, ct);
+
+        static BusinessTilesDto Tiles(TilesRow t) => new(t.Bookings, t.Visits, t.CompletedCareCents, t.LeashTakingsCents);
+        static LeaderDto[] Board(IReadOnlyList<LeaderRow> r) => [.. r.Select(l => new LeaderDto(l.UserId, l.Name, l.ProfileId, l.Value))];
+
+        return (new BusinessOverviewDto(
+            from, to, all, Tiles(rows.Tiles), Tiles(rows.Previous),
+            Board(rows.OwnersBooking), Board(rows.VetsBooked), Board(rows.CaretakersBooked),
+            Board(rows.VetsEarning), Board(rows.CaretakersEarning),
+            [.. rows.OwnersSpending.Select(s => new SpenderDto(
+                s.UserId, s.Name, s.ThroughLeashCents, s.SettledOfflineCents, s.TotalCents))]), null);
     }
 
     public async Task<(ActivityCatalogueDto? Catalogue, AdminRefusal? Refusal)> ActivityCatalogueAsync(

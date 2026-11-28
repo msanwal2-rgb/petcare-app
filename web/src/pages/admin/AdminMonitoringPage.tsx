@@ -4,6 +4,7 @@ import {
   API_SOURCES,
   getApiRoutes,
   getApiSeries,
+  getBusinessOverview,
   type ApiRouteStat,
   type ApiSummary,
 } from "@/api/monitoring";
@@ -12,6 +13,7 @@ import { useAsync } from "@/hooks/useAsync";
 import { useSession } from "@/store/session";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { FailureChart, LatencyChart, SuccessChart } from "@/components/admin/monitoring/ApiCharts";
+import { Leaderboard, SpendChart } from "@/components/admin/monitoring/BusinessCharts";
 import {
   RANGES,
   RANGE_PHRASE,
@@ -26,7 +28,7 @@ import { Panel } from "@/components/ui/Panel";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Field";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { cn } from "@/lib/utils";
+import { cn, formatCents } from "@/lib/utils";
 
 /**
  * Monitoring — how the API is doing (STATUS §3-MON, Phase 1). Admin only.
@@ -94,6 +96,126 @@ function Tiles({ summary, previous, range }: { summary: ApiSummary; previous: Ap
         hint={hint}
       />
     </div>
+  );
+}
+
+/**
+ * Bookings and money (Phase 4): the tiles against the span before, then the
+ * leaderboards. Everything counts by when it was booked. Its own fetch, so
+ * the API charts above never wait for it; the source filter does not apply
+ * (a booking has no "source").
+ */
+function BusinessSection({ range }: { range: RangeKey }) {
+  const { currentUser } = useSession();
+  const [params, setParams] = useSearchParams();
+  const inUrl = params.get("cancelled") === "1";
+
+  // The box answers the click at once; the URL (applied a moment later by the
+  // router) follows, and wins if it changes another way (back, a pasted link).
+  const [includeCancelled, setLocal] = useState(inUrl);
+  const [seen, setSeen] = useState(inUrl);
+  if (seen !== inUrl) {
+    setSeen(inUrl);
+    setLocal(inUrl);
+  }
+
+  const { data, loading, error } = useAsync(async () => {
+    if (!currentUser) return null;
+    return getBusinessOverview({ ...windowFor(range), includeCancelled });
+  }, [currentUser?.id, range, includeCancelled]);
+
+  const setIncludeCancelled = (on: boolean) => {
+    setLocal(on);
+    const next = new URLSearchParams(params);
+    if (on) next.set("cancelled", "1");
+    else next.delete("cancelled");
+    setParams(next, { replace: true });
+  };
+
+  const hint = RANGE_PHRASE[range];
+  const booked = includeCancelled ? "By booking date, declined and cancelled included." : "By booking date; declined and cancelled left out.";
+
+  return (
+    <section aria-labelledby="business-heading" className="mt-10">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-t border-mist pt-6">
+        <div>
+          <h2 id="business-heading" className="text-lg font-semibold tracking-tight text-ink">
+            Bookings and money
+          </h2>
+          <p className="mt-0.5 text-sm text-charcoal/60">
+            Who books, who is booked, who earns and who spends, in the same window. Amounts in dollars, counted by when
+            each was booked.
+          </p>
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-charcoal/75">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-ink"
+            checked={includeCancelled}
+            onChange={(e) => setIncludeCancelled(e.target.checked)}
+          />
+          Include declined and cancelled
+        </label>
+      </div>
+
+      {error ? (
+        <p className="text-sm text-leash" role="alert">
+          The booking and money figures could not be loaded. Refresh to try again.
+        </p>
+      ) : !data ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-[92px] rounded-2xl" />
+            ))}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Skeleton className="h-[320px] rounded-2xl" />
+            <Skeleton className="h-[320px] rounded-2xl" />
+          </div>
+        </div>
+      ) : (
+        <div className={cn("space-y-4 transition-opacity", loading && "opacity-60")}>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Tile label="Bookings" value={formatCount(data.tiles.bookings)} delta={change(data.tiles.bookings, data.previous.bookings)} hint={hint} />
+            <Tile label="Vet visits" value={formatCount(data.tiles.visits)} delta={change(data.tiles.visits, data.previous.visits)} hint={hint} />
+            <Tile
+              label="Completed care value"
+              value={formatCents(data.tiles.completedCareCents)}
+              delta={change(data.tiles.completedCareCents, data.previous.completedCareCents)}
+              hint={hint}
+            />
+            <Tile
+              label="Leash takings, net of refunds"
+              value={formatCents(data.tiles.leashTakingsCents)}
+              delta={change(data.tiles.leashTakingsCents, data.previous.leashTakingsCents)}
+              hint={hint}
+            />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Leaderboard title="Owners who book most" caption={`Bookings and vet visits. ${booked}`} leaders={data.ownersBooking} unit="booking" empty="No bookings in this window." />
+            <SpendChart spenders={data.ownersSpending} />
+            <Leaderboard title="Vets booked most" caption={`Vet visits. ${booked}`} leaders={data.vetsBooked} unit="visit" empty="No vet visits in this window." />
+            <Leaderboard title="Caretakers booked most" caption={`Bookings. ${booked}`} leaders={data.caretakersBooked} unit="booking" empty="No bookings in this window." />
+            <Leaderboard
+              title="Vets who earn most"
+              caption="Completed visits at their fee. Vets are paid at the clinic, so completed counts as paid. By booking date."
+              leaders={data.vetsEarning}
+              money
+              empty="No completed visits in this window."
+            />
+            <Leaderboard
+              title="Caretakers who earn most"
+              caption="Completed bookings at their price. Not charged through Leash: owners pay caretakers directly. By booking date."
+              leaders={data.caretakersEarning}
+              money
+              empty="No completed bookings in this window."
+            />
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -189,7 +311,7 @@ export default function AdminMonitoringPage() {
   return (
     <AdminShell
       title="Monitoring"
-      lede="How the API is doing: traffic, failures and response times."
+      lede="How the API is doing — traffic, failures and response times — and how the business is: bookings, earnings and spend."
       denied={denied}
     >
       <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -244,6 +366,9 @@ export default function AdminMonitoringPage() {
           <RoutesTable routes={data.routes} range={range} source={source} />
         </div>
       ) : null}
+
+      {/* Not while the page is refused: the section would ask, and be refused, again. */}
+      {!denied && <BusinessSection range={range} />}
     </AdminShell>
   );
 }

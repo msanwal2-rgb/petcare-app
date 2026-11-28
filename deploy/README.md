@@ -154,7 +154,13 @@ createdb -U leash -h localhost leash_review
 Database changes are not applied automatically. When a new
 `db/changes/NNN_*.sql` arrives, run it once with `psql`. Check what a database
 already has with `SELECT script FROM schema_version;` — each script refuses
-to run twice. `leash_review` is at `006_monitoring` (2026-11-28).
+to run twice. `leash_review` is at `007_created_at_indexes` (2026-11-28).
+
+`007` only adds three indexes and is quick at today's size. On a database
+whose `bookings`, `vet_appointments` or `payments` hold millions of rows,
+build each index first with `CREATE INDEX CONCURRENTLY` under the same name
+(outside a transaction, so writes carry on), then run the script: it skips an
+index that already exists. The script's header has the commands' names.
 
 **Never forward port 5432 on your router.** PostgreSQL accepts connections
 from any address with the dev password.

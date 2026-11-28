@@ -1,6 +1,6 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), and on **2026-11-28** after Phase 3 of the admin monitoring dashboard (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), and on **2026-11-28** after Phase 4 of the admin monitoring dashboard (§0).
 
 ---
 
@@ -32,7 +32,7 @@ what landed.
   route error page and global handlers, scrubbing, fingerprinting, the
   **Errors** tab with resolve / ignore / reopen (audited; a resolved problem
   reopens by itself). No schema change.
-- **Phase 3** (the commit after): the activity log — `IActivityLog` writing
+- **Phase 3** (`ccd67da`): the activity log — `IActivityLog` writing
   `activity_events` **inside each action's own transaction** (74 actions,
   `Models/Enums/ActivityActions.cs`), every audited staff action mirrored as
   `admin.*` by `IAuditLog`, the **reflection coverage test** (every mutating
@@ -41,19 +41,44 @@ what landed.
   deletion clears that account's addresses from the log; a staff refund's audit
   commits with the refund row, before the provider is called. No schema change.
   STATUS §3-MON "Phase 3" has the detail.
+- **Phase 4** (the commit after): the business section of the Monitoring page —
+  `GET /admin/monitoring/business` (tiles against the previous span, six top-10
+  boards: who books, who is booked, who earns, who spends), the **Bookings and
+  money** section with an include-declined-and-cancelled toggle, table views,
+  bars that open the person's Activity. Schema **`007_created_at_indexes`**
+  (`createdAt` indexes on `bookings`, `vet_appointments`, `payments`, measured
+  on a 2.5M-row scratch database), applied to `petapp_dev` and `leash_review`.
+  STATUS §3-MON "Phase 4" has the definitions and the numbers.
 
-1328 tests pass (1274 + 54); web build, `oxlint --deny-warnings` and `verify.sh` are clean.
+1342 tests pass (1328 + 14); web build, `oxlint --deny-warnings` and `verify.sh` are clean.
 
 **The brief for Phases 3–5, with a paste-in opener and the database notes
 (what 006 did, partitions, retention, how to write 007), is
 `MONITORING_PROMPT.md`.**
 
-**Next: Phase 4** — the business charts on the Monitoring page
-(MONITORING_PROMPT.md Part C): owners who book most, vets and caretakers
-booked most, vets and caretakers who earn most (completed counts as paid),
-owners who spend most (stacked: through Leash net of refunds, plus completed
-care settled offline), and the tiles. `bookings` and `vet_appointments` have
-no `createdAt` index yet; prove the need with `EXPLAIN` before writing `007`.
+**Next: Phase 5** — the load test and the final walk (MONITORING_PROMPT.md
+Part D): a scratch `leash_load` with 10M requests, 2M actions, 50k errors;
+`EXPLAIN (ANALYZE, BUFFERS)` every read (list < 150 ms, chart < 300 ms); the
+maintenance job's drop timing; every monitoring page as Priya, Tom, Rosa and
+Maya at 1280 and 390 px; then drop `leash_load`. The business endpoint was
+already timed for Phase 4 (STATUS §3-MON); include it in the final pass.
+
+**Traps from Phase 4:**
+
+- **"Settled" payments are one rule now**, `PaymentStatuses.Settled` (paid,
+  partially refunded, refunded, disputed — net of `amountRefundedCents`). The
+  owner dashboard and the Overview both use it; change it there, nowhere else.
+- **Everything on the Overview counts by `createdAt`** (when booked). There is
+  no completion time on bookings or visits; if the client ever wants "earned
+  this month by completion", that needs a `completedAt` column first.
+- **A control whose state lives in the URL lags its click**: React Router
+  applies `setSearchParams` a moment later, so a controlled checkbox snaps back
+  and Playwright's `check()` fails. Keep local state and adjust it during
+  render when the URL changes (`AdminMonitoringPage`'s `BusinessSection`);
+  `oxlint` refuses the `useEffect` version.
+- **Walk data outside the seed's dates**: the seed's bookings are mid-2026,
+  outside every range the Monitoring page offers. The Phase 4 walk inserted
+  `walk4-` rows dated this week and deleted them; do the same.
 
 **Traps from Phase 3:**
 
@@ -237,14 +262,14 @@ rewritten without them on purpose.
 hardening, and an IIS deployment (`deploy/README.md`).
 
 ```bash
-cd API && dotnet test        # 1328 passing, ~10–20 min
+cd API && dotnet test        # 1342 passing, ~10–20 min
 cd web && npm run build && npx oxlint src --deny-warnings
 ./db/verify.sh               # must print ✓ IDENTICAL
 ```
 
 All three green at the end of M10, and again on 2026-11-28. Change scripts
-run to `006_monitoring` (§0); **007 is next**.
-`petapp_dev` and `leash_review` are both at 006 (`leash_review` is updated by
+run to `007_created_at_indexes` (§0); **008 is next**.
+`petapp_dev` and `leash_review` are both at 007 (`leash_review` is updated by
 hand — deploy/README.md). `psql` and `pg_dump` are at
 `C:\Program Files\PostgreSQL\18\bin` and are not on PATH.
 

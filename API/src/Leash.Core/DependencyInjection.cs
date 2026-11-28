@@ -164,6 +164,9 @@ public static class DependencyInjection
         services.AddSingleton<IActivityRepository, ActivityRepository>();
         services.AddSingleton<IActivityLog, ActivityLog>();
 
+        // The Overview's business figures (Phase 4), read by the same service.
+        services.AddSingleton<IBusinessRepository, BusinessRepository>();
+
         // ── Supporting ───────────────────────────────────────────────────
         services.AddSingleton<AppOrigin>();
         services.AddSingleton<EmailDevMode>();

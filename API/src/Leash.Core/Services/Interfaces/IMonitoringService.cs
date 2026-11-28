@@ -45,6 +45,17 @@ public interface IMonitoringService
     Task<(ActivityPage? Page, AdminRefusal? Refusal)> ListActivityAsync(
         string callerId, ActivityQuery query, DateTimeOffset now, CancellationToken ct = default);
 
+    // ── The business section (Phase 4) ───────────────────────────────────
+
+    /// <summary>
+    /// Bookings and money for the Overview: the tiles against the span before,
+    /// and the top-10 leaderboards. Booked by <c>createdAt</c>; earned is
+    /// completed work at its recorded price; spent is payments through Leash
+    /// net of refunds plus completed care settled offline.
+    /// </summary>
+    Task<(BusinessOverviewDto? Overview, AdminRefusal? Refusal)> BusinessAsync(
+        string callerId, BusinessQuery query, DateTimeOffset now, CancellationToken ct = default);
+
     /// <summary>The catalogue of actions, categories and roles, for the filters.</summary>
     Task<(ActivityCatalogueDto? Catalogue, AdminRefusal? Refusal)> ActivityCatalogueAsync(
         string callerId, CancellationToken ct = default);

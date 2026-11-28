@@ -134,3 +134,29 @@ export const ORIGIN_LABEL: Record<string, string> = {
 export function errorStatusTone(status: string): "failed" | "done" | "muted" {
   return status === "open" ? "failed" : status === "resolved" ? "done" : "muted";
 }
+
+/* ── The business section (Phase 4) ─────────────────────────────── */
+
+/**
+ * Chart colours for the leaderboards, validated with the dataviz palette
+ * checks against the white panel: one series is categorical slot 1; the
+ * stacked spend chart is slots 1 and 2 (ΔE 24.7 under protanopia, both
+ * at least 3:1 on white).
+ */
+export const BUSINESS = {
+  series: "#2a78d6",
+  throughLeash: "#2a78d6",
+  settledOffline: "#eb6834",
+} as const;
+
+const DOLLARS_COMPACT = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+/** Cents as compact dollars for an axis: 125000 → "$1.3K". Exact amounts use formatCents. */
+export function formatCentsCompact(cents: number): string {
+  return DOLLARS_COMPACT.format(cents / 100);
+}

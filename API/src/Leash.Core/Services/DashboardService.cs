@@ -48,11 +48,7 @@ public sealed class DashboardService(
     /// refund adds the part kept. A disputed payment was captured and is still
     /// held, so it counts until the dispute is lost — which refunds it.
     /// </summary>
-    private static readonly string[] Settled =
-    [
-        PaymentStatuses.Paid, PaymentStatuses.PartiallyRefunded,
-        PaymentStatuses.Refunded, PaymentStatuses.Disputed,
-    ];
+    private static readonly string[] Settled = PaymentStatuses.Settled;
 
     public async Task<ProviderStatsDto?> GetVetStatsAsync(
         string callerId, string vetId, DateTimeOffset? upcomingFrom,

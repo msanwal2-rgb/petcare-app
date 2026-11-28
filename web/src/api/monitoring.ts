@@ -286,3 +286,51 @@ export interface ActivityCatalogue {
 export function getActivityCatalogue(): Promise<ActivityCatalogue> {
   return getJson<ActivityCatalogue>("/admin/monitoring/activity/actions");
 }
+
+/* ── The business section (Phase 4) ─────────────────────────────── */
+
+/** Integer cents throughout; divide by 100 only to display (formatCents). */
+export interface BusinessTiles {
+  bookings: number;
+  visits: number;
+  /** Completed bookings and visits at their recorded price — settled offline. */
+  completedCareCents: number;
+  /** Payments through Leash (store, Leash Plus, adoption fees), less refunds. */
+  leashTakingsCents: number;
+}
+
+/** One bar: a count, or cents. */
+export interface Leader {
+  userId: string;
+  name: string;
+  profileId: string | null;
+  value: number;
+}
+
+export interface Spender {
+  userId: string;
+  name: string;
+  throughLeashCents: number;
+  settledOfflineCents: number;
+  totalCents: number;
+}
+
+/** Everything counted by when it was booked (createdAt); each board is the top 10. */
+export interface BusinessOverview {
+  from: string;
+  to: string;
+  includeCancelled: boolean;
+  tiles: BusinessTiles;
+  previous: BusinessTiles;
+  ownersBooking: Leader[];
+  vetsBooked: Leader[];
+  caretakersBooked: Leader[];
+  vetsEarning: Leader[];
+  caretakersEarning: Leader[];
+  ownersSpending: Spender[];
+}
+
+/** GET /admin/monitoring/business -> the booking and money tiles and leaderboards. */
+export function getBusinessOverview(filters: { from?: string; to?: string; includeCancelled?: boolean }): Promise<BusinessOverview> {
+  return getJson<BusinessOverview>(`/admin/monitoring/business${qs({ ...filters })}`);
+}
