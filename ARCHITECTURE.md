@@ -220,6 +220,24 @@ Use `SELECT … FOR UPDATE` when a decision is read and then written, and two
 callers racing must not both succeed — stock decrements, token rotation, claiming
 a unique value.
 
+**Every successful state change records activity, in the same transaction**
+(STATUS §3-MON, Phase 3), beside the notice and the audit row:
+
+```csharp
+await activity.RecordAsync(new ActivityEntry(
+    ActivityActions.BookingAccepted, ActivityActor.Caretaker(callerId), "booking", booking.Id,
+    "{actor} accepted {subject}'s booking", booking.OwnerId, new { from, to }), scope, ct);
+```
+
+The action is a constant in `Models/Enums/ActivityActions.cs` (add new ones
+there). The summary is a template whose names are filled in at read time, so it
+never holds a name, email, phone number, message, review or health detail;
+user-supplied words go through `ActivityText.Literal`. The subject is the other
+party. Failed attempts are not recorded. A staff action records through
+`IAuditLog`, which writes the `admin.*` activity row itself. A new mutating
+endpoint goes into `ActivityCoverageTests` (recorded, or an exception with its
+reason), or that test fails.
+
 ### Step 6 — Controller
 
 ```csharp
@@ -410,7 +428,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1274 tests, ~7–14m
+cd API && dotnet test          # 1328 tests, ~10–20m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL

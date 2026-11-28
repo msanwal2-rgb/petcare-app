@@ -1,13 +1,14 @@
 using System.Text.Json;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Models.Enums;
+using Leash.Core.Persistence;
 using Leash.Core.Repositories.Interfaces;
 using Leash.Core.Services.Interfaces;
 using Microsoft.Extensions.Hosting;
 
 namespace Leash.Core.Services;
 
-public sealed class UserService(IUserRepository users) : IUserService
+public sealed class UserService(IUserRepository users, IActivityLog activity, IUnitOfWork unitOfWork) : IUserService
 {
     public async Task<UserDto?> GetAsync(string id, CancellationToken ct = default)
         => (await users.GetByIdAsync(id, ct: ct))?.ToDto();
@@ -42,7 +43,20 @@ public sealed class UserService(IUserRepository users) : IUserService
 
     public async Task<UserDto?> UpdateAsync(
         string id, UpdateUserRequest patch, CancellationToken ct = default)
-        => (await users.UpdateAsync(id, patch, ct: ct))?.ToDto();
+    {
+        await using var scope = await unitOfWork.BeginAsync(ct);
+
+        var updated = await users.UpdateAsync(id, patch, scope, ct);
+        if (updated is null) return null;
+
+        // The names of the fields sent, never their values (an address, a phone).
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.UserUpdated, ActivityActor.Account(id), "user", id, "{actor} updated their account details",
+            Metadata: new { fields = ActivityText.FieldsSent(patch) }), scope, ct);
+
+        await scope.CommitAsync(ct);
+        return updated.ToDto();
+    }
 }
 
 public sealed class SettingsService(

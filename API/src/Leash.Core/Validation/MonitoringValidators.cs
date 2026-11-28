@@ -80,6 +80,38 @@ public sealed class ApiStatsQueryValidator : AbstractValidator<ApiStatsQuery>
     }
 }
 
+// ── Activity (Phase 3) ───────────────────────────────────────────────────
+
+public sealed class ActivityQueryValidator : AbstractValidator<ActivityQuery>
+{
+    private static readonly string[] Sources = [.. MonitoringFilters.Sources, ClientSources.System];
+
+    public ActivityQueryValidator()
+    {
+        // Activity is kept forever; a year (and a day) at a time keeps every
+        // read to the dozen monthly partitions the window touches.
+        MonitoringFilters.Window(this, q => q.From, q => q.To, maxDays: 366);
+
+        RuleFor(q => q.Limit!.Value).InclusiveBetween(1, 100).When(q => q.Limit is not null)
+            .WithMessage("Limit is 1 to 100").OverridePropertyName("limit");
+        RuleFor(q => q.Role!).Must(r => ActorRoles.All.Contains(r)).When(q => q.Role is not null)
+            .WithMessage($"Role is {string.Join(", ", ActorRoles.All)}").OverridePropertyName("role");
+        RuleFor(q => q.Category!).Must(c => ActivityCategories.All.Contains(c)).When(q => q.Category is not null)
+            .WithMessage("Not a category").OverridePropertyName("category");
+        RuleFor(q => q.Action!).Must(a => ActivityActions.Find(a) is not null).When(q => q.Action is not null)
+            .WithMessage("Not an action").OverridePropertyName("action");
+        RuleFor(q => q.Source!).Must(s => Sources.Contains(s)).When(q => q.Source is not null)
+            .WithMessage("Source is web, ios, android, mobile, unknown or system").OverridePropertyName("source");
+        RuleFor(q => q.TargetType).NotEmpty().When(q => q.TargetId is not null)
+            .WithMessage("A target id needs its type").OverridePropertyName("targetType");
+
+        RuleFor(q => q.UserId!).MaximumLength(100).When(q => q.UserId is not null).OverridePropertyName("userId");
+        RuleFor(q => q.TargetType!).MaximumLength(50).When(q => q.TargetType is not null).OverridePropertyName("targetType");
+        RuleFor(q => q.TargetId!).MaximumLength(100).When(q => q.TargetId is not null).OverridePropertyName("targetId");
+        RuleFor(q => q.Cursor!).MaximumLength(500).When(q => q.Cursor is not null).OverridePropertyName("cursor");
+    }
+}
+
 // ── Errors (Phase 2) ─────────────────────────────────────────────────────
 
 public sealed class ClientErrorReportValidator : AbstractValidator<ClientErrorReport>

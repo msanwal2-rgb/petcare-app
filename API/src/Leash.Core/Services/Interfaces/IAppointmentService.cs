@@ -175,7 +175,7 @@ public interface IAppointmentService
     /// </summary>
     Task<(AppointmentTimelineDto? Appointment, AppointmentFailure? Failure)> CreateInAsync(
         string callerId, CreateAppointmentRequest input, Leash.Core.Persistence.ITransactionScope scope,
-        CancellationToken ct = default);
+        CancellationToken ct = default, GuestOrigin? guest = null);
 
     /// <summary>Move an appointment. Legality first, then authority.</summary>
     Task<(AppointmentTimelineDto? Appointment, AppointmentFailure? Failure)> UpdateStatusAsync(

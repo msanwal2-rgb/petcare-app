@@ -19,6 +19,7 @@ public sealed class BookingService(
     INotifier notifier,
     IEntitlementService entitlements,
     IUserRepository users,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IBookingService
 {
     /// <summary>
@@ -166,7 +167,8 @@ public sealed class BookingService(
     /// the scope after a failure leaves nothing behind.
     /// </summary>
     public async Task<(BookingDto? Booking, BookingFailure? Failure)> CreateInAsync(
-        string callerId, CreateBookingRequest input, ITransactionScope scope, CancellationToken ct = default)
+        string callerId, CreateBookingRequest input, ITransactionScope scope, CancellationToken ct = default,
+        GuestOrigin? guest = null)
     {
         if (input.EndDateTime <= input.StartDateTime)
             return (null, BookingFailure.BadDates);
@@ -224,6 +226,20 @@ public sealed class BookingService(
         // A new request is one more thing left unanswered until they reply.
         await reputation.RefreshCaretakerResponseRateAsync(created.CaretakerId, scope, ct);
 
+        // The request, as the owner's or the guest's. Never the notes: they
+        // are the owner's words to the caretaker.
+        await activity.RecordAsync(new ActivityEntry(
+            guest is null ? ActivityActions.BookingRequested : ActivityActions.GuestBookingRequested,
+            guest is null ? ActivityActor.Owner(callerId) : ActivityActor.Guest(callerId),
+            "booking", created.Id,
+            $"{{actor}} requested a {ActivityText.Words(created.ServiceType)} booking with {{subject}}",
+            caretaker.UserId,
+            new
+            {
+                serviceType = created.ServiceType, priceCents = created.PriceTotalCents, pets = created.PetIds.Length,
+                start = created.StartDateTime, end = created.EndDateTime, newAccount = guest?.NewAccount,
+            }), scope, ct);
+
         return (created.ToDto(), null);
     }
 
@@ -262,6 +278,8 @@ public sealed class BookingService(
         var updated = await bookings.UpdateStatusAsync(bookingId, status, scope, ct);
         if (updated is null) return (null, BookingFailure.NotFound);
 
+        await RecordMoveAsync(callerId, actor.Value, updated, from, status, scope, ct);
+
         await reputation.RefreshCaretakerResponseRateAsync(updated.CaretakerId, scope, ct);
 
         // The owner is the one waiting on an answer, so they are the one told —
@@ -271,6 +289,41 @@ public sealed class BookingService(
 
         await scope.CommitAsync(ct);
         return (updated.ToDto(), null);
+    }
+
+    /// <summary>
+    /// One status move, as the side that made it, done to the other side.
+    /// In the move's transaction, beside the notice.
+    /// </summary>
+    private async Task RecordMoveAsync(
+        string callerId, BookingActor side, BookingEntity booking, string from, string to,
+        ITransactionScope scope, CancellationToken ct)
+    {
+        var (action, summary) = to switch
+        {
+            BookingStatuses.Accepted => (ActivityActions.BookingAccepted, "{actor} accepted {subject}'s booking"),
+            BookingStatuses.Declined => (ActivityActions.BookingDeclined, "{actor} declined {subject}'s booking"),
+            BookingStatuses.InProgress => (ActivityActions.BookingStarted, "{actor} started {subject}'s booking"),
+            BookingStatuses.Completed => (ActivityActions.BookingCompleted, "{actor} completed {subject}'s booking"),
+            _ => (ActivityActions.BookingCancelled, "{actor} cancelled the booking with {subject}"),
+        };
+
+        string? subject;
+        ActivityActor actor;
+        if (side == BookingActor.Owner)
+        {
+            actor = ActivityActor.Owner(callerId);
+            subject = (await caretakers.GetByIdAsync(booking.CaretakerId, scope, ct))?.UserId;
+        }
+        else
+        {
+            actor = ActivityActor.Caretaker(callerId);
+            subject = booking.OwnerId;
+        }
+
+        await activity.RecordAsync(new ActivityEntry(
+            action, actor, "booking", booking.Id, summary, subject,
+            new { from, to, priceCents = booking.PriceTotalCents }), scope, ct);
     }
 
     /// <summary>

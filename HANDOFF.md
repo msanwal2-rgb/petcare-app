@@ -1,6 +1,6 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), and on **2026-11-28** after Phase 0 of the admin monitoring dashboard (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), and on **2026-11-28** after Phase 3 of the admin monitoring dashboard (§0).
 
 ---
 
@@ -26,36 +26,56 @@ what landed.
   routes under `/admin/monitoring/`; the **Monitoring** page (tiles, success
   and failure charts, p95, routes) and the **API requests** page; Recharts
   3.10.1 in its own chunk. No schema change.
-- **Phase 2** (the commit after): the error log — `UseExceptionHandler`
+- **Phase 2** (`6f57d39`): the error log — `UseExceptionHandler`
   (500 in the envelope with `requestId`), `ErrorLogLoggerProvider` (Error and
   Critical logs; jobs filed by category), `POST /client-errors` + the SPA's
   route error page and global handlers, scrubbing, fingerprinting, the
   **Errors** tab with resolve / ignore / reopen (audited; a resolved problem
   reopens by itself). No schema change.
+- **Phase 3** (the commit after): the activity log — `IActivityLog` writing
+  `activity_events` **inside each action's own transaction** (74 actions,
+  `Models/Enums/ActivityActions.cs`), every audited staff action mirrored as
+  `admin.*` by `IAuditLog`, the **reflection coverage test** (every mutating
+  endpoint records activity or is a listed exception), the **Activity** tab and
+  the admin user page's Activity section. Names are filled in when read; account
+  deletion clears that account's addresses from the log; a staff refund's audit
+  commits with the refund row, before the provider is called. No schema change.
+  STATUS §3-MON "Phase 3" has the detail.
 
-1274 tests pass (1239 + 35); web build, `oxlint --deny-warnings` and `verify.sh` are clean.
+1328 tests pass (1274 + 54); web build, `oxlint --deny-warnings` and `verify.sh` are clean.
 
 **The brief for Phases 3–5, with a paste-in opener and the database notes
 (what 006 did, partitions, retention, how to write 007), is
 `MONITORING_PROMPT.md`.**
 
-**Next: Phase 3** — activity, the biggest phase. An `IActivityLog` writing
-`activity_events` **inside each action's own transaction** (like `IAuditLog`,
-never queued: an action and its record commit together or not at all),
-stamped from `IRequestContext` (IP, source, request id — Phase 0 built it for
-this). About 60 actions across every service: auth (signup, login, failed
-login, logout, reset, verify, guest claim), bookings and appointments (each
-status move, reschedule, the visit summary), availability saved (days
-opened/closed), profiles, pets, health records, orders, membership, adoption,
-messages and reviews, and the admin actions. `actorRole` and
-`subjectUserId` (the other party) on each. **A test that walks every
-POST/PATCH/DELETE endpoint and fails if one records nothing.** The Activity
-tab (filters: user — as actor or subject —, role, category, action, target,
-source, window; keyset on (`occurredAt`, id)) and an Activity section on the
-admin user page. Activity partitions exist already; rows land in the month's
-partition (or the default one, moved in by the job).
+**Next: Phase 4** — the business charts on the Monitoring page
+(MONITORING_PROMPT.md Part C): owners who book most, vets and caretakers
+booked most, vets and caretakers who earn most (completed counts as paid),
+owners who spend most (stacked: through Leash net of refunds, plus completed
+care settled offline), and the tiles. `bookings` and `vet_appointments` have
+no `createdAt` index yet; prove the need with `EXPLAIN` before writing `007`.
 
-**New traps from this session:**
+**Traps from Phase 3:**
+
+- **A new mutating endpoint must record activity** in its service, inside its
+  transaction (`activity.RecordAsync(new ActivityEntry(ActivityActions.X, …), scope, ct)`),
+  and be added to `ActivityCoverageTests.Recorded` — or to `Exceptions` with
+  the reason. The test fails otherwise; that is the point.
+- **A new audited staff action needs an `admin.*` entry** in `ActivityActions`
+  (`Admin("the.action", "Label")`). `IAuditLog.RecordAsync` throws for one
+  without, and the staff action rolls back.
+- **Summaries are templates**: `{actor}` and `{subject}` are replaced at read
+  time. Never put a name, an email, a phone number, message or review text, or
+  health-record content in a summary or metadata; user-supplied words (a pet's
+  name) go through `ActivityText.Literal`.
+- **`jsonb::text` prints `"key": value` with a space.** `ActivityEndpointTests`
+  compacts it in its query; compare against that, or parse.
+- **An order move's actor is `OrderMove.By`**; leave it null only for the
+  system (settlement, the fulfilment job).
+- **`CreateInAsync` takes a `GuestOrigin`** for the guest flow, so the shared
+  create path records `guest_booking.requested` instead of `booking.requested`.
+
+**Traps from Phases 0–2:**
 
 - **An unhandled exception no longer reaches ASP.NET's developer page** —
   the exception handler answers first, in every environment. The exception
@@ -217,7 +237,7 @@ rewritten without them on purpose.
 hardening, and an IIS deployment (`deploy/README.md`).
 
 ```bash
-cd API && dotnet test        # 1274 passing, ~7–14 min
+cd API && dotnet test        # 1328 passing, ~10–20 min
 cd web && npm run build && npx oxlint src --deny-warnings
 ./db/verify.sh               # must print ✓ IDENTICAL
 ```

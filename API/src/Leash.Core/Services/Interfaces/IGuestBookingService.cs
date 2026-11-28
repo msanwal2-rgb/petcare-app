@@ -44,3 +44,11 @@ public interface IGuestBookingService
 
     Task<GuestAppointmentOutcome> BookVetAsync(GuestAppointmentRequest request, CancellationToken ct = default);
 }
+
+/// <summary>
+/// A booking or visit requested through the guest flow (STATUS §3-G), passed
+/// to <c>CreateInAsync</c> so the request is recorded as the guest's
+/// (<c>guest_booking.requested</c>, actor role <c>guest</c>) rather than as an
+/// ordinary one. <see cref="NewAccount"/>: this request created the guest's row.
+/// </summary>
+public sealed record GuestOrigin(bool NewAccount);

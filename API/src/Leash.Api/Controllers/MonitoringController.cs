@@ -60,6 +60,18 @@ public sealed class MonitoringController(IMonitoringService monitoring, IRateLim
         return Respond(await monitoring.SetErrorStatusAsync(actor, fingerprint, request.Status!, ct));
     }
 
+    // ── Activity (Phase 3) ───────────────────────────────────────────────
+
+    /// <summary>GET /admin/monitoring/activity → ActivityPage — business actions, newest first.</summary>
+    [HttpGet("activity")]
+    public async Task<IActionResult> Activity([FromQuery] ActivityQuery query, CancellationToken ct)
+        => Respond(await monitoring.ListActivityAsync(User.RequireUserId(), query, Ids.Now(), ct));
+
+    /// <summary>GET /admin/monitoring/activity/actions → ActivityCatalogueDto — for the filters.</summary>
+    [HttpGet("activity/actions")]
+    public async Task<IActionResult> ActivityActions(CancellationToken ct)
+        => Respond(await monitoring.ActivityCatalogueAsync(User.RequireUserId(), ct));
+
     private IActionResult Respond<T>((T? Value, AdminRefusal? Refusal) result) => result.Refusal switch
     {
         null => Ok(result.Value),

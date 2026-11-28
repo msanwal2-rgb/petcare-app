@@ -22,6 +22,7 @@ public sealed class AdoptionListingService(
     IShelterRepository shelters,
     IPetRepository pets,
     IAccessService access,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IAdoptionListingService
 {
     /// <summary>
@@ -115,6 +116,11 @@ public sealed class AdoptionListingService(
             return (null, AdoptionFailure.AlreadyListed);
         }
 
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.ListingCreated, ActivityActor.Shelter(callerId), "adoption_listing", listing.Id,
+            $"{{actor}} drafted a listing for {ActivityText.Literal(pet.Name)}",
+            Metadata: new { petId = pet.Id, feeCents = listing.FeeCents }), scope, ct);
+
         var row = await adoptions.GetListingRowAsync(listing.Id, scope, ct);
         await scope.CommitAsync(ct);
         return (row!.ToDto(), null);
@@ -133,6 +139,10 @@ public sealed class AdoptionListingService(
             p.FeeCents, p.Headline, p.Story, p.GoodWithKids, p.GoodWithDogs, p.GoodWithCats,
             p.HouseTrained, p.EnergyLevel, p.SpecialNeeds, p.SpecialNeedsNotes, p.SpayedNeutered,
             p.Microchipped, p.City, p.State, p.Lat, p.Lng, p.IntakeAt), Ids.Now(), scope, ct);
+
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.ListingUpdated, ActivityActor.Shelter(callerId), "adoption_listing", listingId,
+            "{actor} edited an adoption listing", Metadata: new { fields = ActivityText.FieldsSent(p) }), scope, ct);
 
         var row = await adoptions.GetListingRowAsync(listingId, scope, ct);
         await scope.CommitAsync(ct);
@@ -165,6 +175,9 @@ public sealed class AdoptionListingService(
             }
 
             await adoptions.SetListingStatusAsync(listingId, from, status, Ids.Now(), scope, ct);
+            await activity.RecordAsync(new ActivityEntry(
+                ActivityActions.ListingStatusChanged, ActivityActor.Shelter(callerId), "adoption_listing", listingId,
+                $"{{actor}} marked a listing {ActivityText.Words(status)}", Metadata: new { from, to = status }), scope, ct);
         }
 
         var row = await adoptions.GetListingRowAsync(listingId, scope, ct);
@@ -197,6 +210,7 @@ public sealed class AdoptionApplicationService(
     IReputationService reputation,
     INotifier notifier,
     IAccessService access,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IAdoptionApplicationService
 {
     private enum Actor { Applicant, Shelter }
@@ -292,6 +306,10 @@ public sealed class AdoptionApplicationService(
         // One more thing the shelter has not answered yet.
         await reputation.RefreshShelterResponseRateAsync(shelter.Id, scope, ct);
         await notifier.NotifyAsync(shelter.UserId, Notices.ApplicationReceived(pet.Name), scope, ct);
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.ApplicationSubmitted, ActivityActor.Owner(callerId), "adoption_application", application.Id,
+            $"{{actor}} applied to {{subject}} to adopt {ActivityText.Literal(pet.Name)}", shelter.UserId,
+            new { listingId = listing.Id, petId = pet.Id, feeCents = listing.FeeCents }), scope, ct);
 
         await scope.CommitAsync(ct);
         return (application.ToDto(), null);
@@ -386,6 +404,8 @@ public sealed class AdoptionApplicationService(
 
             if (Notices.ForApplication(application.Id, status, application.PetName) is { } notice)
                 await notifier.NotifyAsync(application.ApplicantId, notice, scope, ct);
+
+            await RecordDecisionAsync(callerId, actor.Value, application, from, status, scope, ct);
 
             await scope.CommitAsync(ct);
 
@@ -501,6 +521,33 @@ public sealed class AdoptionApplicationService(
         await ledger.RequestRefundAsync(new RefundRequest(
             PaymentId: payment.Id, Reason: RefundReasons.RequestedByCustomer,
             InitiatedBy: initiatedBy, Note: note), ct);
+    }
+
+    /// <summary>
+    /// The shelter's decision about the applicant, or the applicant walking
+    /// away from the shelter. The decision note stays out: it is the
+    /// shelter's words to the applicant.
+    /// </summary>
+    private async Task RecordDecisionAsync(
+        string callerId, Actor side, AdoptionApplicationEntity application, string from, string to,
+        ITransactionScope scope, CancellationToken ct)
+    {
+        var pet = ActivityText.Literal(application.PetName);
+        var (action, summary) = to switch
+        {
+            ApplicationStatuses.UnderReview => (ActivityActions.ApplicationUnderReview, $"{{actor}} started reviewing {{subject}}'s application for {pet}"),
+            ApplicationStatuses.Approved => (ActivityActions.ApplicationApproved, $"{{actor}} approved {{subject}}'s application for {pet}"),
+            ApplicationStatuses.Rejected => (ActivityActions.ApplicationRejected, $"{{actor}} turned down {{subject}}'s application for {pet}"),
+            _ => (ActivityActions.ApplicationWithdrawn, $"{{actor}} withdrew their application to {{subject}} for {pet}"),
+        };
+
+        var subject = side == Actor.Shelter
+            ? application.ApplicantId
+            : (await shelters.GetByIdAsync(application.ShelterId, scope, ct))?.UserId;
+
+        await activity.RecordAsync(new ActivityEntry(
+            action, side == Actor.Shelter ? ActivityActor.Shelter(callerId) : ActivityActor.Owner(callerId),
+            "adoption_application", application.Id, summary, subject, new { from, to }), scope, ct);
     }
 
     private async Task<Actor?> ActorForAsync(

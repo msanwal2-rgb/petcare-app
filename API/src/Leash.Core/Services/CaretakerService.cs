@@ -10,6 +10,7 @@ namespace Leash.Core.Services;
 public sealed class CaretakerService(
     ICaretakerRepository caretakers,
     IUserRepository users,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : ICaretakerService
 {
     public async Task<CaretakerSearchPage> SearchAsync(
@@ -80,6 +81,7 @@ public sealed class CaretakerService(
         await using var scope = await unitOfWork.BeginAsync(ct);
 
         var profile = await caretakers.GetByUserIdAsync(userId, scope, ct);
+        var created = profile is null;
 
         if (profile is null)
         {
@@ -107,6 +109,7 @@ public sealed class CaretakerService(
 
         var updated = await caretakers.UpdateAsync(profile.Id, ToPatch(patch), scope, ct)
             ?? profile;
+        AvailabilityChange.Summary? calendar = null;
 
         if (patch.Pricing is not null)
         {
@@ -125,6 +128,10 @@ public sealed class CaretakerService(
 
         if (patch.Availability is not null)
         {
+            var before = await caretakers.ListAvailabilityAsync(profile.Id, scope, ct);
+            calendar = AvailabilityChange.Of(
+                before.Select(d => (d.Date, d.Slots.Length)), patch.Availability.Select(a => (a.Date, a.Slots.Length)));
+
             await caretakers.ReplaceAvailabilityAsync(
                 profile.Id,
                 [.. patch.Availability.Select(a => new AvailabilityDayEntity
@@ -140,8 +147,35 @@ public sealed class CaretakerService(
         var pricing = await caretakers.ListPricingAsync(profile.Id, scope, ct);
         var availability = await caretakers.ListAvailabilityAsync(profile.Id, scope, ct);
 
+        await RecordAsync(userId, profile.Id, created, ActivityText.FieldsSent(patch, "availability"), calendar, scope, ct);
+
         await scope.CommitAsync(ct);
         return (updated.ToDto(pricing, availability), null);
+    }
+
+    /// <summary>
+    /// The profile and the calendar are separate actions to the person
+    /// reading the log: a save that only carried availability (the editor's)
+    /// is <c>availability.caretaker_saved</c> alone.
+    /// </summary>
+    private async Task RecordAsync(
+        string userId, string profileId, bool created, string[] fields, AvailabilityChange.Summary? calendar,
+        ITransactionScope scope, CancellationToken ct)
+    {
+        if (created || fields.Length > 0 || calendar is null)
+        {
+            await activity.RecordAsync(new ActivityEntry(
+                ActivityActions.CaretakerProfileUpdated, ActivityActor.Caretaker(userId), "caretaker_profile", profileId,
+                created ? "{actor} created a caretaker profile" : "{actor} updated their caretaker profile",
+                Metadata: new { created, fields }), scope, ct);
+        }
+
+        if (calendar is not null)
+        {
+            await activity.RecordAsync(new ActivityEntry(
+                ActivityActions.CaretakerAvailabilitySaved, ActivityActor.Caretaker(userId), "caretaker_profile", profileId,
+                $"{{actor}} saved their availability: {AvailabilityChange.Words(calendar)}", Metadata: calendar), scope, ct);
+        }
     }
 
     private async Task<CaretakerWithUserDto> ToWithUserAsync(

@@ -36,6 +36,7 @@ public sealed class OrderService(
     IEntitlementService entitlements,
     ISubscriptionRepository customers,
     IOrderLifecycle lifecycle,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IOrderService
 {
     /// <summary>The demo provider and the seeded ledger are both USD.</summary>
@@ -186,6 +187,11 @@ public sealed class OrderService(
                 OrderLifecycle.EventFor(orderId, OrderStatuses.PendingPayment, placedAt),
                 scope, ct);
 
+            await activity.RecordAsync(new ActivityEntry(
+                ActivityActions.OrderPlaced, ActivityActor.Owner(callerId), "order", orderId,
+                $"{{actor}} placed an order of {items.Sum(i => i.Quantity)} item{(items.Sum(i => i.Quantity) == 1 ? "" : "s")}",
+                Metadata: new { totalCents = order.TotalCents, items = items.Count, units = items.Sum(i => i.Quantity) }), scope, ct);
+
             await scope.CommitAsync(ct);
         }
 
@@ -231,7 +237,7 @@ public sealed class OrderService(
         // once the parcel is with the carrier.
         if (!Delivery.CanCustomerCancel(order.Status)) return (null, OrderFailure.NotCancellable);
 
-        return await lifecycle.MoveAsync(orderId, OrderStatuses.Cancelled, ct: ct);
+        return await lifecycle.MoveAsync(orderId, OrderStatuses.Cancelled, new OrderMove(By: ActivityActor.Owner(callerId)), ct);
     }
 
     /// <summary>
@@ -249,7 +255,7 @@ public sealed class OrderService(
 
         return await lifecycle.MoveAsync(
             orderId, input.Status,
-            new OrderMove(input.Location, input.Carrier, input.TrackingNumber),
+            new OrderMove(input.Location, input.Carrier, input.TrackingNumber, By: ActivityActor.Staff(callerId)),
             ct);
     }
 

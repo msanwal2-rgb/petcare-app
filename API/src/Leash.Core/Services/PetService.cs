@@ -1,3 +1,4 @@
+using Leash.Core.Models.Enums;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Models.Entities;
 using Leash.Core.Persistence;
@@ -14,6 +15,7 @@ public sealed class PetService(
     IPetRepository pets,
     IAppointmentRepository appointments,
     IAccessService access,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IPetService
 {
     public async Task<IReadOnlyList<PetDto>> ListMineAsync(
@@ -83,7 +85,13 @@ public sealed class PetService(
             VetPhone = input.VetContact.Phone,
         };
 
-        var created = await pets.CreateAsync(entity, ct: ct);
+        await using var scope = await unitOfWork.BeginAsync(ct);
+        var created = await pets.CreateAsync(entity, scope, ct);
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.PetCreated, ActivityActor.Account(callerId), "pet", created.Id,
+            $"{{actor}} added {ActivityText.Literal(created.Name)} ({created.Species})",
+            Metadata: new { species = created.Species }), scope, ct);
+        await scope.CommitAsync(ct);
         return created.ToDto();
     }
 
@@ -110,6 +118,11 @@ public sealed class PetService(
 
         var updated = await pets.UpdateAsync(petId, ToPatch(patch), scope, ct);
         if (updated is null) return (null, PetFailure.NotFound);
+
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.PetUpdated, ActivityActor.Account(callerId), "pet", petId,
+            $"{{actor}} updated {ActivityText.Literal(updated.Name)}",
+            Metadata: new { fields = ActivityText.FieldsSent(patch) }), scope, ct);
 
         await scope.CommitAsync(ct);
         return (updated.ToDto(), null);
@@ -158,6 +171,10 @@ public sealed class PetService(
 
         var deleted = await pets.DeleteAsync(petId, scope, ct);
         if (!deleted) return PetFailure.NotFound;
+
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.PetDeleted, ActivityActor.Account(callerId), "pet", petId,
+            $"{{actor}} deleted {ActivityText.Literal(existing.Name)}"), scope, ct);
 
         await scope.CommitAsync(ct);
         return null;

@@ -62,7 +62,8 @@ public sealed class MonitoringService(
     StaffGate gate,
     IApiRequestLog requestLog,
     IUnitOfWork unitOfWork,
-    IAuditLog audit) : IMonitoringService
+    IAuditLog audit,
+    IActivityRepository activity) : IMonitoringService
 {
     private const int CountCap = 10_000;
     private const int RouteTake = 50;
@@ -183,6 +184,35 @@ public sealed class MonitoringService(
     }
 
     private static readonly AdminRefusal NoSuchError = new(AdminFailure.NotFound, "No such error.");
+
+    // ── Activity (Phase 3) ───────────────────────────────────────────────
+
+    private static readonly TimeSpan DefaultActivityWindow = TimeSpan.FromDays(7);
+
+    public async Task<(ActivityPage? Page, AdminRefusal? Refusal)> ListActivityAsync(
+        string callerId, ActivityQuery query, DateTimeOffset now, CancellationToken ct = default)
+    {
+        if (await gate.RequireAsync(callerId, StaffRoles.Admin, ct) is { } refusal) return (null, refusal);
+
+        var to = query.To ?? now;
+        var from = query.From ?? to - DefaultActivityWindow;
+        var limit = Math.Clamp(query.Limit ?? 50, 1, 100);
+
+        var (rows, next, total) = await activity.ListAsync(query, from, to, limit, CountCap, ct);
+
+        return (new ActivityPage(
+            [.. rows.Select(r => r.ToDto())], next, Math.Min(total, CountCap), total > CountCap), null);
+    }
+
+    public async Task<(ActivityCatalogueDto? Catalogue, AdminRefusal? Refusal)> ActivityCatalogueAsync(
+        string callerId, CancellationToken ct = default)
+    {
+        if (await gate.RequireAsync(callerId, StaffRoles.Admin, ct) is { } refusal) return (null, refusal);
+
+        return (new ActivityCatalogueDto(
+            [.. ActivityActions.All.Select(a => new ActivityActionDto(a.Name, a.Category, a.Label))],
+            ActivityCategories.All, ActorRoles.All), null);
+    }
 
     /// <summary>
     /// Five-minute buckets from the raw requests up to six hours; hourly from

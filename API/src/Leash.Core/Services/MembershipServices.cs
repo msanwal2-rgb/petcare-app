@@ -62,6 +62,7 @@ public sealed class SubscriptionReconciler(
     ISubscriptionRepository subscriptions,
     IPaymentRepository payments,
     INotifier notifier,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : ISubscriptionReconciler
 {
     public async Task<SnapshotResult> ApplyAsync(
@@ -111,6 +112,7 @@ public sealed class SubscriptionReconciler(
         else await subscriptions.UpdateAsync(row, scope, ct);
 
         await AnnounceAsync(existing?.Status, status, snapshot.UserId, scope, ct);
+        await RecordAsync(existing?.Status, status, row, plan.PriceCents, scope, ct);
 
         await scope.CommitAsync(ct);
         return new SnapshotResult(true, existing?.Status != status, row.Id);
@@ -150,8 +152,36 @@ public sealed class SubscriptionReconciler(
             SucceededAt = now,
         }, scope, ct);
 
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.MembershipInvoicePaid, ActivityActor.System, "subscription", invoiceRef,
+            "{subject} paid a Leash Plus invoice", userId, new { amountCents, currency }), scope, ct);
+
         await scope.CommitAsync(ct);
         return true;
+    }
+
+    /// <summary>
+    /// What the provider's news means, as the system's doing: a membership
+    /// becoming live started; live to past due is a failed payment; live to
+    /// anything else ended. A redelivered event changes no status and records
+    /// nothing.
+    /// </summary>
+    private Task RecordAsync(
+        string? from, string to, SubscriptionEntity row, int priceCents, ITransactionScope scope, CancellationToken ct)
+    {
+        var wasLive = from is not null && SubscriptionStatuses.Live.Contains(from);
+        var isLive = SubscriptionStatuses.Live.Contains(to);
+
+        (ActivityAction Action, string Summary)? what =
+            !wasLive && isLive ? (ActivityActions.MembershipStarted, "{subject} became a Leash Plus member")
+            : wasLive && to == SubscriptionStatuses.PastDue && from != to ? (ActivityActions.MembershipPastDue, "{subject}'s Leash Plus payment failed")
+            : wasLive && !isLive ? (ActivityActions.MembershipEnded, "{subject}'s Leash Plus membership ended")
+            : null;
+        if (what is not { } w) return Task.CompletedTask;
+
+        return activity.RecordAsync(new ActivityEntry(
+            w.Action, ActivityActor.System, "subscription", row.Id, w.Summary, row.UserId,
+            new { from, to, priceCents, periodEnd = row.CurrentPeriodEnd }), scope, ct);
     }
 
     public Task<string?> FindUserForCustomerAsync(string customerRef, CancellationToken ct = default)
@@ -173,6 +203,7 @@ public sealed class MembershipService(
     IUserRepository users,
     INotifier notifier,
     AppOrigin origin,
+    IActivityLog activity,
     IUnitOfWork unitOfWork,
     ILogger<MembershipService> log) : IMembershipService
 {
@@ -267,6 +298,9 @@ public sealed class MembershipService(
         {
             await subscriptions.SetCancelAtPeriodEndAsync(sub.Id, true, Ids.Now(), scope, ct);
             await notifier.NotifyAsync(callerId, Notices.MembershipCancelled(sub.CurrentPeriodEnd), scope, ct);
+            await activity.RecordAsync(new ActivityEntry(
+                ActivityActions.MembershipCancelled, ActivityActor.Owner(callerId), "subscription", sub.Id,
+                "{actor} cancelled Leash Plus at the end of the period", Metadata: new { periodEnd = sub.CurrentPeriodEnd }), scope, ct);
             await scope.CommitAsync(ct);
         }
 
@@ -289,7 +323,14 @@ public sealed class MembershipService(
             return MembershipFailure.ProviderFailed;
         }
 
-        await subscriptions.SetCancelAtPeriodEndAsync(sub.Id, false, Ids.Now(), ct: ct);
+        await using (var scope = await unitOfWork.BeginAsync(ct))
+        {
+            await subscriptions.SetCancelAtPeriodEndAsync(sub.Id, false, Ids.Now(), scope, ct);
+            await activity.RecordAsync(new ActivityEntry(
+                ActivityActions.MembershipResumed, ActivityActor.Owner(callerId), "subscription", sub.Id,
+                "{actor} kept their Leash Plus membership"), scope, ct);
+            await scope.CommitAsync(ct);
+        }
         return null;
     }
 

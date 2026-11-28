@@ -13,6 +13,7 @@ public sealed class PaymentLedger(
     IPaymentRepository payments,
     IOrderRepository orders,
     IPaymentProvider provider,
+    IActivityLog activity,
     IUnitOfWork unitOfWork,
     ILogger<PaymentLedger> log) : IPaymentLedger
 {
@@ -73,6 +74,16 @@ public sealed class PaymentLedger(
         // moves the order — doing half of that here would let the two disagree.
         if (to != PaymentStatuses.Paid) await MirrorAsync(payment, to, scope, ct);
 
+        // An adoption fee has no order to move, so this is where it is paid.
+        // (An order's payment is recorded when settlement moves the order.)
+        if (to == PaymentStatuses.Paid && payment.AdoptionApplicationId is { } applicationId)
+        {
+            await activity.RecordAsync(new ActivityEntry(
+                ActivityActions.AdoptionFeePaid, ActivityActor.System, "adoption_application", applicationId,
+                "{subject} paid an adoption fee", payment.UserId,
+                new { amountCents = payment.AmountCents, paymentId = payment.Id }), scope, ct);
+        }
+
         await scope.CommitAsync(ct);
         return ApplyResult.Applied(to, changed: true);
     }
@@ -88,7 +99,9 @@ public sealed class PaymentLedger(
             ? Task.CompletedTask
             : orders.SetPaymentAsync(payment.OrderId, status, paymentRef: null, releaseHold: false, scope, ct);
 
-    public async Task<RefundOutcome> RequestRefundAsync(RefundRequest request, CancellationToken ct = default)
+    public async Task<RefundOutcome> RequestRefundAsync(
+        RefundRequest request, CancellationToken ct = default,
+        Func<RefundEntity, ITransactionScope, CancellationToken, Task>? recordInside = null)
     {
         var paymentId = request.PaymentId
             ?? (request.OrderId is null ? null : (await payments.GetCurrentForOrderAsync(request.OrderId, ct: ct))?.Id);
@@ -132,6 +145,11 @@ public sealed class PaymentLedger(
             // Written before anybody is called. A crash or a timeout from here
             // on leaves a row that says money is owed.
             await payments.CreateRefundAsync(refund, scope, ct);
+
+            // The caller's record of it (a staff refund's audit entry), in
+            // this transaction: a failure here rolls the refund row back too.
+            if (recordInside is not null) await recordInside(refund, scope, ct);
+
             await scope.CommitAsync(ct);
             providerRef = payment.ProviderRef;
         }

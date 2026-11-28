@@ -16,6 +16,7 @@ namespace Leash.Core.Services;
 public sealed class VetService(
     IVetRepository vets,
     IUserRepository users,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IVetService
 {
     public async Task<VetSearchPage> SearchAsync(
@@ -81,6 +82,7 @@ public sealed class VetService(
         await using var scope = await unitOfWork.BeginAsync(ct);
 
         var profile = await vets.GetByUserIdAsync(userId, scope, ct);
+        var created = profile is null;
 
         if (profile is null)
         {
@@ -113,9 +115,14 @@ public sealed class VetService(
         }
 
         var updated = await vets.UpdateAsync(profile.Id, ToPatch(patch), scope, ct) ?? profile;
+        AvailabilityChange.Summary? calendar = null;
 
         if (patch.Availability is not null)
         {
+            var before = await vets.ListAvailabilityAsync(profile.Id, scope, ct);
+            calendar = AvailabilityChange.Of(
+                before.Select(d => (d.Date, d.Slots.Length)), patch.Availability.Select(a => (a.Date, a.Slots.Length)));
+
             await vets.ReplaceAvailabilityAsync(
                 profile.Id,
                 [.. patch.Availability.Select(a => new VetAvailabilityDayEntity
@@ -130,8 +137,31 @@ public sealed class VetService(
 
         var availability = await vets.ListAvailabilityAsync(profile.Id, scope, ct);
 
+        await RecordAsync(userId, profile.Id, created, ActivityText.FieldsSent(patch, "availability"), calendar, scope, ct);
+
         await scope.CommitAsync(ct);
         return (updated.ToDto(availability), null);
+    }
+
+    /// <summary>As CaretakerService: the profile and the calendar are separate actions in the log.</summary>
+    private async Task RecordAsync(
+        string userId, string profileId, bool created, string[] fields, AvailabilityChange.Summary? calendar,
+        ITransactionScope scope, CancellationToken ct)
+    {
+        if (created || fields.Length > 0 || calendar is null)
+        {
+            await activity.RecordAsync(new ActivityEntry(
+                ActivityActions.VetProfileUpdated, ActivityActor.Vet(userId), "vet_profile", profileId,
+                created ? "{actor} created a vet profile" : "{actor} updated their vet profile",
+                Metadata: new { created, fields }), scope, ct);
+        }
+
+        if (calendar is not null)
+        {
+            await activity.RecordAsync(new ActivityEntry(
+                ActivityActions.VetAvailabilitySaved, ActivityActor.Vet(userId), "vet_profile", profileId,
+                $"{{actor}} saved their availability: {AvailabilityChange.Words(calendar)}", Metadata: calendar), scope, ct);
+        }
     }
 
     private async Task<VetWithUserDto> ToWithUserAsync(

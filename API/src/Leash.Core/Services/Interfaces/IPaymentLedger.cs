@@ -1,5 +1,6 @@
 using Leash.Core.Models.Entities;
 using Leash.Core.Payments;
+using Leash.Core.Persistence;
 
 namespace Leash.Core.Services.Interfaces;
 
@@ -82,7 +83,16 @@ public interface IPaymentLedger
     /// than money nobody knows is owed, and two concurrent refunds cannot both
     /// pass the "already refunding?" check.
     /// </summary>
-    Task<RefundOutcome> RequestRefundAsync(RefundRequest request, CancellationToken ct = default);
+    /// <param name="recordInside">
+    /// Runs inside that first transaction, after the pending row is written
+    /// and before it commits — the staff refund's audit entry goes here, so
+    /// the record and the refund commit together or not at all, and the
+    /// provider is only ever asked for money that is already on record. If it
+    /// throws, nothing is written and nobody is called.
+    /// </param>
+    Task<RefundOutcome> RequestRefundAsync(
+        RefundRequest request, CancellationToken ct = default,
+        Func<RefundEntity, ITransactionScope, CancellationToken, Task>? recordInside = null);
 
     /// <summary>
     /// Mark a refund settled and move the payment's totals, and the order's

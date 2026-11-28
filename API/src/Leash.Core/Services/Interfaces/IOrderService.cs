@@ -129,7 +129,9 @@ public sealed record OrderMove(
     /// </summary>
     bool? Restock = null,
     /// <summary>Who is recorded against the refund a move to cancelled or refunded issues: a staff id, or <c>system</c>.</summary>
-    string? InitiatedBy = null);
+    string? InitiatedBy = null,
+    /// <summary>Who made the move, for the activity log. Null: the system (settlement, the fulfilment job).</summary>
+    ActivityActor? By = null);
 
 /// <summary>
 /// The order state machine (REQUIREMENTS.md §11.3), with <b>no caller</b>.

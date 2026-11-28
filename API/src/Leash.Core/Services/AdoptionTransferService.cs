@@ -43,6 +43,7 @@ public sealed class AdoptionTransferService(
     INotifier notifier,
     StaffGate gate,
     IAuditLog audit,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IAdoptionTransferService
 {
     /// <summary>Engagements that would straddle the transfer if it were let through.</summary>
@@ -151,6 +152,11 @@ public sealed class AdoptionTransferService(
         var completed = await adoptions.GetApplicationAsync(applicationId, scope, ct: ct);
         var moved = await pets.GetByIdAsync(pet.Id, scope, ct);
 
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.AdoptionCompleted, ActivityActor.Shelter(callerId), "adoption_application", applicationId,
+            $"{{actor}} completed {{subject}}'s adoption of {ActivityText.Literal(application.PetName)}", application.ApplicantId,
+            new { petId = pet.Id, feeCents = application.FeeCents, rivalsClosed = closed.Count, forced = force }), scope, ct);
+
         await scope.CommitAsync(ct);
         return (new CompletedAdoptionDto(completed!.ToDto(), moved!.ToDto()), null);
     }
@@ -203,7 +209,9 @@ public sealed class AdoptionTransferService(
         var pet = (await pets.GetByIdAsync(application.PetId, scope, ct))!;
 
         await audit.RecordAsync(actor, "adoption.reverse", "adoption_application", applicationId,
-            $"Returned {pet.Name} to the shelter", new { reason, petId = pet.Id }, scope, ct);
+            $"Returned {pet.Name} to the shelter", new { reason, petId = pet.Id }, scope, ct,
+            subjectUserId: application.ApplicantId,
+            activitySummary: $"{{actor}} returned {ActivityText.Literal(pet.Name)} from {{subject}} to the shelter");
 
         await notifier.NotifyAsync(application.ApplicantId,
             Notices.AdoptionReversed(application.PetName, shelter.Name, reason), scope, ct);

@@ -14,6 +14,7 @@ namespace Leash.Core.Services;
 /// </summary>
 public sealed class ShelterService(
     IShelterRepository shelters,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IShelterService
 {
     public async Task<ShelterSearchPage> SearchAsync(ShelterSearchQuery query, CancellationToken ct = default)
@@ -35,7 +36,8 @@ public sealed class ShelterService(
 
         await using var scope = await unitOfWork.BeginAsync(ct);
 
-        var profile = await shelters.GetByUserIdAsync(userId, scope, ct)
+        var existing = await shelters.GetByUserIdAsync(userId, scope, ct);
+        var profile = existing
             ?? await shelters.CreateAsync(new ShelterProfileEntity
             {
                 // Blank but coherent: a shelter that saves a half-filled form
@@ -69,6 +71,11 @@ public sealed class ShelterService(
             patch.RegistrationState, patch.AcceptedSpecies, patch.WebsiteUrl, patch.Phone?.Trim(),
             patch.Email?.Trim(), a?.Line, a?.City, a?.State, a?.Lat, a?.Lng, patch.AdoptionPolicy),
             scope, ct) ?? profile;
+
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.ShelterProfileUpdated, ActivityActor.Shelter(userId), "shelter_profile", profile.Id,
+            existing is null ? "{actor} created a shelter profile" : "{actor} updated their shelter profile",
+            Metadata: new { created = existing is null, fields = ActivityText.FieldsSent(patch) }), scope, ct);
 
         await scope.CommitAsync(ct);
         return (updated.ToDto(), null);

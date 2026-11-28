@@ -2,7 +2,7 @@
 
 Where the build is, and what to pick up next.
 
-Last updated: **2026-11-28**, Phase 0 of the admin monitoring dashboard (§3-MON), after guest booking (§3-G) and the client's dashboard round (§3-D). **Every module in the plan is built**; what remains is deploying it — see §4 and `NEXT_PROMPT.md`.
+Last updated: **2026-11-28**, Phase 3 (activity) of the admin monitoring dashboard (§3-MON), after guest booking (§3-G) and the client's dashboard round (§3-D). **Every module in the plan is built**; what remains is deploying it — see §4 and `NEXT_PROMPT.md`.
 
 - `REQUIREMENTS.md` — what to build
 - `BUILD_PLAN.md` — when, and the decisions
@@ -246,10 +246,13 @@ Shell, design system (`components/ui/`), session store, API client layer and the
 route guard are all in place. `web/src/types/index.ts` is the reference
 project's file, copied, with `PublicConfig.googleEnabled` added.
 
-### Tests — 1274 passing
+### Tests — 1328 passing
 
 | File | Covers |
 |---|---|
+| `ActivityLogTests` | The activity log's write side (§3-MON, Phase 3): a row commits with its action and **rolls back with it**; no row outside a transaction; the caller's address, source and request id stamped, none outside a request; **a system action never carries the address of the request it ran in**; an unparseable address dropped rather than failing the action; account-level actions take the account's role (owner, caretaker, vet, shelter, staff); a subject who is the actor not recorded; literals cannot become placeholders; **names filled in when read**, so deleting an account takes its name out; **deletion clears the address on every row the account is in, as actor or subject**, keeping the rows and their metadata; audited actions mirrored as `admin.*` without staff free text or emails; an unknown audit action writing nothing; **a staff refund audited in the refund row's own transaction**: a failed activity or audit write leaves no refund and never calls the provider, a retry then succeeds, and a refund the provider refuses is still on record |
+| `ActivityCoverageTests` | **Every POST, PATCH, PUT and DELETE on every controller**, found by reflection, either records named activity or is a listed exception with its reason; the lists name only real endpoints, once; every catalogue action is recorded somewhere; the catalogue is consistent |
+| `ActivityEndpointTests` | Journeys over HTTP with their rows asserted (actor, capacity, subject, target, metadata): a booking request → accept → start → complete → message → review, and an owner's cancel; a visit request → confirm → reschedule → start → summary (nothing clinical stored); sign-up, verify, sign-out, sign-in, reset (a refused login and a second sign-out record nothing); a guest booking and the guest claiming the account; pets, health records, account details (field names, never values), a caretaker profile and a published calendar (days opened, closed, open); orders (placed, cancelled, an ops move) and membership (started by the system, cancelled, resumed); an adoption from application to reversal. Reads: admin only (support + finance, ops and a customer 403, anonymous 401, the user page's query included), the catalogue, names filled in, **the user filter paging through actor and subject rows once each**, every filter combined with it and with 7-row pages, the window, 400 per bad filter |
 | `TelemetryMaintenanceTests` | The monitoring tables' job (§3-MON): request days and activity months made ahead and only once (a leap day included), whole UTC days and months, stray default-partition rows moved in with their ids, request days dropped only once wholly past retention (the straddling day, the default, a hand-attached partition and activity all kept), batched retention of errors, groups, hourly rows and stray requests, retention from configuration, two runs at once, the histogram sum |
 | `ErrorLogTests` | The error log's write side (§3-MON, Phase 2): one fingerprint for one bug across ids, line numbers and async state-machine numbers, framework frames skipped, a different type/route/frame a different problem; a browser problem the same across builds (bundle hash) and browsers (Chrome/Firefox stacks); the message deciding only without a stack; the title; scrubbing emails, bearer tokens, JWTs, named secrets and long keys, and cutting long text; a flush writing occurrences and one group per problem with first/last seen and the latest title; **nothing secret stored anywhere**; a resolved problem reopening only after its resolution; an ignored one counting quietly; a full queue dropping and counting |
 | `ErrorMonitoringTests` | The Errors tab's service: admin only (customer and support/finance refused) for list, detail and status; the list last seen first and filtered by status, origin, text and window; paging without gaps; a problem's occurrences newest first and paged, users hit, the user joined; unknown → not found; resolve / reopen / ignore stamped and **audited in the same transaction** with actor and IP; the same status again changing and auditing nothing |
@@ -300,7 +303,7 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 
 ---
 
-## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — Phases 0–2 done
+## 3-MON. Admin monitoring dashboard (client, 2026-11-28) — Phases 0–3 done
 
 The client asked for a monitoring area in the admin console with four
 sections: an **Overview** (API success and failure graphs, plus booking and
@@ -335,7 +338,7 @@ statement timeout. Charts read the hourly summaries, never the raw rows.
 | **0** | Schema `006`, the trusted-proxy IP fix, the request context and source detection, the partition and retention job | ✅ **2026-11-28** |
 | **1** | Request logging (middleware → bounded queue → batched `COPY` + hourly upsert), the Requests tab, the two API charts | ✅ **2026-11-28** |
 | **2** | Global exception handler (500 in the envelope), error-log capture from `ILogger` and the jobs, browser errors (`POST /client-errors`, rate-limited), grouping, the Errors tab | ✅ **2026-11-28** |
-| 3 | `IActivityLog` in every service's transaction (~60 actions), a test that fails if a mutating endpoint records nothing, the Activity tab, the user timeline | |
+| **3** | `IActivityLog` in every service's transaction (74 actions), a test that fails if a mutating endpoint records nothing, the Activity tab, the user timeline | ✅ **2026-11-28** |
 | 4 | Booking and money leaderboards, headline tiles. *Earned* = completed work at its recorded price; *Spent* = the ledger net of refunds plus completed care settled offline | |
 | 5 | Load test on a scratch database (10M requests, 2M actions; list < 150 ms, chart < 300 ms), the walk, the docs | |
 
@@ -401,6 +404,34 @@ crash reopened it by itself. 390 px: no sideways scroll. Tom has no Errors tab
 and the URL shows "Staff only". No console errors beyond signed-out `/me` 401s.
 **Everything the walks wrote was deleted** (error rows, request rows, the two
 audit rows, the walk's rate-limit hits).
+
+### Phase 3 — activity (what landed)
+
+| | |
+|---|---|
+| **Recording** | `IActivityLog.RecordAsync(entry, scope)`: **the scope is required**, so an action and its row commit together or not at all; never queued. Stamped with `Ids.Now()` and, from `IRequestContext`, source, request id and the caller's address. **A system actor's row carries no address**: an expired checkout swept up during another customer's checkout is not that customer's doing, though the row keeps the source and request id it rode in on. An address that does not parse is dropped, never failing the action |
+| **The catalogue** | 74 actions in `Models/Enums/ActivityActions.cs`, each a typed constant carrying its category (so a row cannot be misfiled) and a label (the filter). auth (signed up, in, out; email verified; password reset; Google linked; guest claimed); booking and appointment (requested, including the guest's, plus every status move, reschedule, and the visit summary as `appointment.completed` with `withSummary`); availability saved (days opened, closed, open, range); profiles (fields sent, never values); pets and health records (the record's type, never its content); orders (placed, paid, cancelled, moved, refunded); membership (started, past due, ended, invoice paid as the system; cancelled and resumed by the member); adoption (listing drafted, edited, status; application submitted, under review, approved, rejected, withdrawn; fee paid; completed); message sent and review posted (never the text); and every audited staff action as `admin.<audit action>` |
+| **Who, to whom** | `actorRole` is the capacity: owner, caretaker, vet, shelter, staff, guest, system. Account-level actions (signing in, a pet, one's details) take the account's own role, worked out **in the INSERT** from the user row (staff, vet, caretaker, shelter, else owner), with no extra query. `subjectUserId` is the other party, the owner a vet declined, so a user's timeline shows what was done to them; never the actor again |
+| **Names, and deletion** | The stored summary is a template (`{actor} declined {subject}'s appointment`); **the names are filled in when the log is read**, from the users table. Deleting an account scrubs its name to "Deleted account", and with this that name leaves every row it appears in, a table kept forever included. Deletion also **clears the address on every activity row the account is in, as actor or subject**, its own deletion row included, in the deletion's transaction; the rows and the rest of their metadata stay (owner, 2026-11-28) |
+| **Staff actions** | `IAuditLog.RecordAsync` writes the audit row **and** its `admin.*` activity row in one transaction (the caller's, or one it opens). An audit action with no catalogue entry throws, so the staff action rolls back rather than going unrecorded. The activity row leaves out what staff typed (`note`, `reason`) and before-images; the audit log keeps them, as before |
+| **A staff refund** | The audit entry now commits **in the ledger's own transaction, beside the pending refund row, before the provider is called** (`IPaymentLedger.RequestRefundAsync(…, recordInside)`). If the audit or activity write fails, the refund row rolls back, the provider is never asked, and the admin gets an error and can retry. It records the request; how it ended is on the refund row. A refund the provider refuses is therefore now audited too (it was not) |
+| **Writes given a transaction** | Sign-in (last login + `user.signed_in`, `AuthService.RecordSignInAsync`), sign-out (refresh tokens + `user.signed_out`, `AuthService.SignOutAsync`), user details, pet create, membership resume. Order moves record through the one chokepoint, `OrderLifecycle.MoveAsync`, with `OrderMove.By` naming the customer or ops (null is the system) |
+| **Not recorded** | Reads, and **failed attempts** (a refused login, a 409): they are in the request log, and recording failures in a table kept forever would let a brute-force attack fill it. Also deliberately not: token refresh, forgot-password and resend-verification (send mail, change nothing visible; forgot-password is anonymous), marking notifications or messages read, the order quote, the billing portal, the client-error intake; the webhook is not an action itself, its reconcilers record what they apply. Listed with reasons in `ActivityCoverageTests` |
+| **The coverage test** | Every `POST` / `PATCH` / `PUT` / `DELETE` on every controller, by reflection, is either mapped to the actions it may record or listed as an exception with its reason. **A new endpoint in neither fails the build's tests**, and so does a catalogue action nothing records |
+| **Reads (admin only)** | `GET /admin/monitoring/activity`: filters user (**as actor or subject**), role, category, action, target type + id, source, window (default 7 days, max 366); keyset on (`occurredAt`, id); 50 a page (max 100); total capped at 10,000; `statement_timeout` 5 s. The user filter is two index scans (as actor; as subject **and not actor**) each cut to a page and merged, so no row can appear twice and the keyset stays a strict order. `GET /admin/monitoring/activity/actions`: the catalogue. 403 for every non-admin, the admin user page's query included |
+| **Screens** | **Activity** tab (`/dashboard/admin/monitoring/activity`, between Errors and API requests): window, kind, action, acting-as and source in one row; a user box taking an id or an email (looked up through `/admin/users?q=`, one match taken, several offered); every filter in the URL; a timeline grouped by day with a tint per kind; a row opens to who, to whom, metadata, IP, source and request id. Targets link where an admin can open them (an order, an account); a booking, appointment or pet filters the log to "everything about it", since those pages are for the people involved. The admin **user page** has an Activity section (the last 30 days, 10 shown, a link to the rest), **admin only** like the rest of the area: support can open the page but not the section, and the API refuses them the same query |
+| **Schema** | None: `activity_events` came with 006 |
+
+**Walked** (headless Chrome, `petapp_dev`, my own API and Vite): Maya added,
+edited and deleted a pet; Priya saw it on the timeline with the sign-ins, filtered
+by kind (only pet rows), by email (resolved to u1, the chip naming Maya Chen),
+opened a row (IP, source, request id, `weightLbs`), narrowed to that pet (its
+three actions), saw an unknown email reported, and saw the section on Maya's
+user page. 390 px: neither page scrolls sideways. Tom (support + finance) has no
+Activity tab and no section on the user page; Tom, Rosa (ops) and Maya get 403
+from the API and "Staff only" on the URL. No unexpected console errors. **Every
+row the walks wrote was deleted** (activity, request and hourly rows, the walk's
+sign-in rate-limit hits); the four accounts' last-sign-in times moved.
 
 ---
 

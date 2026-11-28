@@ -30,17 +30,75 @@ public sealed class StaffGate(IAccessService access)
 }
 
 /// <summary>See <see cref="IAuditLog"/>.</summary>
-public sealed class AuditLog(IAuditRepository audit, StaffGate gate) : IAuditLog
+public sealed class AuditLog(
+    IAuditRepository audit, IActivityLog activity, IUnitOfWork unitOfWork, StaffGate gate) : IAuditLog
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public Task RecordAsync(
+    /// <summary>
+    /// Free text a member of staff typed (a suspension reason, a refund note)
+    /// and before-images stay in the audit log; the activity row keeps the
+    /// structured rest.
+    /// </summary>
+    private static readonly string[] AuditOnlyKeys = ["note", "reason", "before"];
+
+    /// <summary>The activity line for an audited action when the call site gives none.</summary>
+    private static string DefaultSummary(string action) => action switch
+    {
+        "user.verify" => "{actor} verified {subject}'s account",
+        "user.unverify" => "{actor} removed the verified mark from {subject}'s account",
+        "user.suspend" => "{actor} suspended {subject}",
+        "user.reactivate" => "{actor} reactivated {subject}",
+        "user.sign_out" => "{actor} signed {subject} out of every device",
+        "user.roles_change" => "{actor} changed {subject}'s roles",
+        "user.staff_roles_change" => "{actor} changed {subject}'s staff roles",
+        "user.delete" => "{actor} deleted an account",
+        "subscription.cancel" => "{actor} cancelled {subject}'s membership",
+        "subscription.resume" => "{actor} resumed {subject}'s membership",
+        "subscription.grace_extend" => "{actor} extended {subject}'s grace period",
+        "setting.update" => "{actor} changed the site settings",
+        "adoption.reverse" => "{actor} reversed {subject}'s adoption",
+        "error.resolve" => "{actor} resolved an error",
+        "error.ignore" => "{actor} ignored an error",
+        "error.reopen" => "{actor} reopened an error",
+        _ => "{actor}: " + ActivityText.Words(action),
+    };
+
+    public async Task RecordAsync(
         StaffActor actor, string action, string targetType, string targetId, string summary,
-        object? metadata = null, ITransactionScope? scope = null, CancellationToken ct = default)
-        => audit.InsertAsync(
-            actor.UserId, action, targetType, targetId, summary,
-            metadata is null ? null : JsonSerializer.Serialize(metadata, Json),
-            actor.Ip, Ids.Now(), scope, ct);
+        object? metadata = null, ITransactionScope? scope = null, CancellationToken ct = default,
+        string? subjectUserId = null, string? activitySummary = null)
+    {
+        // Resolved first: an action with no catalogue entry fails before
+        // anything is written.
+        var mirrored = ActivityActions.ForAudit(action);
+        var metadataJson = metadata is null ? null : JsonSerializer.Serialize(metadata, Json);
+
+        var own = scope is null ? await unitOfWork.BeginAsync(ct) : null;
+        var tx = scope ?? own!;
+        try
+        {
+            await audit.InsertAsync(actor.UserId, action, targetType, targetId, summary, metadataJson, actor.Ip, Ids.Now(), tx, ct);
+
+            await activity.RecordAsync(new ActivityEntry(
+                mirrored, ActivityActor.Staff(actor.UserId), targetType, targetId,
+                activitySummary ?? DefaultSummary(action), subjectUserId, ActivityMetadata(metadataJson)), tx, ct);
+
+            if (own is not null) await own.CommitAsync(ct);
+        }
+        finally
+        {
+            if (own is not null) await own.DisposeAsync();
+        }
+    }
+
+    private static System.Text.Json.Nodes.JsonNode? ActivityMetadata(string? json)
+    {
+        if (json is null || System.Text.Json.Nodes.JsonNode.Parse(json) is not System.Text.Json.Nodes.JsonObject node)
+            return null;
+        foreach (var key in AuditOnlyKeys) node.Remove(key);
+        return node.Count == 0 ? null : node;
+    }
 
     public async Task<(AdminAuditPage? Page, AdminRefusal? Refusal)> ListAsync(
         string callerId, AdminAuditQuery query, CancellationToken ct = default)
@@ -62,6 +120,7 @@ public sealed class AdminUserService(
     IUserRepository users,
     IRefreshTokenRepository refreshTokens,
     IAuditLog audit,
+    IActivityLog activity,
     StaffGate gate,
     IUnitOfWork unitOfWork) : IAdminUserService
 {
@@ -137,7 +196,7 @@ public sealed class AdminUserService(
                 var verified = action.Verified ?? true;
                 await admin.SetVerifiedAsync(userId, verified, scope, ct);
                 await audit.RecordAsync(actor, verified ? "user.verify" : "user.unverify", "user", userId,
-                    $"{(verified ? "Verified" : "Un-verified")} {user.Email}", scope: scope, ct: ct);
+                    $"{(verified ? "Verified" : "Un-verified")} {user.Email}", scope: scope, ct: ct, subjectUserId: userId);
                 break;
 
             case "suspend":
@@ -147,7 +206,7 @@ public sealed class AdminUserService(
                 await admin.SuspendAsync(userId, action.Reason!.Trim(), now, scope, ct);
                 await refreshTokens.RevokeAllForUserAsync(userId, now, scope, ct);
                 await audit.RecordAsync(actor, "user.suspend", "user", userId, $"Suspended {user.Email}",
-                    new { reason = action.Reason!.Trim() }, scope, ct);
+                    new { reason = action.Reason!.Trim() }, scope, ct, subjectUserId: userId);
                 break;
 
             case "reactivate":
@@ -160,14 +219,14 @@ public sealed class AdminUserService(
                     return (null, new AdminRefusal(AdminFailure.Conflict,
                         "This is a guest who hasn't set a password yet. They activate the account themselves from the link we emailed."));
                 await admin.ReactivateAsync(userId, scope, ct);
-                await audit.RecordAsync(actor, "user.reactivate", "user", userId, $"Reactivated {user.Email}", scope: scope, ct: ct);
+                await audit.RecordAsync(actor, "user.reactivate", "user", userId, $"Reactivated {user.Email}", scope: scope, ct: ct, subjectUserId: userId);
                 break;
 
             case "sign_out":
                 await admin.BumpSessionsAsync(userId, now, scope, ct);
                 await refreshTokens.RevokeAllForUserAsync(userId, now, scope, ct);
                 await audit.RecordAsync(actor, "user.sign_out", "user", userId,
-                    $"Signed {user.Email} out of every device", scope: scope, ct: ct);
+                    $"Signed {user.Email} out of every device", scope: scope, ct: ct, subjectUserId: userId);
                 break;
 
             case "set_roles":
@@ -175,7 +234,7 @@ public sealed class AdminUserService(
                 await admin.SetRolesAsync(userId, roles, scope, ct);
                 await audit.RecordAsync(actor, "user.roles_change", "user", userId,
                     $"Roles for {user.Email}: {List(user.Roles)} → {List(roles)}",
-                    new { from = user.Roles, to = roles }, scope, ct);
+                    new { from = user.Roles, to = roles }, scope, ct, subjectUserId: userId);
                 break;
 
             case "set_staff_roles":
@@ -183,7 +242,7 @@ public sealed class AdminUserService(
                 await admin.SetStaffRolesAsync(userId, staffRoles, scope, ct);
                 await audit.RecordAsync(actor, "user.staff_roles_change", "user", userId,
                     $"Staff roles for {user.Email}: {List(user.StaffRoles)} → {List(staffRoles)}",
-                    new { from = user.StaffRoles, to = staffRoles }, scope, ct);
+                    new { from = user.StaffRoles, to = staffRoles }, scope, ct, subjectUserId: userId);
                 break;
 
             default:
@@ -217,7 +276,13 @@ public sealed class AdminUserService(
         await admin.SoftDeleteAsync(userId, now, scope, ct);
         await refreshTokens.RevokeAllForUserAsync(userId, now, scope, ct);
         await audit.RecordAsync(actor, "user.delete", "user", userId,
-            $"Deleted the account formerly at {user.Email}", scope: scope, ct: ct);
+            $"Deleted the account formerly at {user.Email}", scope: scope, ct: ct, subjectUserId: userId);
+
+        // The activity log is kept forever, and addresses are personal data:
+        // every row this account is in, as actor or subject — the deletion's
+        // own row included, hence after it — loses its address. The rows and
+        // everything else on them stay (owner, 2026-11-28).
+        await activity.ForgetAddressesAsync(userId, scope, ct);
 
         await scope.CommitAsync(ct);
         return ((await users.GetByIdAsync(userId, ct: ct))!.ToDto(), null);
@@ -273,7 +338,9 @@ public sealed class AdminProfessionalService(
         var targetType = $"{request.Kind}_profile";
         await audit.RecordAsync(actor, "professional.background_check", targetType, profileId,
             $"Marked {owner.Value.Email}'s {request.Kind} profile \"{request.Status}\"",
-            new { status = request.Status, note = request.Note }, scope, ct);
+            new { status = request.Status, note = request.Note }, scope, ct,
+            subjectUserId: owner.Value.UserId,
+            activitySummary: $"{{actor}} set {{subject}}'s {request.Kind} verification to {ActivityText.Words(request.Status)}");
 
         // Being verified is worth hearing about; being un-verified is a
         // conversation somebody should have with them directly, not a bell.
@@ -339,12 +406,26 @@ public sealed class AdminFinanceService(
         var payment = await payments.GetByIdAsync(paymentId, ct: ct);
         if (payment is null) return (null, new AdminRefusal(AdminFailure.NotFound, "No such payment"));
 
+        // The audit entry (and its activity row) are written in the ledger's
+        // own transaction, beside the pending refund row and before the
+        // provider is called. So a refund is never sent without its record:
+        // if the audit write fails, the refund row rolls back with it, nobody
+        // is asked for money, and the failure surfaces as an error the admin
+        // can simply retry. The entry records the request; how it ended
+        // (settled, queued, refused) is on the refund row itself.
         var outcome = await ledger.RequestRefundAsync(new RefundRequest(
             PaymentId: paymentId,
             AmountCents: request.AmountCents,
             Reason: request.Reason ?? RefundReasons.RequestedByCustomer,
             InitiatedBy: actor.UserId,
-            Note: request.Note), ct);
+            Note: request.Note), ct,
+            recordInside: (refund, scope, token) => audit.RecordAsync(actor, "payment.refund", "payment", paymentId,
+                $"Refund of {refund.AmountCents} cents to {payment.UserId} requested",
+                new { amountCents = refund.AmountCents, refundId = refund.Id, orderId = payment.OrderId, kind = payment.Kind,
+                      reason = request.Reason, note = request.Note },
+                scope, token,
+                subjectUserId: payment.UserId,
+                activitySummary: $"{{actor}} refunded {Dollars(refund.AmountCents)} to {{subject}}"));
 
         // Refused before anything was owed: nothing to record.
         if (!outcome.Ok && outcome.Failure is not RefundFailure.ProviderUnavailable)
@@ -363,16 +444,15 @@ public sealed class AdminFinanceService(
             });
         }
 
-        // Done, or owed and queued for retry — either way money is going back
-        // on this person's say-so, and the log says so.
+        // Done, or owed and queued for retry — already audited above, with
+        // the refund row, either way.
         var pending = outcome.Failure is RefundFailure.ProviderUnavailable;
-        await audit.RecordAsync(actor, "payment.refund", "payment", paymentId,
-            $"Refunded {outcome.AmountCents} cents{(pending ? " (queued for retry)" : "")} to {payment.UserId}",
-            new { amountCents = outcome.AmountCents, orderId = payment.OrderId, reason = request.Reason, note = request.Note, pending },
-            ct: ct);
-
         return (new AdminRefundResultDto(outcome.RefundId!, outcome.AmountCents, pending), null);
     }
+
+    /// <summary>A whole-cents amount for a sentence: 1250 → "$12.50". Storage and metadata stay in cents.</summary>
+    private static string Dollars(int cents)
+        => (cents / 100m).ToString("$#,##0.00", System.Globalization.CultureInfo.InvariantCulture);
 
     public async Task<(AdminSubscriptionPage? Page, AdminRefusal? Refusal)> SearchSubscriptionsAsync(
         string callerId, AdminSubscriptionQuery query, CancellationToken ct = default)
@@ -443,14 +523,14 @@ public sealed class AdminFinanceService(
                         : Notices.MembershipCancelled(sub.CurrentPeriodEnd), scope, ct);
                 await audit.RecordAsync(actor, "subscription.cancel", "subscription", subscriptionId,
                     $"Cancelled {sub.UserEmail}'s membership{(immediately ? " immediately" : " at period end")}",
-                    new { immediately }, scope, ct);
+                    new { immediately }, scope, ct, subjectUserId: sub.UserId);
                 break;
 
             case "resume":
                 await admin.UpdateSubscriptionAsync(subscriptionId, false, sub.Status, sub.CanceledAt, sub.EndedAt,
                     sub.GraceEndsAt, now, null, scope, ct);
                 await audit.RecordAsync(actor, "subscription.resume", "subscription", subscriptionId,
-                    $"Resumed {sub.UserEmail}'s membership", scope: scope, ct: ct);
+                    $"Resumed {sub.UserEmail}'s membership", scope: scope, ct: ct, subjectUserId: sub.UserId);
                 break;
 
             case "extend_grace":
@@ -460,7 +540,8 @@ public sealed class AdminFinanceService(
                 await admin.UpdateSubscriptionAsync(subscriptionId, sub.CancelAtPeriodEnd, sub.Status, sub.CanceledAt,
                     sub.EndedAt, graceEndsAt, now, null, scope, ct);
                 await audit.RecordAsync(actor, "subscription.grace_extend", "subscription", subscriptionId,
-                    $"Extended {sub.UserEmail}'s grace period by {days} days", new { graceEndsAt }, scope, ct);
+                    $"Extended {sub.UserEmail}'s grace period by {days} days", new { graceEndsAt, days }, scope, ct,
+                    subjectUserId: sub.UserId);
                 break;
 
             default:

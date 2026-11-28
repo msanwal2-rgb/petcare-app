@@ -159,6 +159,11 @@ public static class DependencyInjection
         services.AddSingleton<IErrorLog, ErrorLog>();
         services.AddSingleton<IMonitoringService, MonitoringService>();
 
+        // The activity log (Phase 3): written inside each action's own
+        // transaction, never queued; read by the same admin-only service.
+        services.AddSingleton<IActivityRepository, ActivityRepository>();
+        services.AddSingleton<IActivityLog, ActivityLog>();
+
         // ── Supporting ───────────────────────────────────────────────────
         services.AddSingleton<AppOrigin>();
         services.AddSingleton<EmailDevMode>();

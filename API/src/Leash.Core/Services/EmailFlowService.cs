@@ -16,6 +16,7 @@ public sealed class EmailFlowService(
     IUserRepository users,
     IVerificationTokenRepository tokens,
     IRefreshTokenRepository refreshTokens,
+    IActivityLog activity,
     IUnitOfWork unitOfWork,
     IMailer mailer,
     AppOrigin origin) : IEmailFlowService
@@ -64,6 +65,10 @@ public sealed class EmailFlowService(
 
         var updated = await users.MarkVerifiedAsync(userId, scope, ct);
         if (updated is null) return null;
+
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.EmailVerified, ActivityActor.Account(userId), "user", userId,
+            "{actor} verified their email"), scope, ct);
 
         await scope.CommitAsync(ct);
         return updated.ToDto();
@@ -131,6 +136,10 @@ public sealed class EmailFlowService(
         // audit of live sessions as though it were one.
         await refreshTokens.RevokeAllForUserAsync(userId, now, scope, ct);
 
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.PasswordReset, ActivityActor.Account(userId), "user", userId,
+            "{actor} reset their password"), scope, ct);
+
         await scope.CommitAsync(ct);
         return true;
     }
@@ -183,6 +192,10 @@ public sealed class EmailFlowService(
         // not a way to set the password of an account somebody already holds.
         var activated = await users.ActivateUnclaimedAsync(userId, passwordHash, now, scope, ct);
         if (activated is null) return null;
+
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.GuestClaimed, ActivityActor.Guest(userId), "user", userId,
+            "{actor} set a password and claimed their guest account"), scope, ct);
 
         await scope.CommitAsync(ct);
         return activated.ToDto();

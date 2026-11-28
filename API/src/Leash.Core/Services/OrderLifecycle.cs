@@ -20,6 +20,7 @@ public sealed class OrderLifecycle(
     IPaymentLedger ledger,
     IPaymentProvider provider,
     INotifier notifier,
+    IActivityLog activity,
     IUnitOfWork unitOfWork,
     ILogger<OrderLifecycle> log) : IOrderLifecycle
 {
@@ -148,12 +149,35 @@ public sealed class OrderLifecycle(
             if (Notices.ForOrder(orderId, to) is { } notice)
                 await notifier.NotifyAsync(order.UserId, notice, scope, ct);
 
+            await RecordMoveAsync(order, from, to, move.By ?? ActivityActor.System, scope, ct);
+
             await scope.CommitAsync(ct);
         }
 
         if (leaving) await ReleasePaymentAsync(orderId, to, move.InitiatedBy, ct);
 
         return (await LoadAsync(orderId, ct: ct), null);
+    }
+
+    /// <summary>
+    /// One move, by whoever made it — the customer, a member of ops staff, or
+    /// the system — with the customer as the subject when it was not them.
+    /// </summary>
+    private Task RecordMoveAsync(
+        OrderEntity order, string from, string to, ActivityActor by, ITransactionScope scope, CancellationToken ct)
+    {
+        var (action, summary) = to switch
+        {
+            OrderStatuses.Paid => (ActivityActions.OrderPaid, "{subject}'s payment for an order went through"),
+            OrderStatuses.Cancelled => (ActivityActions.OrderCancelled,
+                by.UserId == order.UserId ? "{actor} cancelled their order" : "{actor} cancelled {subject}'s order"),
+            OrderStatuses.Refunded => (ActivityActions.OrderRefunded, "{actor} refunded {subject}'s order"),
+            _ => (ActivityActions.OrderStatusMoved, $"{{actor}} moved {{subject}}'s order to {ActivityText.Words(to)}"),
+        };
+
+        return activity.RecordAsync(new ActivityEntry(
+            action, by, "order", order.Id, summary, order.UserId,
+            new { from, to, totalCents = order.TotalCents }), scope, ct);
     }
 
     /// <summary>
@@ -264,6 +288,12 @@ public sealed class OrderLifecycle(
 
                 foreach (var orderId in claimed)
                 {
+                    var expired = await orders.GetByIdAsync(orderId, tx, ct);
+                    await activity.RecordAsync(new ActivityEntry(
+                        ActivityActions.OrderCancelled, ActivityActor.System, "order", orderId,
+                        "{actor} cancelled {subject}'s unpaid order: the checkout expired", expired?.UserId,
+                        new { from = OrderStatuses.PendingPayment, to = OrderStatuses.Cancelled, reason = "checkout_expired" }), tx, ct);
+
                     await orders.AddEventAsync(new OrderEventEntity
                     {
                         Id = Ids.New("oe"),

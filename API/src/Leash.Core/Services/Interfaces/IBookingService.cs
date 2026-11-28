@@ -107,7 +107,7 @@ public interface IBookingService
     /// </summary>
     Task<(BookingDto? Booking, BookingFailure? Failure)> CreateInAsync(
         string callerId, CreateBookingRequest input, Leash.Core.Persistence.ITransactionScope scope,
-        CancellationToken ct = default);
+        CancellationToken ct = default, GuestOrigin? guest = null);
 
     Task<(BookingDto? Booking, BookingFailure? Failure)> UpdateStatusAsync(
         string callerId, string bookingId, string status, CancellationToken ct = default);

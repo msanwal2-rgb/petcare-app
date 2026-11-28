@@ -15,6 +15,8 @@ public sealed class MedicalRecordService(
     IMedicalRecordRepository records,
     IAppointmentRepository appointments,
     IAccessService access,
+    IPetRepository pets,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IMedicalRecordService
 {
     public async Task<(IReadOnlyList<MedicalRecordDto>? Records, RecordFailure? Failure)>
@@ -91,6 +93,16 @@ public sealed class MedicalRecordService(
         };
 
         var created = await records.CreateAsync(entity, scope, ct);
+
+        // The type only: what the record says is the animal's, not the log's.
+        var pet = await pets.GetByIdAsync(petId, scope, ct);
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.MedicalRecordAdded,
+            authoringAsVet ? ActivityActor.Vet(callerId) : ActivityActor.Owner(callerId),
+            "medical_record", created.Id,
+            $"{{actor}} added a {ActivityText.Words(created.Type)} record for {ActivityText.Literal(pet?.Name)}",
+            pet?.OwnerId, new { type = created.Type, petId, appointmentId = created.AppointmentId }), scope, ct);
+
         await scope.CommitAsync(ct);
 
         return (created.ToDto(), null);
@@ -147,6 +159,14 @@ public sealed class MedicalRecordService(
 
         var deleted = await records.DeleteAsync(recordId, scope, ct);
         if (!deleted) return RecordFailure.NotFound;
+
+        var pet = await pets.GetByIdAsync(record.PetId, scope, ct);
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.MedicalRecordDeleted,
+            record.VetId is null ? ActivityActor.Owner(callerId) : ActivityActor.Vet(callerId),
+            "medical_record", recordId,
+            $"{{actor}} deleted a {ActivityText.Words(record.Type)} record for {ActivityText.Literal(pet?.Name)}",
+            pet?.OwnerId, new { type = record.Type, petId = record.PetId }), scope, ct);
 
         await scope.CommitAsync(ct);
         return null;

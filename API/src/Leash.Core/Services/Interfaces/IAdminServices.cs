@@ -41,10 +41,20 @@ public interface IAuditLog
     /// Record an action. Pass the action's own transaction: the entry then
     /// commits if and only if the action does — an action that happened with
     /// no record of who did it reads, afterwards, exactly like an intrusion.
+    ///
+    /// Every entry is also recorded in the activity log as
+    /// <c>admin.&lt;action&gt;</c> (STATUS §3-MON, Phase 3), in the same
+    /// transaction — the scope passed, or one opened for the two writes — so
+    /// an audited action cannot be missing from either. An action with no
+    /// activity entry throws (<see cref="Models.Enums.ActivityActions.ForAudit"/>),
+    /// and the action rolls back with it.
     /// </summary>
+    /// <param name="subjectUserId">The user the action was done to, if any — for the activity log's user filter.</param>
+    /// <param name="activitySummary">The activity row's template (<c>{actor}</c>, <c>{subject}</c>); a default per action when omitted. Never an email: the audit summary may carry one, this must not.</param>
     Task RecordAsync(
         StaffActor actor, string action, string targetType, string targetId, string summary,
-        object? metadata = null, ITransactionScope? scope = null, CancellationToken ct = default);
+        object? metadata = null, ITransactionScope? scope = null, CancellationToken ct = default,
+        string? subjectUserId = null, string? activitySummary = null);
 
     /// <summary>The log, newest first. <c>admin</c> only: it is a record of what colleagues did.</summary>
     Task<(AdminAuditPage? Page, AdminRefusal? Refusal)> ListAsync(

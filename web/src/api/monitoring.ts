@@ -214,3 +214,75 @@ export function getErrorGroup(
 export function setErrorStatus(fingerprint: string, status: ErrorStatus): Promise<ErrorGroup> {
   return patchJson<ErrorGroup>(`/admin/monitoring/errors/${encodeURIComponent(fingerprint)}`, { status });
 }
+
+/* ── Activity (Phase 3) ─────────────────────────────────────────── */
+
+export const ACTIVITY_SOURCES = [...API_SOURCES, "system"] as const;
+
+/** One business action, as recorded inside its own transaction. */
+export interface ActivityEvent {
+  id: number;
+  occurredAt: string;
+  /** Null for the system: a job, a provider's webhook, a rule the server applied. */
+  actor: MonitoringUser | null;
+  actorRole: string;
+  /** e.g. booking.declined */
+  action: string;
+  category: string;
+  /** The catalogue's words for the action. */
+  label: string;
+  targetType: string;
+  targetId: string;
+  /** The other party: the owner a vet declined. */
+  subject: MonitoringUser | null;
+  /** One line, with both people's current names. */
+  summary: string;
+  metadata: Record<string, unknown> | null;
+  ip: string | null;
+  source: string;
+  requestId: string;
+}
+
+export interface ActivityPage {
+  items: ActivityEvent[];
+  nextCursor: string | null;
+  total: number;
+  totalCapped: boolean;
+}
+
+export interface ActivityFilters {
+  from?: string;
+  to?: string;
+  /** As actor or as subject. */
+  userId?: string;
+  role?: string;
+  category?: string;
+  action?: string;
+  targetType?: string;
+  targetId?: string;
+  source?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+
+/** GET /admin/monitoring/activity -> business actions, newest first. */
+export function getActivity(filters: ActivityFilters): Promise<ActivityPage> {
+  return getJson<ActivityPage>(`/admin/monitoring/activity${qs({ ...filters })}`);
+}
+
+export interface ActivityAction {
+  name: string;
+  category: string;
+  label: string;
+}
+
+export interface ActivityCatalogue {
+  actions: ActivityAction[];
+  categories: string[];
+  roles: string[];
+}
+
+/** GET /admin/monitoring/activity/actions -> the catalogue, for the filters. */
+export function getActivityCatalogue(): Promise<ActivityCatalogue> {
+  return getJson<ActivityCatalogue>("/admin/monitoring/activity/actions");
+}

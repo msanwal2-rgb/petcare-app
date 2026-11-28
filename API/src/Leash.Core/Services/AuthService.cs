@@ -10,8 +10,29 @@ namespace Leash.Core.Services;
 
 public sealed class AuthService(
     IUserRepository users,
+    IRefreshTokenRepository refreshTokens,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IAuthService
 {
+    public async Task RecordSignInAsync(string userId, string method, string credential, CancellationToken ct = default)
+    {
+        await using var scope = await unitOfWork.BeginAsync(ct);
+        await users.TouchLastLoginAsync(userId, Ids.Now(), scope, ct);
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.SignedIn, ActivityActor.Account(userId), "user", userId,
+            "{actor} signed in", Metadata: new { method, credential }), scope, ct);
+        await scope.CommitAsync(ct);
+    }
+
+    public async Task SignOutAsync(string userId, CancellationToken ct = default)
+    {
+        await using var scope = await unitOfWork.BeginAsync(ct);
+        await refreshTokens.RevokeAllForUserAsync(userId, Ids.Now(), scope, ct);
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.SignedOut, ActivityActor.Account(userId), "user", userId, "{actor} signed out"), scope, ct);
+        await scope.CommitAsync(ct);
+    }
+
     public async Task<UserEntity?> VerifyCredentialsAsync(
         string email, string password, CancellationToken ct = default)
     {
@@ -73,6 +94,10 @@ public sealed class AuthService(
             Passwords.Hash(request.Password),
             googleId: null,
             scope, ct);
+
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.SignedUp, ActivityActor.Account(created.Id), "user", created.Id, "{actor} signed up",
+            Metadata: new { method = "password", roles = created.Roles }), scope, ct);
 
         await scope.CommitAsync(ct);
         return created.ToDto();
@@ -136,6 +161,9 @@ public sealed class AuthService(
                 return new OAuthResult(null, false, OAuthFailure.FinishSetup);
 
             var adopted = await users.AdoptGoogleIdAsync(existing.Id, identity.GoogleId, scope, ct);
+            await activity.RecordAsync(new ActivityEntry(
+                ActivityActions.GoogleLinked, ActivityActor.Account(existing.Id), "user", existing.Id,
+                "{actor} linked their Google account"), scope, ct);
             await scope.CommitAsync(ct);
             return new OAuthResult(adopted!.ToDto(), false, null);
         }
@@ -169,6 +197,10 @@ public sealed class AuthService(
             passwordHash: null,
             identity.GoogleId,
             scope, ct);
+
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.SignedUp, ActivityActor.Account(created.Id), "user", created.Id, "{actor} signed up",
+            Metadata: new { method = "google" }), scope, ct);
 
         await scope.CommitAsync(ct);
         return new OAuthResult(created.ToDto(), true, null);

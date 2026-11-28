@@ -34,6 +34,20 @@ public interface IMonitoringService
     /// </summary>
     Task<(ErrorGroupDto? Group, AdminRefusal? Refusal)> SetErrorStatusAsync(
         StaffActor actor, string fingerprint, string status, CancellationToken ct = default);
+
+    // ── Activity (Phase 3) ───────────────────────────────────────────────
+
+    /// <summary>
+    /// The activity log, newest first. The same gate as the rest of the area —
+    /// the admin user page's Activity section reads this too, so a support
+    /// member who can open that page still cannot read the timeline.
+    /// </summary>
+    Task<(ActivityPage? Page, AdminRefusal? Refusal)> ListActivityAsync(
+        string callerId, ActivityQuery query, DateTimeOffset now, CancellationToken ct = default);
+
+    /// <summary>The catalogue of actions, categories and roles, for the filters.</summary>
+    Task<(ActivityCatalogueDto? Catalogue, AdminRefusal? Refusal)> ActivityCatalogueAsync(
+        string callerId, CancellationToken ct = default);
 }
 
 /// <summary>

@@ -55,3 +55,4 @@ export const AdminMonitoringPage = lazy(() => import("./pages/admin/AdminMonitor
 export const AdminRequestsPage = lazy(() => import("./pages/admin/AdminRequestsPage"));
 export const AdminErrorsPage = lazy(() => import("./pages/admin/AdminErrorsPage"));
 export const AdminErrorDetailPage = lazy(() => import("./pages/admin/AdminErrorDetailPage"));
+export const AdminActivityPage = lazy(() => import("./pages/admin/AdminActivityPage"));

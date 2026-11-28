@@ -128,9 +128,10 @@ public sealed class AuthController(
         // not, or one known-good password would reset the budget for guessing at
         // every other address from that machine.
         await rateLimits.ClearAsync(RateLimits.SigninEmail, emailKey, ct);
-        await auth.TouchLastLoginAsync(user.Id, ct);
 
-        return Ok(await EstablishSessionAsync(user.ToDto(), ct));
+        var session = await EstablishSessionAsync(user.ToDto(), ct);
+        await auth.RecordSignInAsync(user.Id, "password", CredentialKind(), ct);
+        return Ok(session);
     }
 
     // ── POST /auth/logout ────────────────────────────────────────────────
@@ -143,8 +144,9 @@ public sealed class AuthController(
         // not clear its own state without special-casing the error.
         await HttpContext.SignOutAsync(AuthSchemes.Cookie);
 
+        // Recorded only when there was somebody to sign out.
         if (User.UserId() is { } userId)
-            await tokens.RevokeAllForUserAsync(userId, ct);
+            await auth.SignOutAsync(userId, ct);
 
         return NoContent();
     }
@@ -321,7 +323,11 @@ public sealed class AuthController(
         }
 
         await cookie.SignInAsync(HttpContext, outcome.User!.Id);
-        await auth.TouchLastLoginAsync(outcome.User.Id, ct);
+
+        // A brand-new account was recorded as signing up; signing in is what
+        // everyone else just did.
+        if (outcome.Created) await auth.TouchLastLoginAsync(outcome.User.Id, ct);
+        else await auth.RecordSignInAsync(outcome.User.Id, "google", "cookie", ct);
 
         // Re-validated on the way out. It survived one round trip through a
         // third party, and a value that was checked before it left is not the
@@ -366,4 +372,7 @@ public sealed class AuthController(
     private string ClientKey() => ClientKeys.For(Request, rateLimits);
 
     private string UserAgent() => Request.Headers.UserAgent.FirstOrDefault() ?? string.Empty;
+
+    /// <summary>Which credential <see cref="EstablishSessionAsync"/> issued, for the activity log.</summary>
+    private string CredentialKind() => ClientKind.WantsTokens(Request) ? "token" : "cookie";
 }

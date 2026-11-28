@@ -46,6 +46,22 @@ public interface IAuthService
 
     /// <summary>Record a successful sign-in. Display only; nothing is authorised by it.</summary>
     Task TouchLastLoginAsync(string userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// A sign-in that is the point of the request (login, Google): the
+    /// last-login stamp and the <c>user.signed_in</c> activity in one
+    /// transaction. <paramref name="method"/> is <c>password</c> or
+    /// <c>google</c>; <paramref name="credential"/> <c>cookie</c> or <c>token</c>.
+    /// Only ever after the credential checked out — a refused attempt is not
+    /// recorded (STATUS §3-MON).
+    /// </summary>
+    Task RecordSignInAsync(string userId, string method, string credential, CancellationToken ct = default);
+
+    /// <summary>
+    /// Sign out: this user's refresh tokens go, and <c>user.signed_out</c> is
+    /// recorded, together. The cookie is the controller's to clear.
+    /// </summary>
+    Task SignOutAsync(string userId, CancellationToken ct = default);
 }
 
 /// <summary>

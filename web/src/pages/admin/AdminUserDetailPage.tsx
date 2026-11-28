@@ -22,6 +22,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Button } from "@/components/ui/Button";
 import { ToggleChips, toggleValue } from "@/components/ui/ToggleChips";
 import { EmptyState } from "@/components/EmptyState";
+import { UserActivity } from "@/components/admin/monitoring/UserActivity";
 import { BLUR_DATA_URL } from "@/lib/photos";
 import {
   ACCOUNT_STATUS_LABELS,
@@ -334,7 +335,7 @@ export default function AdminUserDetailPage() {
                   onClick={() => {
                     if (
                       !window.confirm(
-                        `Delete ${user.email}?\n\nTheir name, email, phone and address are erased and they can no longer sign in. Their orders, payments and reviews stay, attributed to a deleted account — those are financial and reputational records, and other people's reviews depend on them.\n\nThis cannot be undone.`
+                        `Delete ${user.email}?\n\nTheir name, email, phone and address are erased, the IP addresses in their activity history are cleared, and they can no longer sign in. Their orders, payments and reviews stay, attributed to a deleted account — those are financial and reputational records, and other people's reviews depend on them.\n\nThis cannot be undone.`
                       )
                     )
                       return;
@@ -353,6 +354,9 @@ export default function AdminUserDetailPage() {
               </p>
             )}
           </Panel>
+
+          {/* Admin only, like the rest of monitoring; the API re-checks. */}
+          {canAdmin && <UserActivity userId={id} />}
         </div>
       )}
     </AdminShell>

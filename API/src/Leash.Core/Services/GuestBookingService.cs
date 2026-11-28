@@ -51,12 +51,12 @@ public sealed class GuestBookingService(
         var d = request.Booking;
         var run = await RunAsync<BookingDto, BookingFailure>(
             request.Guest, request.Pet, request.SaveAccount,
-            async (ownerId, petId, petName, scope) =>
+            async (ownerId, petId, petName, newAccount, scope) =>
             {
                 var (booking, failure) = await bookings.CreateInAsync(ownerId,
                     new CreateBookingRequest(d.CaretakerId, [petId], d.ServiceType,
                         d.StartDateTime, d.EndDateTime, d.Notes, d.UtcOffsetMinutes),
-                    scope, ct);
+                    scope, ct, new GuestOrigin(newAccount));
                 if (failure is not null) return (null, failure);
 
                 var profile = await caretakers.GetByIdAsync(booking!.CaretakerId, scope, ct);
@@ -79,12 +79,12 @@ public sealed class GuestBookingService(
         var d = request.Appointment;
         var run = await RunAsync<AppointmentTimelineDto, AppointmentFailure>(
             request.Guest, request.Pet, request.SaveAccount,
-            async (ownerId, petId, petName, scope) =>
+            async (ownerId, petId, petName, newAccount, scope) =>
             {
                 var (appointment, failure) = await appointments.CreateInAsync(ownerId,
                     new CreateAppointmentRequest(d.VetId, petId, d.Mode, d.Reason, d.Symptoms,
                         d.StartDateTime, d.EndDateTime, d.Notes, d.UtcOffsetMinutes),
-                    scope, ct);
+                    scope, ct, new GuestOrigin(newAccount));
                 if (failure is not null) return (null, failure);
 
                 var profile = await vets.GetByIdAsync(appointment!.VetId, scope, ct);
@@ -110,7 +110,7 @@ public sealed class GuestBookingService(
         where TFailure : struct;
 
     private delegate Task<(Booked<T>? Booked, TFailure? Failure)> BookStep<T, TFailure>(
-        string ownerId, string petId, string petName, ITransactionScope scope) where TFailure : struct;
+        string ownerId, string petId, string petName, bool newAccount, ITransactionScope scope) where TFailure : struct;
 
     /// <summary>
     /// The guest, their pet, the booking and the notice in one transaction;
@@ -150,6 +150,7 @@ public sealed class GuestBookingService(
         if (user is not null && !AccountStatus.IsUnclaimed(user.Status))
             return new Run<T, TFailure>(null, null, GuestFailure.AccountExists, null, false, null);
 
+        var newAccount = user is null;
         string status;
         if (user is null)
         {
@@ -170,7 +171,7 @@ public sealed class GuestBookingService(
         // Always a new pet for an unclaimed guest — see the class summary.
         var pet = await pets.CreateAsync(NewPet(user.Id, petInput), scope, ct);
 
-        var (booked, refused) = await book(user.Id, pet.Id, pet.Name, scope);
+        var (booked, refused) = await book(user.Id, pet.Id, pet.Name, newAccount, scope);
         if (refused is not null)
             return new Run<T, TFailure>(null, null, null, refused, false, null);   // rolls back the guest and the pet
 

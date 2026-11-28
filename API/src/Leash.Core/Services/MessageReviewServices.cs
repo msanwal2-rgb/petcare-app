@@ -14,6 +14,9 @@ namespace Leash.Core.Services;
 public sealed class MessageService(
     IMessageRepository messages,
     IAccessService access,
+    IBookingRepository bookings,
+    ICaretakerRepository caretakers,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IMessageService
 {
     public async Task<IReadOnlyList<MessageDto>?> ListAsync(
@@ -42,6 +45,16 @@ public sealed class MessageService(
             CreatedAt = Ids.Now(),
             ReadAt = null,
         }, scope, ct);
+
+        // That a message was sent, and to whom — never what it said.
+        var booking = await bookings.GetByIdAsync(bookingId, scope, ct);
+        var caretakerUserId = booking is null ? null : (await caretakers.GetByIdAsync(booking.CaretakerId, scope, ct))?.UserId;
+        var fromOwner = booking?.OwnerId == callerId;
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.MessageSent,
+            fromOwner ? ActivityActor.Owner(callerId) : ActivityActor.Caretaker(callerId),
+            "booking", bookingId, "{actor} messaged {subject}",
+            fromOwner ? caretakerUserId : booking?.OwnerId), scope, ct);
 
         await scope.CommitAsync(ct);
         return created.ToDto();
@@ -85,6 +98,7 @@ public sealed class ReviewService(
     IAppointmentRepository appointments,
     IVetRepository vets,
     IReputationService reputation,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IReviewService
 {
     public async Task<IReadOnlyList<ReviewDto>> ListForSubjectAsync(
@@ -167,6 +181,12 @@ public sealed class ReviewService(
         // profile to score, which is correct rather than an error.
         await reputation.ApplyCaretakerRatingAsync(input.ToUserId, input.Rating, scope, ct);
 
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.ReviewPosted,
+            callerId == booking.OwnerId ? ActivityActor.Owner(callerId) : ActivityActor.Caretaker(callerId),
+            "booking", bookingId, $"{{actor}} gave {{subject}} {input.Rating} star{(input.Rating == 1 ? "" : "s")}",
+            input.ToUserId, new { rating = input.Rating, kind = ReviewKinds.Booking, reviewId = created.Id }), scope, ct);
+
         await scope.CommitAsync(ct);
         return (created.ToDto(), null);
     }
@@ -241,6 +261,11 @@ public sealed class ReviewService(
         }, scope, ct);
 
         await reputation.ApplyVetRatingAsync(input.ToUserId, input.Rating, scope, ct);
+
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.ReviewPosted, ActivityActor.Owner(callerId),
+            "appointment", appointmentId, $"{{actor}} gave {{subject}} {input.Rating} star{(input.Rating == 1 ? "" : "s")}",
+            input.ToUserId, new { rating = input.Rating, kind = ReviewKinds.VetAppointment, reviewId = created.Id }), scope, ct);
 
         await scope.CommitAsync(ct);
         return (created.ToDto(), null);

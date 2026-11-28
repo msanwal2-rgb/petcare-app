@@ -22,6 +22,7 @@ public sealed class AppointmentService(
     INotifier notifier,
     IEntitlementService entitlements,
     IUserRepository users,
+    IActivityLog activity,
     IUnitOfWork unitOfWork) : IAppointmentService
 {
     /// <summary>
@@ -181,6 +182,11 @@ public sealed class AppointmentService(
             appointmentId, input.StartDateTime, input.EndDateTime, Reschedulable, scope, ct);
         if (moved is null) return (null, AppointmentFailure.NotReschedulable);
 
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.AppointmentRescheduled, ActivityActor.Vet(callerId), "appointment", moved.Id,
+            "{actor} moved {subject}'s appointment", moved.OwnerId,
+            new { fromStart = appointment.StartDateTime, toStart = moved.StartDateTime }), scope, ct);
+
         await notifier.NotifyAsync(
             moved.OwnerId, Notices.AppointmentRescheduled(moved.Id, moved.Reason), scope, ct);
 
@@ -227,7 +233,7 @@ public sealed class AppointmentService(
     /// </summary>
     public async Task<(AppointmentTimelineDto? Appointment, AppointmentFailure? Failure)>
         CreateInAsync(string callerId, CreateAppointmentRequest input, ITransactionScope scope,
-            CancellationToken ct = default)
+            CancellationToken ct = default, GuestOrigin? guest = null)
     {
         if (input.EndDateTime <= input.StartDateTime)
             return (null, AppointmentFailure.BadDates);
@@ -301,6 +307,19 @@ public sealed class AppointmentService(
         // A new request is one more thing left unanswered until the clinic replies.
         await reputation.RefreshVetResponseRateAsync(created.VetId, scope, ct);
 
+        // Never the reason or the symptoms: they are about the animal's health.
+        await activity.RecordAsync(new ActivityEntry(
+            guest is null ? ActivityActions.AppointmentRequested : ActivityActions.GuestAppointmentRequested,
+            guest is null ? ActivityActor.Owner(callerId) : ActivityActor.Guest(callerId),
+            "appointment", created.Id,
+            $"{{actor}} requested an appointment with {{subject}} for {ActivityText.Literal(pet.Name)}",
+            vet.UserId,
+            new
+            {
+                mode = created.Mode, feeCents = created.FeeCents, priority = created.Priority,
+                start = created.StartDateTime, newAccount = guest?.NewAccount,
+            }), scope, ct);
+
         return (created.ToDto(), null);
     }
 
@@ -339,6 +358,8 @@ public sealed class AppointmentService(
 
         var updated = await appointments.UpdateStatusAsync(appointmentId, status, scope, ct);
         if (updated is null) return (null, AppointmentFailure.NotFound);
+
+        await RecordMoveAsync(callerId, actor.Value, updated, status, new { from, to = status, withSummary = false }, scope, ct);
 
         await reputation.RefreshVetResponseRateAsync(updated.VetId, scope, ct);
         await AnnounceAsync(updated, scope, ct);
@@ -457,6 +478,13 @@ public sealed class AppointmentService(
 
         if (completed is null) return (null, AppointmentFailure.NotFound);
 
+        await RecordMoveAsync(callerId, AppointmentActor.Vet, completed, AppointmentStatuses.Completed,
+            new
+            {
+                from = appointment.Status, to = AppointmentStatuses.Completed, withSummary = true,
+                records = written.Count, types = written.Select(r => r.Type).Distinct().ToArray(),
+            }, scope, ct);
+
         await reputation.RefreshVetResponseRateAsync(completed.VetId, scope, ct);
         await AnnounceAsync(completed, scope, ct);
 
@@ -475,6 +503,39 @@ public sealed class AppointmentService(
     {
         if (Notices.ForAppointment(appointment.Id, appointment.Status, appointment.Reason) is { } notice)
             await notifier.NotifyAsync(appointment.OwnerId, notice, scope, ct);
+    }
+
+    /// <summary>
+    /// One status move, as the side that made it, done to the other side —
+    /// in the move's transaction. Nothing clinical goes with it.
+    /// </summary>
+    private async Task RecordMoveAsync(
+        string callerId, AppointmentActor side, VetAppointmentEntity appointment, string to,
+        object metadata, ITransactionScope scope, CancellationToken ct)
+    {
+        var (action, summary) = to switch
+        {
+            AppointmentStatuses.Confirmed => (ActivityActions.AppointmentConfirmed, "{actor} confirmed {subject}'s appointment"),
+            AppointmentStatuses.Declined => (ActivityActions.AppointmentDeclined, "{actor} declined {subject}'s appointment"),
+            AppointmentStatuses.InProgress => (ActivityActions.AppointmentStarted, "{actor} started {subject}'s appointment"),
+            AppointmentStatuses.Completed => (ActivityActions.AppointmentCompleted, "{actor} completed {subject}'s appointment"),
+            _ => (ActivityActions.AppointmentCancelled, "{actor} cancelled the appointment with {subject}"),
+        };
+
+        string? subject;
+        ActivityActor actor;
+        if (side == AppointmentActor.Owner)
+        {
+            actor = ActivityActor.Owner(callerId);
+            subject = (await vets.GetByIdAsync(appointment.VetId, scope, ct))?.UserId;
+        }
+        else
+        {
+            actor = ActivityActor.Vet(callerId);
+            subject = appointment.OwnerId;
+        }
+
+        await activity.RecordAsync(new ActivityEntry(action, actor, "appointment", appointment.Id, summary, subject, metadata), scope, ct);
     }
 
     /// <summary>
