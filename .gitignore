@@ -70,3 +70,7 @@ web/*.local
 API/.vs/
 .idea/
 *.suo
+
+# Plan and brief files stay local (owner, 2026-11-28)
+MONITORING_PROMPT.md
+GDPR_PLAN.md
