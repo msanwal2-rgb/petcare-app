@@ -167,7 +167,19 @@ public sealed class AuthServiceTests(DatabaseFixture db) : IAsyncLifetime
         string googleId = "google-sub-1",
         string? name = "OAuth User")
         => _auth.LinkOrCreateOAuthUserAsync(
-            new OAuthIdentity(email, verified, googleId, name, null));
+            new OAuthIdentity(email, verified, googleId, name));
+
+    [Fact]
+    public async Task A_Google_account_gets_one_of_our_photos_never_its_Google_picture()
+    {
+        // GDPR_PLAN.md G6: Google's picture is served from Google's servers, so
+        // showing it would tell Google who views the profile. It is not even
+        // asked for any more (OAuthIdentity has no picture).
+        var result = await Google();
+
+        Assert.Equal(Avatars.ForNewAccount("oauth.user@gmail.com"), result.User!.AvatarUrl);
+        Assert.True(OwnImages.IsAllowed(result.User.AvatarUrl));
+    }
 
     [Fact]
     public async Task Creates_a_user_on_first_sign_in_and_returns_the_same_on_the_next()

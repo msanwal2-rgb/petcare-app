@@ -27,8 +27,8 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 | — credentials (never exported) | 3 |
 | — possibly criminal-offence data (Art. 10) | 3 |
 | — health of a person (Art. 9) by design | 0 (only incidentally, in free text) |
-| Places outside the database | 19 |
-| Entries still provisional | 442 of 493 |
+| Places outside the database | 16 |
+| Entries still provisional | 439 of 490 |
 
 ## 3. Purposes and legal bases (provisional)
 
@@ -53,30 +53,27 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 | P17 | Marketing email (not active) | Art. 6(1)(a) consent *(provisional)* | until withdrawn | Resend | 0 |
 | P18 | Optional non-essential cookies or analytics (not active) | Art. 6(1)(a) consent (ePrivacy) *(provisional)* | per tool | the tool | 0 |
 | OPS | Running the platform (no personal data) | not applicable | as needed | none | 51 |
-| NONE | No purpose needs this (to be removed) | none — to be removed in Phase 1 (G5, G6) *(provisional)* | not applicable | the third-party host | 3 |
+| NONE | No purpose needs this (to be removed) | none — to be removed *(provisional)* | not applicable | the third-party host | 0 |
 
 ## 4. Outside the database
 
 | Where | What | Purpose | Held by | Kept | On deletion | Notes |
 |---|---|---|---|---|---|---|
 | backups | database backups and point-in-time logs | P1, P2, P3, P4, P5, P6, P7 | the host (U1) | none defined yet (G17); D14 proposes 35 days, encrypted, in the EU/EEA | expires on its own | Copies of everything. Phase 5 adds the deletion register and the restore gate so a restore cannot bring an erased account back *(waits on U1, D14)* |
-| resend | emails sent | P10, P1 | Resend | Resend's own log retention (U2); sent mail cannot be recalled | expires on its own | Recipient address and message text, which names the other party. Unset key: nothing is sent (see app-logs) *(waits on U2, D12)* |
-| email | reset, verification and set-password links | P1 | Leash | until the token is used or expires | expires on its own | A working sign-in until it expires. Stored hashed (verification_tokens), but the raw token travels in the URL query string, so it reaches the web server's access log, browser history and any proxy (G21). DevMode returns it in the response, in Development only |
-| app-logs | application log (stdout, ILogger) | P12 | Leash | not set — IIS has stdoutLogEnabled="false"; host retention per U8, ≤ 30 days proposed | expires on its own | With no Resend key the development mailer (LogMailer) logs whole emails, reset links included, and nothing stops that in Production (G11). Errors are also captured to error_events, scrubbed *(waits on U8)* |
-| infrastructure-logs | web server access logs (IIS W3C) | P11 | Leash | IIS default: on, and never deleted (U8); ≤ 30 days proposed | expires on its own | Client IP, URL with query string, user agent, for both sites. The frontend site's log records the token of every emailed link that is opened (G21) *(waits on U8)* |
+| resend | emails sent | P10, P1 | Resend | Resend's own log retention (U2); sent mail cannot be recalled | expires on its own | Recipient address and message text, which names the other party. The sending region is set on the Resend domain, not in code: EU (eu-west-1) to be confirmed by the owner (U2). No key: outside Development the API refuses to start unless Email:Provider=none (see app-logs) *(waits on U2, D12)* |
+| email | reset, verification and set-password links | P1 | Leash | until the token is used or expires | expires on its own | A working sign-in until it expires. Stored hashed (verification_tokens). Since Phase 1 the link carries it in the URL fragment (#token=), which no server receives, and the page wipes it from the address bar (G21). DevMode returns it in the response, in Development only |
+| app-logs | application log (stdout, ILogger) | P12 | Leash | not set — IIS has stdoutLogEnabled="false"; host retention per U8, ≤ 30 days proposed | expires on its own | The stand-in mailer (LogMailer) logs recipient and subject only, never the body or its links, and runs only in Development or with Email:Provider=none (G11, closed in Phase 1). Errors are also captured to error_events, scrubbed *(waits on U8)* |
+| infrastructure-logs | web server access logs (IIS W3C) | P11 | Leash | IIS default: on, and never deleted (U8); ≤ 30 days proposed | expires on its own | Client IP, URL with query string, user agent, for both sites. Emailed links no longer put their token in the query string (G21, Phase 1); links sent before then still do until they expire *(waits on U8)* |
 | infrastructure-logs | Cloudflare tunnel | P11 | Cloudflare | Cloudflare's (U8) | expires on its own | Used to make the review server public (deploy/README.md). Sees every request; a quick tunnel is not for real users *(waits on U8, U1)* |
 | stripe | customer and payments | P6 | Stripe | Stripe's own legal duties; the customer deleted through the Phase 3 outbox when D3 allows | kept by law, then erased | Name, email and user id on the customer (StripeProviders.cs); card details are Stripe's alone. Not live yet: payments run in demo mode *(waits on U3, D3)* |
-| stripe | Stripe.js in the browser | P6 | Stripe | Stripe's | — | Loads from js.stripe.com and sends the visitor's address and device signals to Stripe for fraud checks. Phase 1 loads it on checkout only *(waits on U3)* |
-| google | Google sign-in | P1 | Google | Google's, as an independent controller | — | Google sends name, email and Google id when the person chooses. The leash.oauth and correlation cookies live for the sign-in only. Not configured yet |
-| google-fonts | fonts loaded from Google | NONE | Google | Google's | — | Every page view sends the visitor's IP address to Google (G5). Removed in Phase 1 |
-| unsplash | pictures loaded from Unsplash | NONE | Unsplash | Unsplash's | — | Seeded avatars and the landing pages' photos; each view sends the visitor's IP address to Unsplash (G5). Removed in Phase 1 |
-| user-image-hosts | pet photos and avatars at addresses users type | NONE | whoever runs the host a user names | the host's | — | users.avatarUrl and pets.photoUrl accept any address; whoever runs that host learns the IP of everyone who views the profile (G6) |
+| stripe | Stripe.js in the browser | P6 | Stripe | Stripe's | — | Loads from js.stripe.com and sends the visitor's address and device signals to Stripe for fraud checks. Loaded only when the card step is shown (the /pure entry, Phase 1); with the demo provider it never loads *(waits on U3)* |
+| google | Google sign-in | P1 | Google | Google's, as an independent controller | — | Google sends name, email and Google id when the person chooses; the profile picture is not used (G6). The leash.oauth and correlation cookies live for the sign-in only. Not configured yet |
 | browser | the leash.session cookie | P1 | Leash | 30 days, or until sign-out | — | HttpOnly; strictly necessary, so no consent needed |
 | browser | the cart in localStorage (leash-cart) | P5 | Leash | until the visitor clears it or checks out | — | Products and quantities on the visitor's own device; Leash never reads it back. Strictly necessary for the service asked for |
 | exports | generated access and portability exports | P16 | Leash | 7 days (Phase 4) | deleted | None exist yet — Phase 4 builds them |
 | staff-exports | personal data taken out of the app by staff | P16 | Leash | unknown (U9) | — | The app has no export or download feature; anything taken out by hand (spreadsheets, email, database queries) is outside every control here *(waits on U9)* |
 | temp-files | temporary files | OPS | Leash | none | — | None: no code writes temporary files (checked 2026-12-03) |
-| uploads | uploads and object storage | OPS | Leash | none | — | None: there is no upload endpoint and no object store; images are links (G6) |
+| uploads | uploads and object storage | OPS | Leash | none | — | None: there is no upload endpoint and no object store. Pictures are Leash's own photos, chosen from a fixed set (G6) |
 | cache | in-memory or distributed cache | OPS | Leash | none | — | None: no IMemoryCache or distributed cache in the API |
 
 ## 5. The database, table by table
@@ -249,7 +246,7 @@ the other labels.
 | `name` | personal | short value | A+P | overwritten |  |
 | `email` | personal | short value | A+P | overwritten |  |
 | `phone` | personal | short value | A+P | overwritten |  |
-| `avatarUrl` | personal | web address | A+P | overwritten | Any address a user types; the host learns every viewer's IP (G6) |
+| `avatarUrl` | personal | web address | A+P | overwritten | One of Leash's own photos (/photos/…) or empty; the API refuses any other address (OwnImages, G6) |
 | `roles` | personal | fixed choice | A+P | kept with its record |  |
 | `addressCity` | personal | short value | A+P | overwritten | Purpose: P1, P15 |
 | `addressState` | personal | short value | A+P | overwritten | Purpose: P1, P15 |
@@ -341,7 +338,7 @@ the other labels.
 | `sex` | personal | fixed choice | A+P | deleted |  |
 | `dob` | personal | date/time | A+P | deleted |  |
 | `weightLbs` | personal | number | A+P | deleted |  |
-| `photoUrl` | personal | web address | A+P | deleted | Any address a user types; the host learns every viewer's IP (G6) |
+| `photoUrl` | personal | web address | A+P | deleted | One of Leash's own photos (/photos/…); the API refuses any other address (OwnImages, G6) |
 | `vaccinated` | personal | yes/no | A+P | deleted |  |
 | `allergies` ✎ | personal | free text | A+P | deleted | Typed by the owner; about the animal |
 | `medications` ✎ | personal | free text | A+P | deleted | May contain: other people, a person's health |
@@ -657,7 +654,7 @@ the other labels.
 | `shelterId` | personal | reference | — | kept with its record |  |
 | `petId` | personal | reference | — | kept with its record |  |
 | `petName` | personal | short value | A+P | kept with its record |  |
-| `petPhotoUrl` | personal | web address | A+P | kept with its record |  |
+| `petPhotoUrl` | personal | web address | A+P | kept with its record | A copy of the pet's photo when the application was made: one of Leash's own |
 | `applicantId` | personal | reference | — | shown as "Deleted account" |  |
 | `status` | personal | fixed choice | A+P | kept with its record |  |
 | `feeCents` | personal | number | A+P | kept with its record |  |

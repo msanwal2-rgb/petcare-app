@@ -12,7 +12,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Models, repositories and services, with their interfaces, registered in one
 // call. The data source, the Dapper type handlers and the unit of work come
 // with it. See Leash.Core/DependencyInjection.cs.
-builder.Services.AddLeashCore(builder.Configuration);
+builder.Services.AddLeashCore(builder.Configuration, builder.Environment.EnvironmentName);
 
 // ── Who is calling ───────────────────────────────────────────────────────
 // The caller's address through the trusted proxies only (Network:TrustedProxies,

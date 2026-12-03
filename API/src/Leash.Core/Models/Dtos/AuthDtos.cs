@@ -80,7 +80,10 @@ public enum OAuthFailure
 
 public sealed record OAuthResult(UserDto? User, bool Created, OAuthFailure? Failure);
 
-/// <summary>What Google told us about the person signing in.</summary>
+/// <summary>
+/// What Google told us about the person signing in. Not the profile picture:
+/// it is never asked for (GDPR_PLAN.md G6).
+/// </summary>
 public sealed record OAuthIdentity(
     string Email,
     bool EmailVerified,
@@ -90,8 +93,7 @@ public sealed record OAuthIdentity(
     /// cannot.
     /// </summary>
     string GoogleId,
-    string? Name,
-    string? PictureUrl);
+    string? Name);
 
 public enum RefreshFailure
 {

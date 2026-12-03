@@ -5,7 +5,13 @@ import {
   useElements,
   useStripe,
 } from "@stripe/react-stripe-js";
-import { loadStripe, type Stripe } from "@stripe/stripe-js";
+// The /pure entry, never the package root: importing the root injects
+// Stripe.js (and its fraud-signal collection) the moment this chunk loads,
+// whether or not a card step is ever shown. /pure loads it only when
+// loadStripe() is called below, on the card step (GDPR_PLAN.md Phase 1).
+// The type-only import is erased at build time and loads nothing.
+import { loadStripe } from "@stripe/stripe-js/pure";
+import type { Stripe } from "@stripe/stripe-js";
 import { Button } from "@/components/ui/Button";
 import { formatCents } from "@/lib/utils";
 

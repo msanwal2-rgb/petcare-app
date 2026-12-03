@@ -6,20 +6,12 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 
     <!--
-      Fonts. next/font used to self-host these and inline the CSS variables;
-      without it they come from Google Fonts and the variable names are
-      declared directly in src/index.css under @theme.
-
-      preconnect matters here: the stylesheet request and the font-file requests
-      go to two different origins, and without it the second one pays a fresh
-      connection cost in the middle of first paint.
+      Fonts are served from this site (src/fonts.ts), never from a font CDN:
+      a third-party font host learns every visitor's IP address (GDPR_PLAN.md
+      G5). The same goes for images — every picture is under /photos or
+      /products. public/web.config's Content-Security-Policy blocks any other
+      host for scripts, styles, fonts and images.
     -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
-    />
 
     <title>Leash — pet care, vet care, and the food in between</title>
     <meta

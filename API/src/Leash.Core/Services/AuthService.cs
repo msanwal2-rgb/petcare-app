@@ -177,9 +177,10 @@ public sealed class AuthService(
                     : identity.Name.Trim(),
                 Email = email,
                 Phone = string.Empty,
-                AvatarUrl = string.IsNullOrWhiteSpace(identity.PictureUrl)
-                    ? Avatars.ForNewAccount(email)
-                    : identity.PictureUrl,
+                // Never Google's profile picture: it is served from Google's
+                // servers, and every viewer's browser would fetch it from there
+                // (GDPR_PLAN.md G6). One of our own, like any new account.
+                AvatarUrl = Avatars.ForNewAccount(email),
                 Roles = [],
                 AddressCity = "Austin",
                 AddressState = "TX",

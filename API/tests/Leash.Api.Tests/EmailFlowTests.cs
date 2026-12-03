@@ -36,7 +36,7 @@ public sealed class EmailFlowTests(DatabaseFixture db) : IAsyncLifetime
     public async Task DisposeAsync() => await _core.DisposeAsync();
 
     private static string TokenFromLink(string link)
-        => System.Web.HttpUtility.ParseQueryString(new Uri(link).Query)["token"]!;
+        => System.Web.HttpUtility.ParseQueryString(new Uri(link).Fragment.TrimStart('#'))["token"]!;
 
     // ── tokens ───────────────────────────────────────────────────────────
     //
@@ -139,7 +139,7 @@ public sealed class EmailFlowTests(DatabaseFixture db) : IAsyncLifetime
         // Never the Host header. A link built from the request would let
         // `Host: attacker.example` put a valid token on an attacker's domain
         // inside a genuine email from us — see Core/Configuration/AppOrigin.cs.
-        Assert.StartsWith($"{CoreHost.TestOrigin}/verify-email?token=", link);
+        Assert.StartsWith($"{CoreHost.TestOrigin}/verify-email#token=", link);
     }
 
     [Fact]

@@ -2411,5 +2411,6 @@ INSERT INTO public.schema_version (script) VALUES
   ('005_audit_log_seq'),
   ('006_monitoring'),
   ('007_created_at_indexes'),
-  ('008_monitoring_filter_indexes')
+  ('008_monitoring_filter_indexes'),
+  ('009_own_images')
 ON CONFLICT (script) DO NOTHING;

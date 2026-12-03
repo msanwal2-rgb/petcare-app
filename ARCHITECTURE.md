@@ -133,6 +133,22 @@ which processor holds it. `PersonalDataCoverageTests` enforces what a test
 can see — an unmapped column or integration fails the build, naming it; the
 rest is review.
 
+**No page loads anything from another host** (GDPR_PLAN.md Phase 1). Every
+script, style, font and image comes from the frontend's own origin, so no
+third party learns who views a page. Stripe's card step is the only
+exception. In practice:
+
+- A font is an npm package bundled by Vite (`web/src/fonts.ts`), never a
+  CDN `<link>`. A picture is a file under `web/public/` (`/photos/…`,
+  `/products/…`), never a remote URL.
+- A picture a **user** chooses (`photoUrl`, `avatarUrl`) must pass
+  `OwnImages.IsAllowed`. A new image field gets the same validator rule.
+- A third-party SDK loads only on the screen that needs it (see
+  `@stripe/stripe-js/pure` in `PaymentForm.tsx`).
+- The Content-Security-Policy in `web/public/web.config` refuses any other
+  host. Widening it is a privacy decision: it needs an external-location
+  rule in the map and a change to `WebSecurityPolicyTests`.
+
 ### Step 2 — Entity and DTOs
 
 `Leash.Core/Models/Entities/<Name>Entity.cs` — a **mutable class with a
@@ -459,7 +475,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1369 tests, ~10–20m
+cd API && dotnet test          # 1416 tests, ~10–20m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL

@@ -241,7 +241,7 @@ public sealed class GuestBookingService(
         Sex = input.Sex,
         Dob = input.Dob,
         WeightLbs = input.WeightLbs,
-        PhotoUrl = StockPhoto(input.Species),
+        PhotoUrl = Avatars.StockPetPhoto(input.Species),
         Vaccinated = false,
         Allergies = [.. (input.Allergies ?? []).Select(a => a.Trim()).Where(a => a.Length > 0).Distinct()],
         Medications = [],
@@ -250,12 +250,4 @@ public sealed class GuestBookingService(
         VetName = "",
         VetPhone = "",
     };
-
-    /// <summary>The add-pet form's first stock photo for the species (web/src/lib/photos.ts).</summary>
-    private static string StockPhoto(string species) => Avatars.Unsplash(species switch
-    {
-        Species.Cat => "photo-1514888286974-6c03e2ca1dba",
-        Species.Other => "photo-1425082661705-1834bfd09dca",
-        _ => "photo-1517849845537-4d257902454a",
-    }, 900, 700);
 }

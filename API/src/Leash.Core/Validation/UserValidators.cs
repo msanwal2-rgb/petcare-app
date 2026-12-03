@@ -1,6 +1,7 @@
 using FluentValidation;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Models.Enums;
+using Leash.Core.Security;
 
 namespace Leash.Core.Validation;
 
@@ -14,6 +15,12 @@ public sealed class UpdateUserRequestValidator : AbstractValidator<UpdateUserReq
         RuleFor(r => r.Name)
             .NotEmpty().WithMessage("What should we call you?")
             .When(r => r.Name is not null);
+
+        // One of our own photos or nothing: an avatar at an address a user
+        // types tells that host who views the profile (GDPR_PLAN.md G6).
+        RuleFor(r => r.AvatarUrl)
+            .Must(OwnImages.IsAllowed).WithMessage(OwnImages.Message)
+            .When(r => r.AvatarUrl is not null);
 
         RuleForEach(r => r.Roles)
             .Must(UserRoles.IsValid).WithMessage("Unknown role.")

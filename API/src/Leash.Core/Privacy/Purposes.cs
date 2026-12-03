@@ -57,12 +57,14 @@ public static class Purposes
         "not applicable", "as needed", "none", Approved: true);
 
     /// <summary>
-    /// A disclosure no purpose needs — a third-party host learning a visitor's
-    /// address because a page loads a font or picture from it (G5, G6). Listed
-    /// so the map is honest about what happens today; Phase 1 removes them.
+    /// A disclosure no purpose needs — e.g. a third-party host learning a
+    /// visitor's address because a page loads a font or picture from it. Phase 0
+    /// used it for Google Fonts, Unsplash and user-typed image links (G5, G6);
+    /// Phase 1 removed all three, so nothing uses it now. Kept so the next such
+    /// finding is recorded honestly rather than given a purpose it does not have.
     /// </summary>
     public static readonly Purpose Unneeded = new("NONE", "No purpose needs this (to be removed)",
-        "none — to be removed in Phase 1 (G5, G6)", "not applicable", "the third-party host");
+        "none — to be removed", "not applicable", "the third-party host");
 
     public static readonly IReadOnlyList<Purpose> All =
         [P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17, P18, Operations, Unneeded];

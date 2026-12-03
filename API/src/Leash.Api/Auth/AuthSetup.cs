@@ -214,7 +214,6 @@ public static class AuthSetup
             options.SignInScheme = AuthSchemes.GoogleExternal;
 
             options.ClaimActions.MapJsonKey("email_verified", "email_verified");
-            options.ClaimActions.MapJsonKey("picture", "picture");
         })
         .AddCookie(AuthSchemes.GoogleExternal, options =>
         {

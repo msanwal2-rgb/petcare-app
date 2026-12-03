@@ -14,7 +14,8 @@ import {
   DOG_PHOTOS,
   CAT_PHOTOS,
   OTHER_PHOTOS,
-  unsplash,
+  photo,
+  thumb,
   BLUR_DATA_URL,
 } from "@/lib/photos";
 import { cn } from "@/lib/utils";
@@ -85,7 +86,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
           sex: "male",
           dob: "",
           weightLbs: 20,
-          photoUrl: unsplash(DOG_PHOTOS[0], 900, 700),
+          photoUrl: photo(DOG_PHOTOS[0]),
           vaccinated: true,
           allergies: "",
           medications: "",
@@ -157,7 +158,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
           </div>
           <div className="flex flex-wrap gap-2">
             {gallery.slice(0, 6).map((id) => {
-              const url = unsplash(id, 900, 700);
+              const url = photo(id);
               const active = url === photoUrl;
               return (
                 <button
@@ -170,7 +171,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
                   )}
                 >
                   <img
-                    src={unsplash(id, 120, 120)}
+                    src={thumb(id)}
                     alt=""
                     width={48}
                     height={48}

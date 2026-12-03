@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { useLinkToken } from "@/lib/linkToken";
 import { toast } from "sonner";
 import { completeAccountSetup } from "@/auth/session";
 import { Field, Input } from "@/components/ui/Field";
@@ -17,8 +18,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
  */
 export default function SetPasswordPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const token = useLinkToken();
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");

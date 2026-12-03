@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
+import { useLinkToken } from "@/lib/linkToken";
 import { verifyEmail } from "@/api/auth";
 import { refreshSessionUser } from "@/auth/session";
 import { ButtonLink } from "@/components/ui/Button";
 
 export default function VerifyEmailPage() {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const token = useLinkToken();
 
   // A missing token needs no request, so it isn't a state transition — it's the
   // starting state. Only the network result is set from the effect.

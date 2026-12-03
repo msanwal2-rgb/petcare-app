@@ -1,14 +1,67 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), and on **2026-12-03** when GDPR Phase 0 was done (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), and on **2026-12-03** when GDPR Phases 0 and 1 were done (§0).
 
 ---
 
-## 0. The 2026-12-03 session — GDPR Phase 0 — read this first
+## 0. The 2026-12-03 session — GDPR Phases 0 and 1 — read this first
+
+### Phase 1 — third-party leaks and safe defaults (done)
+
+**All GDPR work goes on one branch, `gdpr`** (the owner's rule): one
+commit per phase, rehman427, no trailer, not pushed. The owner merges it.
+Phase 1 is the commit after Phase 0's.
+
+**What changed for a visitor:** no page loads anything from another host
+except Stripe on the card step. Fonts come from Fontsource (`web/src/fonts.ts`),
+photos from `web/public/photos`, and the CSP in `web/public/web.config`
+refuses any other host. Pet photos and avatars must be one of our photos
+(`OwnImages`; the client chose option 1). Emailed links carry `#token=…`.
+GDPR_PLAN.md Phase 1 has the full list; STATUS §3-GDPR the summary. **1416 tests** now
+(+47: `ThirdPartyLeakTests`, `WebSecurityPolicyTests`, one in `AuthServiceTests`).
+
+**Before the next review-server deploy (owner):**
+
+1. Add `"Email": { "Provider": "none" }` to the server's
+   `appsettings.Production.json`. **Without it the API will not start**:
+   outside Development, no Resend key now means a refusal, not a silent
+   log (`EmailSetup`).
+2. Run `db/changes/009_own_images.sql` on `leash_review` (data only; set
+   `PGCLIENTENCODING=UTF8`). Already applied to `petapp_dev` on this PC.
+3. Real email later: add the sending domain in Resend's **EU region**
+   first (U2). Code can't choose the region.
+
+**Traps from Phase 1:**
+
+- **Port 5173 on this PC is not Leash.** Another project's Vite listens on
+  `[::1]:5173` ("First Digital Healthcare"). Run Leash's Vite on **5174**
+  (`npx vite --port 5174 --strictPort`; the API's CORS allows it) and leave
+  5173 alone.
+- **`AddLeashCore` takes the environment name** now
+  (`AddLeashCore(config, env.EnvironmentName)`), because email setup depends
+  on it. A new host or test harness must pass one.
+- **A picture is a path, not a URL.** New stock photos go into
+  `web/public/photos/<unsplash-id>.jpg` (plus `thumb/` if the pet form
+  offers it) and into `photos.ts`; `ThirdPartyLeakTests` checks every named
+  file exists.
+- **Import Stripe from `@stripe/stripe-js/pure`**, never the package root
+  (`import type` is fine). The root injects Stripe.js on import.
+- **The CSP lives in IIS's `web.config`**, so the Vite dev server doesn't
+  enforce it. Change it and `WebSecurityPolicyTests` together. `connect-src`
+  is open on purpose (the API address is set per server in `config.js`).
+- **The walk** used headless Chrome's net log
+  (`--log-net-log=…` with `--dump-dom`). Chrome's own autofill service
+  (`content-autofill.googleapis.com`) shows up on pages with forms. It comes
+  from Chrome, not from Leash; `--disable-features=AutofillServerCommunication`
+  removes it.
+- `psql` on this PC needs `PGCLIENTENCODING=UTF8` for the seed files (the
+  console code page is WIN1252).
+
+### Phase 0 — inventory and guardrails (done)
 
 **The GDPR work has started.** The brief is `GDPR_PLAN.md` (eight phases,
 0–7); STATUS §3-GDPR has the phase table. **Phase 0 — inventory and
-guardrails — is done**, on branch **`gdpr/phase-0`** (one commit, rehman427,
+guardrails — is done**, on branch **`gdpr`** (one commit, rehman427,
 no trailer, not pushed; the owner merges it into `main_newDev`). It was built
 on a second PC (`NEW_PC_SETUP.md`), which has **PostgreSQL 19** at
 `C:\Program Files\PostgreSQL\19\bin` rather than 18 — `verify.sh` is
@@ -40,9 +93,8 @@ running app reads):
 A4 says exactly what to ask); the client's D1–D17; the lawyer's review of the
 two documents.
 
-**Next: Phase 1** (third-party leaks and safe defaults) — it needs nothing
-from anyone but the client's OK on the image rule, and it should also take
-G21.
+**Next: Phase 2** (notices, acceptances and consents). It can be built
+from the lawyer's *draft* notice and terms; ask the owner for them.
 
 **Traps from Phase 0:**
 

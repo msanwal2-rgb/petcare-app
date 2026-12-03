@@ -56,7 +56,7 @@ public sealed class CoreHost : IAsyncDisposable
         services.AddSingleton<IHostEnvironment>(new TestEnvironment());
         services.AddLogging();
 
-        services.AddLeashCore(config);
+        services.AddLeashCore(config, Environments.Development);
 
         // After AddLeashCore, so this registration wins.
         services.AddSingleton<IMailer>(Mailer);

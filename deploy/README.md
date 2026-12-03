@@ -41,10 +41,19 @@ Create this file in the backend folder, next to `Leash.Api.dll`:
   },
   "Cors": {
     "Origins": [ "http://localhost:8081" ]
+  },
+  "Email": {
+    "Provider": "none"
   }
 }
 ```
 
+- **`Email:Provider: none`** says out loud that this server sends no email.
+  **Without it, or a Resend key, the API refuses to start** outside
+  Development (see §4). A server that silently drops every verification and
+  reset email, or writes them to a log, is worse than one that will not
+  start. **Add it to the review server's file before deploying a build from
+  GDPR Phase 1 onwards.**
 - **`Cors:Origins`** is the frontend's address, exactly as the browser shows
   it: scheme, host and port, with no trailing slash.
 - **`App:Origin`** is also the frontend's address. Links in emails point
@@ -89,7 +98,8 @@ All in `appsettings.Production.json`, or as environment variables
 | `Payments:Provider` | `demo` (default — no money moves) or `stripe` |
 | `Payments:Stripe:SecretKey` | Required with `stripe`. **The API refuses to start without it** rather than taking pretend payments for real orders |
 | `Payments:Stripe:WebhookSecret` | The signing secret of the endpoint registered in Stripe at `https://<api>/api/v1/webhooks/stripe`. **Unset, every webhook is refused (403)** |
-| `Email:ResendApiKey`, `Email:From` | Real email; unset, emails are only logged |
+| `Email:ResendApiKey`, `Email:From` | Real email through Resend. **Add the sending domain in Resend's EU region (`eu-west-1`, Ireland) first**: the region is chosen in Resend's dashboard when the domain is added, not here (GDPR_PLAN.md U2) |
+| `Email:Provider` | `none` to run with no email at all (a review server). With no key and no `none`, **the API refuses to start** outside Development. Without Resend, only each email's recipient and subject are logged, never its text or links |
 
 With Stripe, also set `stripePublishableKey` in the frontend's `config.js`,
 and give the Leash Plus plan its Stripe price
@@ -156,6 +166,11 @@ Database changes are not applied automatically. When a new
 already has with `SELECT script FROM schema_version;` — each script refuses
 to run twice. `leash_review` is at `008_monitoring_filter_indexes` (2026-11-28).
 
+**`009_own_images`** (GDPR Phase 1) changes data, not the schema: it points
+every avatar and pet photo at one of the frontend's own `/photos/` files
+instead of Unsplash or any other site. Run it with `PGCLIENTENCODING=UTF8`
+set. Deploy the frontend from the same build, since the photos ship in it.
+
 `007` and `008` only add indexes and are quick at today's size. On a large
 database, build each index by hand first so writes carry on, then run the
 script: it skips an index that already exists. Each script's header has the
@@ -188,4 +203,4 @@ All use the password `leashdemo123`:
 - `liam.novak@example.com` (caretaker)
 - `naomi.ruiz@example.com` (vet)
 
-No email is sent; verification and reset emails are only logged.
+No email is sent (`Email:Provider: none`): only each email's recipient and subject are logged, never its text or links.

@@ -7,19 +7,23 @@ using System.Text.Json;
 namespace Leash.Core.Email;
 
 /// <summary>
-/// The fallback with no provider configured: log the message, including the
-/// link, so the verification and reset flows are fully exercisable locally.
+/// The stand-in with no provider: sends nothing, and logs the recipient and
+/// subject only — <b>never the body</b> (GDPR_PLAN.md G11). The body holds the
+/// reset, verification or set-password link, and a link in a log is a working
+/// sign-in for whoever reads the log; it is also personal data about the other
+/// party. To walk those flows locally, <c>Email:DevMode</c> returns the link in
+/// the response instead (Development only, see <see cref="EmailDevMode"/>).
 ///
-/// Registered whenever <c>Email:ResendApiKey</c> is absent, which is the
-/// normal state of a development machine and of the test suite.
+/// Registered by <see cref="EmailSetup"/>: in Development with no
+/// <c>Email:ResendApiKey</c>, or anywhere with <c>Email:Provider=none</c>.
 /// </summary>
 public sealed class LogMailer(ILogger<LogMailer> log) : IMailer
 {
     public Task SendAsync(MailMessage message, CancellationToken ct = default)
     {
         log.LogInformation(
-            "[mailer:dev] To: {To}\nSubject: {Subject}\n{Text}",
-            message.To, message.Subject, message.Text);
+            "[mailer:not sent] To: {To} Subject: {Subject}",
+            message.To, message.Subject);
         return Task.CompletedTask;
     }
 }

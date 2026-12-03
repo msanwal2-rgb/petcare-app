@@ -34,24 +34,27 @@ public static partial class PersonalDataMap
         Ext("resend", "emails sent", DC.Personal, S.FreeText, K.AccountOwner,
             [P.P10, P.P1], E.ExpireOnly, "Resend's own log retention (U2); sent mail cannot be recalled",
             "Notifications", processor: "Resend", dependsOn: [D.U2, D.D12],
-            triggers: ["config:Email:ResendApiKey", "config:Email:From", "host:api.resend.com", "http-client:ResendMailer"],
-            note: "Recipient address and message text, which names the other party. Unset key: nothing is sent (see app-logs)"),
+            triggers: ["config:Email:ResendApiKey", "config:Email:From", "config:Email:Provider", "host:api.resend.com", "http-client:ResendMailer"],
+            note: "Recipient address and message text, which names the other party. The sending region is set on the Resend domain, not in code: " +
+                  "EU (eu-west-1) to be confirmed by the owner (U2). No key: outside Development the API refuses to start unless Email:Provider=none (see app-logs)"),
 
         Ext("email", "reset, verification and set-password links", DC.Credential, S.Secret, K.AccountOwner,
             [P.P1], E.ExpireOnly, "until the token is used or expires", "Identity",
             triggers: ["config:Email:DevMode"],
-            note: "A working sign-in until it expires. Stored hashed (verification_tokens), but the raw token travels in the URL query string, " +
-                  "so it reaches the web server's access log, browser history and any proxy (G21). DevMode returns it in the response, in Development only"),
+            note: "A working sign-in until it expires. Stored hashed (verification_tokens). Since Phase 1 the link carries it in the URL fragment (#token=), " +
+                  "which no server receives, and the page wipes it from the address bar (G21). DevMode returns it in the response, in Development only"),
 
         Ext("app-logs", "application log (stdout, ILogger)", DC.Personal, S.FreeText, K.SharedOperational,
             [P.P12], E.ExpireOnly, "not set — IIS has stdoutLogEnabled=\"false\"; host retention per U8, ≤ 30 days proposed",
             "Monitoring", dependsOn: [D.U8],
-            note: "With no Resend key the development mailer (LogMailer) logs whole emails, reset links included, and nothing stops that in Production (G11). Errors are also captured to error_events, scrubbed"),
+            note: "The stand-in mailer (LogMailer) logs recipient and subject only, never the body or its links, and runs only in Development or with " +
+                  "Email:Provider=none (G11, closed in Phase 1). Errors are also captured to error_events, scrubbed"),
 
         Ext("infrastructure-logs", "web server access logs (IIS W3C)", DC.Personal, S.Value, K.SharedOperational,
             [P.P11], E.ExpireOnly, "IIS default: on, and never deleted (U8); ≤ 30 days proposed", "Hosting",
             dependsOn: [D.U8],
-            note: "Client IP, URL with query string, user agent, for both sites. The frontend site's log records the token of every emailed link that is opened (G21)"),
+            note: "Client IP, URL with query string, user agent, for both sites. Emailed links no longer put their token in the query string (G21, Phase 1); " +
+                  "links sent before then still do until they expire"),
 
         Ext("infrastructure-logs", "Cloudflare tunnel", DC.Personal, S.Value, K.SharedOperational,
             [P.P11], E.ExpireOnly, "Cloudflare's (U8)", "Hosting", processor: "Cloudflare", dependsOn: [D.U8, D.U1],
@@ -66,26 +69,14 @@ public static partial class PersonalDataMap
         Ext("stripe", "Stripe.js in the browser", DC.Personal, S.Value, K.LegalFinancial,
             [P.P6], E.NotApplicable, "Stripe's", "Payments", processor: "Stripe", dependsOn: [D.U3],
             triggers: ["package:@stripe/stripe-js", "package:@stripe/react-stripe-js"],
-            note: "Loads from js.stripe.com and sends the visitor's address and device signals to Stripe for fraud checks. Phase 1 loads it on checkout only"),
+            note: "Loads from js.stripe.com and sends the visitor's address and device signals to Stripe for fraud checks. Loaded only when the card step " +
+                  "is shown (the /pure entry, Phase 1); with the demo provider it never loads"),
 
         Ext("google", "Google sign-in", DC.Personal, S.Value, K.AccountOwner,
             [P.P1], E.NotApplicable, "Google's, as an independent controller", "Identity", processor: "Google",
             triggers: ["config:Auth:Google:ClientId", "config:Auth:Google:ClientSecret", "cookie:leash.oauth"],
-            note: "Google sends name, email and Google id when the person chooses. The leash.oauth and correlation cookies live for the sign-in only. Not configured yet"),
-
-        Ext("google-fonts", "fonts loaded from Google", DC.Personal, S.Value, K.NotApplicable,
-            [P.Unneeded], E.NotApplicable, "Google's", "Web", processor: "Google",
-            triggers: ["host:fonts.googleapis.com", "host:fonts.gstatic.com"],
-            note: "Every page view sends the visitor's IP address to Google (G5). Removed in Phase 1"),
-
-        Ext("unsplash", "pictures loaded from Unsplash", DC.Personal, S.Value, K.NotApplicable,
-            [P.Unneeded], E.NotApplicable, "Unsplash's", "Web", processor: "Unsplash",
-            triggers: ["host:images.unsplash.com"],
-            note: "Seeded avatars and the landing pages' photos; each view sends the visitor's IP address to Unsplash (G5). Removed in Phase 1"),
-
-        Ext("user-image-hosts", "pet photos and avatars at addresses users type", DC.Personal, S.Url, K.NotApplicable,
-            [P.Unneeded], E.NotApplicable, "the host's", "Web", processor: "whoever runs the host a user names",
-            note: "users.avatarUrl and pets.photoUrl accept any address; whoever runs that host learns the IP of everyone who views the profile (G6)"),
+            note: "Google sends name, email and Google id when the person chooses; the profile picture is not used (G6). The leash.oauth and " +
+                  "correlation cookies live for the sign-in only. Not configured yet"),
 
         Ext("browser", "the leash.session cookie", DC.Personal, S.Secret, K.AccountOwner,
             [P.P1], E.NotApplicable, "30 days, or until sign-out", "Identity",
@@ -111,7 +102,7 @@ public static partial class PersonalDataMap
 
         Ext("uploads", "uploads and object storage", DC.NotPersonal, S.Value, K.NotApplicable,
             [P.Operations], E.NotApplicable, "none", "Platform",
-            note: "None: there is no upload endpoint and no object store; images are links (G6)"),
+            note: "None: there is no upload endpoint and no object store. Pictures are Leash's own photos, chosen from a fixed set (G6)"),
 
         Ext("cache", "in-memory or distributed cache", DC.NotPersonal, S.Value, K.NotApplicable,
             [P.Operations], E.NotApplicable, "none", "Platform",
@@ -125,6 +116,7 @@ public static partial class PersonalDataMap
     /// </summary>
     public static readonly IReadOnlyList<string> WebPackagesThatSendNothing =
     [
+        "@fontsource/ibm-plex-mono", "@fontsource/inter", "@fontsource/space-grotesk",
         "@hookform/resolvers", "framer-motion", "react", "react-dom", "react-hook-form", "react-is",
         "react-router", "recharts", "sonner", "zod", "zustand",
     ];

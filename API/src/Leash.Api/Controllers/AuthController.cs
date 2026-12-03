@@ -308,8 +308,7 @@ public sealed class AuthController(
         var outcome = await auth.LinkOrCreateOAuthUserAsync(
             new OAuthIdentity(
                 email, verified, googleId,
-                result.Principal.FindFirstValue(ClaimTypes.Name),
-                result.Principal.FindFirstValue("picture")),
+                result.Principal.FindFirstValue(ClaimTypes.Name)),
             ct);
 
         if (outcome.Failure is { } failure)

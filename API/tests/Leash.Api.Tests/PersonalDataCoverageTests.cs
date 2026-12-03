@@ -181,8 +181,7 @@ public sealed class PersonalDataCoverageTests(DatabaseFixture db)
         string[] systems =
         [
             "backups", "resend", "email", "app-logs", "infrastructure-logs", "stripe", "google",
-            "google-fonts", "unsplash", "user-image-hosts", "browser", "exports", "staff-exports",
-            "temp-files", "uploads", "cache",
+            "browser", "exports", "staff-exports", "temp-files", "uploads", "cache",
         ];
         var mapped = PersonalDataMap.External.Select(r => r.Location.System).ToHashSet();
         Assert.All(systems, s => Assert.Contains(s, mapped));
@@ -314,7 +313,7 @@ public sealed class PersonalDataCoverageTests(DatabaseFixture db)
     [Fact]
     public void Proof_a_location_for_a_removed_integration_is_caught()
     {
-        var found = IntegrationScan.All().Where(t => t != "host:fonts.gstatic.com").ToList();
-        Assert.Equal(["host:fonts.gstatic.com"], PersonalDataChecks.StaleTriggers(Rules, found));
+        var found = IntegrationScan.All().Where(t => t != "host:api.resend.com").ToList();
+        Assert.Equal(["host:api.resend.com"], PersonalDataChecks.StaleTriggers(Rules, found));
     }
 }

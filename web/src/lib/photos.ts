@@ -1,25 +1,27 @@
 /**
- * Curated, hand-picked Unsplash photography (brief §3).
+ * The photographs the app shows, served from this site (GDPR_PLAN.md G5, G6).
  *
- * This is production code, not fixtures: `unsplash()` builds every remote
- * image URL the app renders, and BLUR_DATA_URL is the placeholder behind all
- * of them. It lives outside /lib/seed-data for that reason.
- * Every URL below was verified to resolve — we reference specific photo
- * IDs (not the randomized Source endpoint) so imagery stays consistent
- * and on-brand. `unsplash()` builds a fixed-size, face-aware crop so
- * next/image can render it with a stable aspect ratio and no layout shift.
+ * Hand-picked Unsplash photography (brief §3), downloaded once and committed
+ * under public/photos at a fixed crop: animals 900×700 (plus a 120×120 thumb
+ * for the pet form's picker), headshots 240×240, the hero 1600×1120 and the
+ * call-to-action 1000×750. The Unsplash License allows this without
+ * attribution. They used to be fetched from Unsplash's image CDN on every view,
+ * which sent each visitor's IP address to Unsplash.
+ *
+ * A pet photo or avatar is one of these paths. The API refuses anything else
+ * (Leash.Core/Security/OwnImages.cs), so no host a user names can learn who
+ * views a profile. Add a photo by downloading it into public/photos under its
+ * Unsplash id; the file name is the id.
  */
 
-const BASE = "https://images.unsplash.com";
+/** The full-size file for a photo id. */
+export function photo(id: string): string {
+  return `/photos/${id}.jpg`;
+}
 
-/** Build a sized, cropped Unsplash URL. Fixed w/h ⇒ no layout shift. */
-export function unsplash(
-  id: string,
-  w: number,
-  h: number,
-  crop: "faces" | "entropy" = "entropy"
-): string {
-  return `${BASE}/${id}?w=${w}&h=${h}&fit=crop&crop=${crop}&auto=format&q=75`;
+/** The 120×120 thumb — animal photos only (the pet form's picker). */
+export function thumb(id: string): string {
+  return `/photos/thumb/${id}.jpg`;
 }
 
 /**

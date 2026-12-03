@@ -39,7 +39,7 @@ public sealed class EmailFlowService(
         string userId, string email, string name, CancellationToken ct = default)
     {
         var raw = await IssueTokenAsync(userId, TokenTypes.VerifyEmail, ct);
-        var link = origin.Url($"/verify-email?token={Uri.EscapeDataString(raw)}");
+        var link = origin.Url($"/verify-email{TokenFragment(raw)}");
 
         var (html, text) = Shell(
             "Verify your email",
@@ -89,7 +89,7 @@ public sealed class EmailFlowService(
             return await SetupForAsync(user.Id, user.Email, user.Name, ct);
 
         var raw = await IssueTokenAsync(user.Id, TokenTypes.ResetPassword, ct);
-        var link = origin.Url($"/reset-password?token={Uri.EscapeDataString(raw)}");
+        var link = origin.Url($"/reset-password{TokenFragment(raw)}");
 
         var (html, text) = Shell(
             "Reset your password",
@@ -153,7 +153,7 @@ public sealed class EmailFlowService(
     public async Task<string> SendAccountSetupAsync(
         string email, string name, string rawToken, string? about = null, CancellationToken ct = default)
     {
-        var link = origin.Url($"/set-password?token={Uri.EscapeDataString(rawToken)}");
+        var link = origin.Url($"/set-password{TokenFragment(rawToken)}");
 
         var intro = $"Hi {FirstName(name)}, choose a password to finish setting up your Leash account"
                     + (about is null ? "." : $" — {about} will be waiting in it.")
@@ -248,8 +248,18 @@ public sealed class EmailFlowService(
         return row.Identifier;
     }
 
+    /// <summary>
+    /// The token goes in the URL fragment (<c>#token=…</c>), never the query
+    /// string (GDPR_PLAN.md G21). A browser does not send the fragment to any
+    /// server, so the raw token stays out of the web server's access log, the
+    /// tunnel's or proxy's logs and Referer headers — an unexpired token in a
+    /// log is a working sign-in. The page reads it with <c>useLinkToken</c>
+    /// (web/src/lib/linkToken.ts) and wipes it from the address bar.
+    /// </summary>
+    private static string TokenFragment(string raw) => $"#token={Uri.EscapeDataString(raw)}";
+
     private static string HashToken(string raw)
-        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+        =>Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
 
     private static string FirstName(string name)
         => name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name;

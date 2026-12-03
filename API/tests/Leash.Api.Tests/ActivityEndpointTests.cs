@@ -197,7 +197,7 @@ public sealed class ActivityEndpointTests(DatabaseFixture db) : IAsyncLifetime
         var body = await JsonOf(signup);
         var ada = body.GetProperty("user").GetProperty("id").GetString()!;
         var verifyToken = System.Web.HttpUtility.ParseQueryString(
-            new Uri(body.GetProperty("devLink").GetString()!).Query)["token"];
+            new Uri(body.GetProperty("devLink").GetString()!).Fragment.TrimStart('#'))["token"];
 
         Assert.Equal(HttpStatusCode.OK,
             (await client.PostAsJsonAsync("/api/v1/auth/verify-email", new { token = verifyToken })).StatusCode);
@@ -212,7 +212,7 @@ public sealed class ActivityEndpointTests(DatabaseFixture db) : IAsyncLifetime
 
         var forgot = await JsonOf(await _app.CreateSessionClient().PostAsJsonAsync(
             "/api/v1/auth/forgot-password", new { email = "ada@example.com" }));
-        var resetToken = System.Web.HttpUtility.ParseQueryString(new Uri(forgot.GetProperty("devLink").GetString()!).Query)["token"];
+        var resetToken = System.Web.HttpUtility.ParseQueryString(new Uri(forgot.GetProperty("devLink").GetString()!).Fragment.TrimStart('#'))["token"];
         Assert.Equal(HttpStatusCode.OK, (await _app.CreateSessionClient().PostAsJsonAsync(
             "/api/v1/auth/reset-password", new { token = resetToken, password = "brandnew12" })).StatusCode);
 
@@ -243,7 +243,7 @@ public sealed class ActivityEndpointTests(DatabaseFixture db) : IAsyncLifetime
         });
         Assert.Equal(HttpStatusCode.Created, booked.StatusCode);
         var link = (await JsonOf(booked)).GetProperty("devLink").GetString()!;
-        var token = System.Web.HttpUtility.ParseQueryString(new Uri(link).Query)["token"];
+        var token = System.Web.HttpUtility.ParseQueryString(new Uri(link).Fragment.TrimStart('#'))["token"];
 
         Assert.Equal(HttpStatusCode.OK, (await _app.CreateSessionClient().PostAsJsonAsync(
             "/api/v1/auth/set-password", new { token, password = "guestpass1" })).StatusCode);
@@ -266,7 +266,7 @@ public sealed class ActivityEndpointTests(DatabaseFixture db) : IAsyncLifetime
         var pet = await owner.PostAsJsonAsync("/api/v1/pets", new Dictionary<string, object?>
         {
             ["name"] = "Pickle", ["species"] = "dog", ["breed"] = "Pug", ["sex"] = "female", ["dob"] = "2024-01-01",
-            ["weightLbs"] = 20, ["photoUrl"] = "https://example.com/p.jpg", ["vaccinated"] = true,
+            ["weightLbs"] = 20, ["photoUrl"] = "/photos/photo-1517849845537-4d257902454a.jpg", ["vaccinated"] = true,
             ["allergies"] = Array.Empty<string>(), ["medications"] = Array.Empty<string>(),
             ["behaviorNotes"] = "Curious", ["feedingInstructions"] = "1 cup twice daily",
             ["vetContact"] = new { name = "Vet", phone = "(555) 000-0000" },

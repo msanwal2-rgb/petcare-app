@@ -48,7 +48,7 @@ public sealed class PetServiceTests(DatabaseFixture db) : IAsyncLifetime
         Sex: "female",
         Dob: new DateOnly(2024, 1, 1),
         WeightLbs: 20,
-        PhotoUrl: "https://example.com/p.jpg",
+        PhotoUrl: "/photos/photo-1517849845537-4d257902454a.jpg",
         Vaccinated: true,
         Allergies: [],
         Medications: [],

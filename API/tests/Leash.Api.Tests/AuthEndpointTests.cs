@@ -76,7 +76,7 @@ public sealed class AuthEndpointTests(DatabaseFixture db) : IAsyncLifetime
         var devLink = created.GetProperty("devLink").GetString();
         Assert.NotNull(devLink);
 
-        var token = System.Web.HttpUtility.ParseQueryString(new Uri(devLink).Query)["token"];
+        var token = System.Web.HttpUtility.ParseQueryString(new Uri(devLink).Fragment.TrimStart('#'))["token"];
         var verify = await client.PostAsJsonAsync("/api/v1/auth/verify-email", new { token });
 
         Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
@@ -172,7 +172,7 @@ public sealed class AuthEndpointTests(DatabaseFixture db) : IAsyncLifetime
             "/api/v1/auth/forgot-password", new { email = MayaEmail });
 
         var devLink = (await JsonOf(forgot)).GetProperty("devLink").GetString();
-        var token = System.Web.HttpUtility.ParseQueryString(new Uri(devLink!).Query)["token"];
+        var token = System.Web.HttpUtility.ParseQueryString(new Uri(devLink!).Fragment.TrimStart('#'))["token"];
 
         Assert.Equal(HttpStatusCode.OK, (await _app.CreateSessionClient().PostAsJsonAsync(
             "/api/v1/auth/reset-password",
@@ -285,7 +285,7 @@ public sealed class AuthEndpointTests(DatabaseFixture db) : IAsyncLifetime
         var devLink = (await JsonOf(forgot)).GetProperty("devLink").GetString();
         Assert.NotNull(devLink);
 
-        var token = System.Web.HttpUtility.ParseQueryString(new Uri(devLink).Query)["token"];
+        var token = System.Web.HttpUtility.ParseQueryString(new Uri(devLink).Fragment.TrimStart('#'))["token"];
 
         var reset = await _app.CreateSessionClient().PostAsJsonAsync(
             "/api/v1/auth/reset-password", new { token, password = "brandnew1" });

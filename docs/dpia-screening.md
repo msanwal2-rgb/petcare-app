@@ -2,7 +2,7 @@
 
 > **Provisional — for the client's lawyer to decide.** This is a *screening*: it sets out the facts that bear
 > on whether a full data protection impact assessment (GDPR Art. 35) is required before launch. It does not
-> decide that question. Written 2026-12-03 for GDPR_PLAN.md Phase 0, from the code and from
+> decide that question. Written 2026-12-03 for GDPR_PLAN.md Phase 0 (controls updated after Phase 1), from the code and from
 > `docs/personal-data.md` (the personal data map). Facts marked **[open]** are not known yet (GDPR_PLAN.md A4).
 
 ## 1. The service in one paragraph
@@ -75,7 +75,7 @@ removed or constrained (a Phase 1 or Phase 6 change).
   2026-11-28; D7 proposes 12–24 months).
 - Audit log: every staff change — kept indefinitely, and its summaries embed email addresses (G3).
 - Staff **reads** of personal data are not logged (G13).
-- Infrastructure access logs (IIS) are on by default and never deleted **[open]** U8.
+- Infrastructure access logs (IIS) are on by default and never deleted **[open]** U8. Since Phase 1 emailed links no longer put their token in the URL, so new logs hold no working sign-in links.
 
 **Screening view:** the strongest single factor. An indefinite activity log with IP addresses is hard to
 justify as proportionate; the retention periods in GDPR_PLAN.md B6 are the main mitigation.
@@ -96,8 +96,8 @@ The planned controls that would most reduce the risk, if the lawyer prefers to r
 | Risk | Control | Phase |
 |---|---|---|
 | Indefinite activity and audit logs | Per-category retention (B6, D7); no emails in audit summaries (G3) | 3, 5 |
-| Third-party hosts learning visitors' IPs | Fonts and images served by Leash; user image links restricted (G5, G6) | 1 |
-| Reset tokens in access logs | Tokens out of URL query strings (G21); access-log retention ≤ 30 days (U8) | 1, 6 |
+| Third-party hosts learning visitors' IPs | Fonts and images served by Leash; only Leash's own photos accepted; CSP (G5, G6) | 1 — **done** |
+| Reset tokens in access logs | Tokens out of URL query strings (G21, **done** in Phase 1); access-log retention ≤ 30 days (U8) | 1, 6 |
 | Possible Art. 10 data | Settle U4; remove or constrain the free-text check note | 0 (U4), 6 |
 | Exact owner location | Round coordinates (D17) | 5 |
 | Unaudited staff reads | Staff read auditing (G13) | 6 |

@@ -1,9 +1,13 @@
 # Leash — GDPR plan
 
-**Status:** revision 3 (2026-12-03). **Phase 0 is done** — the personal data
-map, its coverage tests, the generated records-of-processing draft
-(`docs/personal-data.md`) and the DPIA screening (`docs/dpia-screening.md`);
-see Phase 0 below for what landed. **Phases 1–7 are not built.** It is the
+**Status:** revision 4 (2026-12-03). **Phases 0 and 1 are done.** Phase 0:
+the personal data map, its coverage tests, the generated records-of-processing
+draft (`docs/personal-data.md`) and the DPIA screening
+(`docs/dpia-screening.md`). Phase 1: fonts and photos served by Leash, the
+image rule (Leash's own photos only, client-approved), Stripe.js on the card
+step only, the mailer locked down, emailed tokens out of URLs, and a
+Content-Security-Policy. See each phase below for what landed. **Phases 2–7
+are not built.** It is the
 roadmap the client, their lawyer and their accountant review; Part B lists
 what each of them must decide.
 
@@ -60,13 +64,13 @@ do what those documents promise.
 | G2 | Deletion scrubs **only the `users` row**. Pets (behaviour and feeding notes, vet name and phone), messages, reviews, booking and visit notes, order shipping details, adoption applications (household answers), notifications, refresh-token user agents, and caretaker/vet/shelter profiles (bios, licence, contact details) stay | `AdminRepository.SoftDeleteAsync` | Erasure must reach all of a person's data except what the law requires keeping, or another person legitimately needs |
 | G3 | **Audit summaries embed emails** — "Deleted the account formerly at {email}", "Suspended {email}", "Reactivated {email}", role and staff-role changes — in a log kept forever | `AdminServices.cs` (`user.delete`, `user.suspend`, `user.reactivate`, `user.verify`, roles) | A permanent log must not keep the identity of an erased person |
 | G4 | No **access or portability export** | — | Art. 15 and Art. 20 |
-| G5 | **Google Fonts** and **Unsplash** images loaded from third-party hosts on every page | `web/index.html`, `web/src/lib/photos.ts` | Each page view sends the visitor's IP address to a third party. In 2022 a Munich court (LG München I) awarded a visitor damages against a site for exactly this with Google Fonts |
-| G6 | **Pet photos and avatars are free web addresses** a user types (up to 2,048 characters), shown to other users | `PetValidators.cs` (`PhotoUrl`), `UpdateUserRequest.AvatarUrl` | Any image host a user names learns the IP of everyone who views the profile — a tracking-pixel channel |
+| G5 | ~~**Google Fonts** and **Unsplash** images loaded from third-party hosts on every page~~ **Closed in Phase 1**: fonts bundled from Fontsource (`web/src/fonts.ts`), photos committed under `web/public/photos`, seed rewritten, CSP refuses other hosts | `web/index.html`, `web/src/lib/photos.ts` | Each page view sends the visitor's IP address to a third party. In 2022 a Munich court (LG München I) awarded a visitor damages against a site for exactly this with Google Fonts |
+| G6 | ~~**Pet photos and avatars are free web addresses** a user types (up to 2,048 characters), shown to other users~~ **Closed in Phase 1** (client chose option 1): only Leash's own photos (`OwnImages`), Google's profile picture no longer used, existing rows rewritten by `009_own_images.sql` | `PetValidators.cs` (`PhotoUrl`), `UpdateUserRequest.AvatarUrl` | Any image host a user names learns the IP of everyone who views the profile — a tracking-pixel channel |
 | G7 | No record of **which terms or privacy notice** a person was shown or accepted | `users` has no such columns | Accountability (Art. 5(2)); consent proof where consent is used (Art. 7(1)) |
 | G8 | **Activity kept forever** (owner's decision, 2026-11-28) with IP addresses; summaries can hold **user-entered words** (a pet's name through `ActivityText.Literal`) | `activity_events` | Storage limitation (Art. 5(1)(e)); IP removal alone does not make a row anonymous (Part B6) |
 | G9 | **Expired refresh tokens and old notifications** are never deleted | `refresh_tokens`, `notifications` | Storage limitation |
 | G10 | **Unclaimed guest accounts** never expire | guest booking (STATUS §3-G) | Storage limitation |
-| G11 | The development mailer **logs whole emails**, reset and verification links included, and nothing stops it running in production when no Resend key is set | `Email/Mailers.cs` `LogMailer` | A reset link in a log is a working sign-in; email bodies are personal data |
+| G11 | ~~The development mailer **logs whole emails**, reset and verification links included, and nothing stops it running in production when no Resend key is set~~ **Closed in Phase 1**: `LogMailer` logs recipient and subject only; outside Development the API refuses to start without a key unless `Email:Provider=none` (`EmailSetup`) | `Email/Mailers.cs` `LogMailer` | A reset link in a log is a working sign-in; email bodies are personal data |
 | G12 | People **cannot change their own email address** | `UpdateUserRequest` has no email | Right to rectification (Art. 16) |
 | G13 | **Staff reads are not audited** — opening a person's admin page, payments or memberships leaves no record | `AdminController` GETs; `AdminServices.GetAsync` writes no audit | Accountability for access to personal data (Art. 5(2), 32) |
 | G14 | **No age check** at signup or guest booking | auth and guest flows | Children's data (Art. 8) and contract capacity |
@@ -76,7 +80,7 @@ do what those documents promise.
 | G18 | No list of **processors**, their regions or subprocessors; the **Resend** region is not set in code | `appsettings`, `deploy/README.md` | International transfers (Art. 44+); Art. 28 contracts |
 | G19 | No **breach procedure** or breach register | — | Art. 33–34 |
 | G20 | ~~Nothing stops a **new column, integration or file store** from going unhandled by export, erasure and retention~~ **Closed in Phase 0**: `PersonalDataMap` + `PersonalDataCoverageTests` fail the build on an unmapped column, integration, cookie, browser store or web package | `Leash.Core/Privacy/` | The root cause of G2, G3, G8–G10 |
-| G21 | **Sign-in tokens travel in URL query strings.** Reset, verification and set-password links are `/reset-password?token=…` (and the other two). The frontend site's web-server access log (IIS W3C logs `cs-uri-query` by default), browser history and any proxy or tunnel record the raw token; an unexpired reset token in a log is a working sign-in. *Found in Phase 0, not fixed (Phase 0 changes no behaviour)* | `EmailFlowService.cs` lines 42, 92, 156 | Security of processing (Art. 32); logs become credentials. **Proposed for Phase 1**: carry the token in the URL fragment (`#token=…`, never sent to a server) or exchange it on first load for a short-lived POST, and cut access-log retention (U8) |
+| G21 | ~~**Sign-in tokens travel in URL query strings.**~~ Reset, verification and set-password links are `/reset-password?token=…` (and the other two). The frontend site's web-server access log (IIS W3C logs `cs-uri-query` by default), browser history and any proxy or tunnel record the raw token; an unexpired reset token in a log is a working sign-in. *Found in Phase 0.* **Closed in Phase 1**: links carry `#token=…`; the page reads it and wipes it from the address bar (`useLinkToken`); links already sent with `?token=` keep working until they expire | `EmailFlowService.cs` `TokenFragment`, `web/src/lib/linkToken.ts` | Security of processing (Art. 32); logs become credentials. The fragment was chosen over a token exchange: no server ever receives it. Access-log retention (U8) is still to set, for the links sent before |
 | G22 | The **background-check action keeps a free-text staff note forever**: `SetVerificationAsync` writes `note` into `admin_audit_log.metadata`, and its summary embeds the email (G3). If checks involve criminal records (U4), this note is where Art. 10 data would land, with no retention and no Art. 10 basis. *Found in Phase 0, not fixed* | `AdminServices.cs` `SetVerificationAsync` | Art. 10; storage limitation. **Proposed**: once U4 is answered, drop the note for this action or limit it to a fixed list of outcomes (Phase 6), and apply B6 retention to it |
 
 ### A3. Architectural risks discovered [Confirmed]
@@ -103,7 +107,7 @@ do what those documents promise.
 | # | Assumption | Before |
 |---|---|---|
 | U1 | The production host, database service, backup system (including point-in-time recovery) and their regions are not chosen yet | Phase 5, 6 |
-| U2 | Whether the Resend account's sending domain is in an EU region, and Resend's subprocessors | Phase 1, 6 |
+| U2 | Whether the Resend account's sending domain is in an EU region, and Resend's subprocessors. *Phase 1 finding:* nothing in the code can set it — Resend picks the region when a sending domain is added in its dashboard (EU is `eu-west-1`, Ireland, per Resend's documentation), and the API endpoint is the same for every region. **Open for the owner**: add the domain in `eu-west-1` before setting `Email:ResendApiKey` (deploy/README.md §4) | Phase 6 |
 | U3 | Which Stripe entity contracts with the client, and Stripe's role (processor vs independent controller) per purpose | Phase 6 |
 | U4 | Who performs caretaker background checks and what is kept (G15) | Phase 0 |
 | U5 | Where the development and support team access production from (remote access is a transfer if outside the EEA) | Phase 6 |
@@ -195,6 +199,20 @@ duties (6(1)(c)), or is in a legitimate interest that has to be balanced
 | D16 | Minimum age | **18** for an account (contracts and payments); confirmed by a checkbox at signup and guest booking. Under-18s directed elsewhere **[Lawyer]** for each country's age rules |
 | D17 | Owner coordinates | Stored rounded to about 1 km; search does not need more |
 
+**Approved — D1, D2, D4, D5 and D6 at their recommended defaults
+(2026-12-03).** The owner accepted the defaults above for the client's
+Phase 3 questions. `Decisions.cs` still marks them open; close them in the
+map when Phase 3 builds on them. D5 keeps its default (delete the comment
+text), so no balancing test is needed. D6's retained outcome still waits on
+U7, and D3 on the accountant.
+
+**Decided — the image rule (G6), 2026-12-03.** The client chose **option 1**:
+pet photos and avatars are Leash's own photos only, picked from the set the
+app serves; a link to another site is refused with a clear message, and
+existing links were replaced. Photo uploads (option 2) are a later, separate
+decision — it would add a storage location, endpoints and a retention rule.
+Built in Phase 1.
+
 ### B4. Access (Art. 15) and portability (Art. 20) are different [Lawyer]
 
 - **Access** gives the person a copy of **all** personal data held about
@@ -224,8 +242,8 @@ and supplementary measures may be needed). The lawyer validates each row.
 | Database + backups | all | everything | **U1** | **U1** | **U5** | to sign | as above | as above |
 | Resend | P10 | recipient email, message text | **U2** (EU sending region available — verify) | **U2** | — | to accept | if US entity: DPF/SCCs **[Lawyer]** | **[Lawyer]** |
 | Stripe | P6 | name, email, user id (`StripeProviders.cs`), payment data | Stripe's EU entity **U3**; US group transfers | Stripe's published list | — | Stripe DPA | DPF/SCCs **[Lawyer]** | **[Lawyer]** |
-| Google sign-in | P1 | sign-in request; receives name, email, Google id | Google global | Google's list | — | n/a (independent controller) | disclosure **[Lawyer]** | — |
-| Google Fonts, Unsplash | (none needed) | visitor IP | US | — | — | none | **removed in Phase 1** | — |
+| Google sign-in | P1 | sign-in request; receives name, email, Google id (the profile picture is not used since Phase 1) | Google global | Google's list | — | n/a (independent controller) | disclosure **[Lawyer]** | — |
+| ~~Google Fonts, Unsplash~~ | (none needed) | visitor IP | US | — | — | none | **removed in Phase 1** (G5); the CSP refuses them | — |
 | Development and support team | maintenance | whatever they access | **U5** | — | **U5** | staff/contractor terms | if outside EEA: mechanism **[Lawyer]** | **[Lawyer]** |
 | Carrier (store delivery) | P5 | shipping details | **[Assumption]** — not integrated in code | — | — | — | — | — |
 
@@ -278,7 +296,7 @@ Erasure treats a record differently depending on whose it is:
 | PostgreSQL tables | C3 | schema coverage test (Phase 0) | C3 rules | C3 / B6 |
 | **Backups and point-in-time logs** | copies of everything | Phase 5 deletion register + restore gate | expire (D14); replayed on restore | D14 |
 | **Emails sent** | recipient, text with names and links | Resend records **U2** | cannot recall sent mail; Resend logs per its retention | Resend setting **U2** |
-| **Reset and verification links** | in emails and (Development only) responses | tokens hashed in DB; `LogMailer` locked down (Phase 1) | tokens deleted on use/expiry | token expiry |
+| **Reset and verification links** | in emails and (Development only) responses; in the URL fragment since Phase 1, so no server log receives them (G21) | tokens hashed in DB; `LogMailer` logs recipient and subject only (Phase 1) | tokens deleted on use/expiry | token expiry |
 | **Application logs** (stdout, `ILogger`) | messages; errors also captured to DB | IIS `stdoutLogEnabled="false"` [Confirmed]; host logs **U8** | expire | **U8**, ≤ 30 days proposed |
 | **Infrastructure logs** (proxy, tunnel, host) | IPs, URLs | **U8** | expire | ≤ 30 days proposed |
 | **Stripe** | customer (name, email, user id), payments | Stripe dashboard/API | delete customer when D3 allows (Phase 3 outbox) | Stripe's own duties |
@@ -286,7 +304,7 @@ Erasure treats a record differently depending on whose it is:
 | **Browser storage** | cart (`localStorage`), session cookie | `store/cart.ts`, `AuthSetup.cs` | cleared on sign-out (cookie); cart local only | cookie 30 days |
 | **Generated exports** (Phase 4) | full copy of a person's data | export store | deleted after 7 days | 7 days |
 | **Temporary files** | none today [Confirmed: no temp-file code] | Phase 0 check for new ones | — | — |
-| **Uploads / object storage** | none today [Confirmed]; images are links (G6) | Phase 1 decision | — | — |
+| **Uploads / object storage** | none [Confirmed]. Client chose **option 1** (Phase 1): pictures are Leash's own photos only, until an upload service is decided | `OwnImages` + CSP | — | — |
 | **Staff exports outside the app** | **U9** | staff policy (Phase 6) | — | — |
 | **Cache** | none [Confirmed] | Phase 0 check | — | — |
 
@@ -498,7 +516,92 @@ no endpoint, nothing the running app reads.
   or cache code to scan for, and a new `IMemoryCache` would arrive with a
   review, not a config key. Phase 6's privacy-by-design checklist covers them.
 
-### Phase 1 — third-party leaks and safe defaults · S–M
+### Phase 1 — third-party leaks and safe defaults · S–M · ✅ done 2026-12-03
+
+**What landed** (the plan as written follows this block):
+
+- **Fonts** (G5): Space Grotesk, Inter and IBM Plex Mono from Fontsource
+  packages, imported in `web/src/fonts.ts` (Latin and Latin Extended, the
+  same weights as before). Vite bundles the font files into `/assets`; the
+  Google Fonts links in `index.html` are gone.
+- **Photos** (G5): all 45 photos the app used, downloaded once from Unsplash
+  at a fixed crop and committed under `web/public/photos` (named by their
+  Unsplash id, 3.6 MB), with 120×120 thumbs for the pet form's picker.
+  `photos.ts` builds `/photos/<id>.jpg`; the seed holds the same paths.
+- **The image rule** (G6, client option 1): `OwnImages.IsAllowed` accepts
+  `/photos/<name>.jpg` or empty, and nothing else. It applies to `photoUrl`
+  (create and edit) and `avatarUrl`, with the message "Choose one of Leash's
+  photos. Pictures from other websites can't be used." New accounts, Google
+  accounts and guest pets get one of our photos (`Avatars`); **Google's
+  profile picture is no longer requested or stored.**
+- **Existing data**: `db/changes/009_own_images.sql` (data only) rewrites
+  every avatar and pet photo to one of ours — Unsplash links to our copy,
+  anything else to the default headshot (the same hash `Avatars` uses) or the
+  species photo. Tested against a pre-Phase-1 database.
+- **Stripe.js** loads only on the card step: `@stripe/stripe-js/pure`, so
+  importing the checkout chunk no longer injects it. With the demo provider
+  it never loads.
+- **Mailer** (G11): `LogMailer` logs recipient and subject only. Outside
+  Development with no `Email:ResendApiKey` **the API refuses to start**
+  unless `Email:Provider=none` says so (`EmailSetup`); the review server
+  needs that line (deploy/README.md §4). `AddLeashCore` now takes the
+  environment name.
+- **Tokens out of URLs** (G21): emailed links are `/reset-password#token=…`
+  (and verify-email, set-password). `useLinkToken` reads the fragment, falls
+  back to `?token=` for links already sent, and wipes it from the address
+  bar. The web error reporter already sent path and query only.
+- **Content-Security-Policy** in `web/public/web.config` (the IIS frontend
+  site): scripts, styles, fonts and images from this site only, plus Stripe;
+  `frame-ancestors 'none'`, `object-src 'none'`. `connect-src` is open
+  (`https:` and localhost) because the API's address is set per server in
+  `config.js` after the build. `.woff2` gets a MIME type for older IIS.
+- **Resend region** (U2): not settable in code — see A4. Owner action.
+- **The map**: the `google-fonts`, `unsplash` and `user-image-hosts`
+  locations are gone; `email`, `app-logs`, `infrastructure-logs`, Stripe.js,
+  Google and `resend` (now also triggered by `Email:Provider`) describe the
+  new behaviour; the three font packages are listed as sending nothing.
+  `docs/personal-data.md` regenerated.
+- **Tests** (+47): `ThirdPartyLeakTests.cs` — the image rule (16 refused
+  forms: other hosts, `//host`, `data:`, `javascript:`, query strings,
+  traversal…), every photo the app names exists as a file, no third-party
+  font or image host left in the web app, seed or API, Stripe imported only
+  from `/pure`, fonts bundled; through the API, foreign photos and avatars
+  refused on create and edit; every picture in the seeded database is ours;
+  `009` brings a pre-Phase-1 database into line; the mailer's start-up rule
+  in each environment and that it never logs the body.
+  `WebSecurityPolicyTests.cs` — each CSP directive, and that no directive
+  for loaded resources allows any host. A Google sign-in gets our photo.
+- **Walk**: headless Chrome over 20 public pages (home, sign-in pages, the
+  reset and verify pages with a `#token`, search, caretaker, vets, store,
+  product, cart, adopt, listing, shelter, Plus, support, pet health, 404),
+  recording every request in a net log: the pages contacted only the
+  frontend, the API and Vite's reload socket. 120 photo and every font
+  request went to our own site. The only other host seen under the pages'
+  context, `content-autofill.googleapis.com`, is Chrome's own autofill
+  service — it disappears with that Chrome feature off. The verify page
+  sent its fragment token in the POST body; the API's request log shows an
+  empty query string.
+
+**Revised assumptions and departures from the plan:**
+
+- Fonts come from **Fontsource packages bundled by Vite**, not hand-copied
+  files in `web/public/fonts/`: versioned, licensed, and served from `/assets`
+  on our own origin just the same.
+- The image rule is a **path pattern** (`/photos/<name>.jpg`), not a list of
+  allowed hosts or files: there is no host to allow, and a pattern keeps
+  existing pets editable. A matching path with no file is a broken image on
+  our own site, which leaks nothing.
+- The plan said "Database: None". Existing rows **did** hold foreign links
+  (every seeded avatar and pet), so a data-only change script was needed;
+  `petapp.sql` changes only by its journal row.
+- **G21 was added to the scope** (found in Phase 0); the fragment was chosen
+  over a token exchange because no server ever receives a fragment.
+- The CSP is an **IIS header**, not a `<meta>` tag: a meta CSP would break the
+  Vite dev server's inline scripts, and `frame-ancestors` works only as a
+  header. It applies wherever `web.config` does (the IIS frontend site); a
+  different host must set the same header.
+- **Resend's EU region** cannot be set from code; it stays an owner action
+  (U2).
 
 1. **Objective.** No visitor data reaches a third party without need.
 2. **Scope.** G5, G6, G11, U2.
@@ -827,8 +930,8 @@ Production sign-off requires every line true:
 - [ ] Every external store, log, backup and processor is in the map, and every configured integration has an entry.
 - [ ] Every processing purpose has a recorded legal basis, approved by the lawyer.
 - [ ] Terms acceptance, privacy-notice acknowledgement and consent are separate records; consent can be withdrawn as easily as given.
-- [ ] No public page contacts a third-party host except Stripe on checkout; user-supplied image links cannot reach foreign hosts.
-- [ ] Development mail logging cannot run in production and never logs links.
+- [x] No public page contacts a third-party host except Stripe on checkout; user-supplied image links cannot reach foreign hosts. *(Phase 1)*
+- [x] Development mail logging cannot run in production and never logs links. *(Phase 1)*
 - [ ] The access package contains all of the person's data and nothing private about anyone else; portability contains only provided data.
 - [ ] Erasure covers every applicable location, survives interruption, is idempotent, and is reported complete only after verification and external steps.
 - [ ] Shared records stay correct for the other party, with the erased person pseudonymized and their free text removed.

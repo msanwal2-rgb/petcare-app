@@ -12,7 +12,7 @@ import {
   ShieldCheckIcon,
   StethoscopeIcon,
 } from "@/components/ui/icons";
-import { BLUR_DATA_URL, CTA_PHOTO, unsplash } from "@/lib/photos";
+import { BLUR_DATA_URL, CTA_PHOTO, photo } from "@/lib/photos";
 
 /**
  * The landing page.
@@ -232,7 +232,7 @@ export default function HomePage() {
               }}
             >
               <img
-                src={unsplash(CTA_PHOTO, 1000, 750)}
+                src={photo(CTA_PHOTO)}
                 alt="A caretaker hugging a happy dog"
                 loading="lazy"
                 decoding="async"

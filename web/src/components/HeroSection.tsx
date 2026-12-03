@@ -1,5 +1,5 @@
 import { SearchBar } from "./SearchBar";
-import { BLUR_DATA_URL, HERO_PHOTO, unsplash } from "@/lib/photos";
+import { BLUR_DATA_URL, HERO_PHOTO, photo } from "@/lib/photos";
 
 /**
  * The landing hero: one real photograph filling most of the viewport with a
@@ -28,7 +28,7 @@ export function HeroSection() {
         style={{ backgroundImage: `url("${BLUR_DATA_URL}")`, backgroundSize: "cover" }}
       >
         <img
-          src={unsplash(HERO_PHOTO, 2000, 1400)}
+          src={photo(HERO_PHOTO)}
           alt="A dog walker heading out on a sunny walk with a happy dog"
           fetchPriority="high"
           decoding="async"

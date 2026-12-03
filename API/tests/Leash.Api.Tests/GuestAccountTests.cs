@@ -59,12 +59,12 @@ public sealed class GuestAccountTests(DatabaseFixture db) : IAsyncLifetime
         => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw)));
 
     private static string TokenFromLink(string link)
-        => System.Web.HttpUtility.ParseQueryString(new Uri(link).Query)["token"]!;
+        => System.Web.HttpUtility.ParseQueryString(new Uri(link).Fragment.TrimStart('#'))["token"]!;
 
     /// <summary>The token in the newest set-password email to the guest.</summary>
     private string LatestSetPasswordToken()
     {
-        var mail = _core.Mailer.Sent.Last(m => m.To == GuestEmail && m.Html.Contains("/set-password?token="));
+        var mail = _core.Mailer.Sent.Last(m => m.To == GuestEmail && m.Html.Contains("/set-password#token="));
         var start = mail.Text.IndexOf("http", StringComparison.Ordinal);
         var link = mail.Text[start..].Split(['\n', ' '], 2)[0];
         return TokenFromLink(link);
@@ -195,7 +195,7 @@ public sealed class GuestAccountTests(DatabaseFixture db) : IAsyncLifetime
 
         var link = await _flows.RequestPasswordResetAsync(GuestEmail);
 
-        Assert.Contains("/set-password?token=", link);
+        Assert.Contains("/set-password#token=", link);
         var mail = Assert.Single(_core.Mailer.Sent);
         Assert.Equal(GuestEmail, mail.To);
         Assert.DoesNotContain("/reset-password", mail.Html);
@@ -207,7 +207,7 @@ public sealed class GuestAccountTests(DatabaseFixture db) : IAsyncLifetime
     {
         var link = await _flows.RequestPasswordResetAsync("maya.chen@example.com");
 
-        Assert.Contains("/reset-password?token=", link);
+        Assert.Contains("/reset-password#token=", link);
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public sealed class GuestAccountTests(DatabaseFixture db) : IAsyncLifetime
         await BookAsync(save: true);
 
         var outcome = await _auth.LinkOrCreateOAuthUserAsync(
-            new OAuthIdentity(GuestEmail, true, "google-sam", "Sam Lee", null));
+            new OAuthIdentity(GuestEmail, true, "google-sam", "Sam Lee"));
 
         Assert.Null(outcome.User);
         Assert.Equal(OAuthFailure.FinishSetup, outcome.Failure);

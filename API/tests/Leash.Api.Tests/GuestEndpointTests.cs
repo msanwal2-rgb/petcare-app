@@ -65,7 +65,7 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
     }
 
     private static string TokenFromLink(string link)
-        => System.Web.HttpUtility.ParseQueryString(new Uri(link).Query)["token"]!;
+        => System.Web.HttpUtility.ParseQueryString(new Uri(link).Fragment.TrimStart('#'))["token"]!;
 
     // ── Booking a caretaker ──────────────────────────────────────────────
 
@@ -103,7 +103,7 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
 
         // The suite runs with Email:DevMode, as the other email flows do; the
         // link is never in a response outside Development.
-        Assert.Contains("/set-password?token=", body.GetProperty("devLink").GetString());
+        Assert.Contains("/set-password#token=", body.GetProperty("devLink").GetString());
     }
 
     [Fact]
@@ -374,7 +374,7 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, signup.StatusCode);
         var body = await JsonOf(signup);
         Assert.Equal("finish_setup", body.GetProperty("code").GetString());
-        Assert.Contains("/set-password?token=", body.GetProperty("devLink").GetString());
+        Assert.Contains("/set-password#token=", body.GetProperty("devLink").GetString());
     }
 
     [Fact]
@@ -398,6 +398,6 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await JsonOf(response);
         Assert.True(body.GetProperty("ok").GetBoolean());
-        Assert.Contains("/set-password?token=", body.GetProperty("devLink").GetString());
+        Assert.Contains("/set-password#token=", body.GetProperty("devLink").GetString());
     }
 }

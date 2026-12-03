@@ -387,7 +387,7 @@ public sealed class PetEndpointTests(DatabaseFixture db) : IAsyncLifetime
         ["sex"] = "female",
         ["dob"] = "2024-01-01",
         ["weightLbs"] = 20,
-        ["photoUrl"] = "https://example.com/p.jpg",
+        ["photoUrl"] = "/photos/photo-1517849845537-4d257902454a.jpg",
         ["vaccinated"] = true,
         ["allergies"] = Array.Empty<string>(),
         ["medications"] = Array.Empty<string>(),

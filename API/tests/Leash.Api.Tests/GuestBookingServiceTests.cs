@@ -128,7 +128,7 @@ public sealed class GuestBookingServiceTests(DatabaseFixture db) : IAsyncLifetim
         Assert.Equal(AccountStatus.Pending,
             await One<string>("SELECT status FROM users WHERE email = @GuestEmail", new { GuestEmail }));
 
-        var mail = Assert.Single(_core.Mailer.Sent, m => m.To == GuestEmail && m.Html.Contains("/set-password?token="));
+        var mail = Assert.Single(_core.Mailer.Sent, m => m.To == GuestEmail && m.Html.Contains("/set-password#token="));
         Assert.Contains("Biscuit", mail.Text);
 
         var expiresAt = await One<DateTime>(

@@ -25,8 +25,12 @@ namespace Leash.Core;
 /// </summary>
 public static class DependencyInjection
 {
+    /// <param name="environmentName">
+    /// The host's environment (<c>IHostEnvironment.EnvironmentName</c>). Email
+    /// refuses to start outside Development without a real mailer (EmailSetup).
+    /// </param>
     public static IServiceCollection AddLeashCore(
-        this IServiceCollection services, IConfiguration config)
+        this IServiceCollection services, IConfiguration config, string environmentName)
     {
         // ── Database ─────────────────────────────────────────────────────
         // One NpgsqlDataSource for the process. It pools internally, so nothing
@@ -171,13 +175,10 @@ public static class DependencyInjection
         services.AddSingleton<AppOrigin>();
         services.AddSingleton<EmailDevMode>();
 
-        // Real delivery when a provider is configured, a logging stand-in
-        // otherwise, so the verification and reset flows are walkable on a
-        // machine with no API key.
-        if (!string.IsNullOrWhiteSpace(config["Email:ResendApiKey"]))
-            services.AddHttpClient<IMailer, ResendMailer>();
-        else
-            services.AddSingleton<IMailer, LogMailer>();
+        // Real delivery when a provider is configured; a stand-in that logs
+        // recipient and subject only in Development or with Email:Provider=none;
+        // anywhere else, no key means the API refuses to start (EmailSetup).
+        services.AddLeashEmail(config, environmentName);
 
         // Validators are resolved per request body type by the API's validation
         // filter.

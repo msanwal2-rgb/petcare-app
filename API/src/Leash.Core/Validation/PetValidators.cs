@@ -1,6 +1,7 @@
 using FluentValidation;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Models.Enums;
+using Leash.Core.Security;
 
 namespace Leash.Core.Validation;
 
@@ -35,7 +36,8 @@ public sealed class PetInputValidator : AbstractValidator<PetInputRequest>
             .WithMessage($"Sex must be one of: {string.Join(", ", PetSex.All)}");
 
         RuleFor(p => p.Breed).NotNull().MaximumLength(120);
-        RuleFor(p => p.PhotoUrl).NotNull().MaximumLength(2048);
+        RuleFor(p => p.PhotoUrl).NotNull()
+            .Must(OwnImages.IsAllowed).WithMessage(OwnImages.Message);
         RuleFor(p => p.BehaviorNotes).NotNull().MaximumLength(4000);
         RuleFor(p => p.FeedingInstructions).NotNull().MaximumLength(4000);
 
@@ -94,7 +96,8 @@ public sealed class PetPatchValidator : AbstractValidator<PetPatchRequest>
             .When(p => p.Sex is not null);
 
         RuleFor(p => p.Breed!).MaximumLength(120).When(p => p.Breed is not null);
-        RuleFor(p => p.PhotoUrl!).MaximumLength(2048).When(p => p.PhotoUrl is not null);
+        RuleFor(p => p.PhotoUrl!).Must(OwnImages.IsAllowed).WithMessage(OwnImages.Message)
+            .When(p => p.PhotoUrl is not null);
         RuleFor(p => p.BehaviorNotes!).MaximumLength(4000).When(p => p.BehaviorNotes is not null);
         RuleFor(p => p.FeedingInstructions!).MaximumLength(4000)
             .When(p => p.FeedingInstructions is not null);
