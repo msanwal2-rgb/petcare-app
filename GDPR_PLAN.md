@@ -1,0 +1,750 @@
+# Leash — GDPR plan
+
+**Status:** proposal for review, revision 2 (2026-11-28). **Nothing in this
+document is built.** It is the roadmap the client, their lawyer and their
+accountant review before development starts; Part B lists what each of them
+must decide.
+
+**What this is.** A technical plan for making Leash able to meet its GDPR
+obligations when hosted in the EU: what personal data the system holds and
+where, the gaps found in the code, the controls that close them, and the
+tests that prove each control. It runs in eight phases (0–7), each one
+tested, walked and committed on its own.
+
+**What this is not.** Legal advice, or a certification of compliance. Every
+legal conclusion below is **provisional** until the client's lawyer
+approves it. The privacy notice, terms, processor agreements, the choice of
+legal bases and transfer mechanisms, and any data protection impact
+assessment are the lawyer's documents; this plan makes the software able to
+do what those documents promise.
+
+### How to read the labels
+
+| Label | Meaning |
+|---|---|
+| **[Confirmed]** | A technical finding checked against the code on 2026-11-28 (file named) |
+| **[Assumption]** | Not verified; must be investigated before the phase that depends on it |
+| **[Proposed]** | A technical control this plan recommends building |
+| **[Default]** | A recommended setting the client may accept or change |
+| **[Client]** | Needs the client's decision |
+| **[Lawyer]** | Needs the lawyer's approval; the text here is provisional |
+| **[Accountant]** | Needs the accountant's confirmation, per document type and country |
+
+---
+
+## Part A — where things stand
+
+### A1. Already in place [Confirmed]
+
+| | |
+|---|---|
+| Authorization in the API on every request | Personal data is only served to those allowed to see it (ARCHITECTURE §4) |
+| Staff **changes** audited | `admin_audit_log`, mirrored as `admin.*` activity rows (`IAuditLog`) |
+| Logs keep no secrets | Request log: no bodies, cookies or tokens; query values with secret-sounding names redacted (`QueryRedaction`). Error log: emails, tokens and keys scrubbed (`ErrorScrubber`) |
+| Log retention | Requests 30 days, errors 90 days, hourly summaries 13 months (`TelemetryMaintenance`) |
+| Rate-limit keys are pseudonymous | Emails and client addresses are salted and hashed before storage (`RateLimitService.SubjectKey`, `ClientKey`) |
+| Verification and reset tokens stored hashed | `verification_tokens.tokenHash` |
+| Webhook payloads purged | Processed or skipped Stripe events deleted after 90 days (`FulfilmentWorker` → `PurgeOldEventsAsync`) |
+| Admin account deletion | `DeleteAsync` in `Services/AdminServices.cs` → `AdminRepository.SoftDeleteAsync`: scrubs the `users` row (name, email, phone, avatar, password hash, Google id, city, state, coordinates, Stripe id), revokes refresh tokens, clears IPs on the account's activity rows |
+| One session cookie | `leash.session`, 30 days, HttpOnly (`AuthSetup.cs`); the cart sits in `localStorage` (`store/cart.ts`) and belongs to the service the visitor asked for |
+| No uploads, no cache | No file upload endpoint, no object storage, no `IMemoryCache` / distributed cache in the API |
+| In-house monitoring | Errors and traffic go to Leash's own database, not to a third-party service |
+
+### A2. Gaps found in the code [Confirmed unless marked]
+
+| # | Gap | Where | Why it matters |
+|---|---|---|---|
+| G1 | No **self-service deletion**; only an admin can delete an account | `AdminController` `DELETE /admin/users/{id}` | Right to erasure (Art. 17) without asking |
+| G2 | Deletion scrubs **only the `users` row**. Pets (behaviour and feeding notes, vet name and phone), messages, reviews, booking and visit notes, order shipping details, adoption applications (household answers), notifications, refresh-token user agents, and caretaker/vet/shelter profiles (bios, licence, contact details) stay | `AdminRepository.SoftDeleteAsync` | Erasure must reach all of a person's data except what the law requires keeping, or another person legitimately needs |
+| G3 | **Audit summaries embed emails** — "Deleted the account formerly at {email}", "Suspended {email}", "Reactivated {email}", role and staff-role changes — in a log kept forever | `AdminServices.cs` (`user.delete`, `user.suspend`, `user.reactivate`, `user.verify`, roles) | A permanent log must not keep the identity of an erased person |
+| G4 | No **access or portability export** | — | Art. 15 and Art. 20 |
+| G5 | **Google Fonts** and **Unsplash** images loaded from third-party hosts on every page | `web/index.html`, `web/src/lib/photos.ts` | Each page view sends the visitor's IP address to a third party. In 2022 a Munich court (LG München I) awarded a visitor damages against a site for exactly this with Google Fonts |
+| G6 | **Pet photos and avatars are free web addresses** a user types (up to 2,048 characters), shown to other users | `PetValidators.cs` (`PhotoUrl`), `UpdateUserRequest.AvatarUrl` | Any image host a user names learns the IP of everyone who views the profile — a tracking-pixel channel |
+| G7 | No record of **which terms or privacy notice** a person was shown or accepted | `users` has no such columns | Accountability (Art. 5(2)); consent proof where consent is used (Art. 7(1)) |
+| G8 | **Activity kept forever** (owner's decision, 2026-11-28) with IP addresses; summaries can hold **user-entered words** (a pet's name through `ActivityText.Literal`) | `activity_events` | Storage limitation (Art. 5(1)(e)); IP removal alone does not make a row anonymous (Part B6) |
+| G9 | **Expired refresh tokens and old notifications** are never deleted | `refresh_tokens`, `notifications` | Storage limitation |
+| G10 | **Unclaimed guest accounts** never expire | guest booking (STATUS §3-G) | Storage limitation |
+| G11 | The development mailer **logs whole emails**, reset and verification links included, and nothing stops it running in production when no Resend key is set | `Email/Mailers.cs` `LogMailer` | A reset link in a log is a working sign-in; email bodies are personal data |
+| G12 | People **cannot change their own email address** | `UpdateUserRequest` has no email | Right to rectification (Art. 16) |
+| G13 | **Staff reads are not audited** — opening a person's admin page, payments or memberships leaves no record | `AdminController` GETs; `AdminServices.GetAsync` writes no audit | Accountability for access to personal data (Art. 5(2), 32) |
+| G14 | **No age check** at signup or guest booking | auth and guest flows | Children's data (Art. 8) and contract capacity |
+| G15 | **Caretaker background checks** have a status column and an audited admin action; whatever check sits behind it may involve criminal-record data | `caretaker_profiles.backgroundCheckStatus`, `professional.background_check` | Art. 10 data needs a specific legal basis. **[Assumption]** who runs the checks and what is kept is unknown |
+| G16 | **Webhook payloads** (email, address, card last four) are only purged where the fulfilment job runs, and kept 90 days | `FulfilmentWorker` | Purge must run in every deployment; 90 days to be justified |
+| G17 | **No backup or restore procedure** in the repository; the review server is IIS on a Windows PC | `deploy/` | Backups, their region, encryption, expiry and restore behaviour after deletion are undefined |
+| G18 | No list of **processors**, their regions or subprocessors; the **Resend** region is not set in code | `appsettings`, `deploy/README.md` | International transfers (Art. 44+); Art. 28 contracts |
+| G19 | No **breach procedure** or breach register | — | Art. 33–34 |
+| G20 | Nothing stops a **new column, integration or file store** from going unhandled by export, erasure and retention | — | The root cause of G2, G3, G8–G10 |
+
+### A3. Architectural risks discovered [Confirmed]
+
+1. **Soft-deleted users keep their id**, and ids are referenced by orders,
+   payments, bookings, reviews, messages, activity and audit rows. That is
+   intended (A16), but it means the id stays a key to everything retained;
+   retained rows are pseudonymous, not anonymous, as long as Leash can link
+   them (Part B6).
+2. **Medical records belong to pets, not to appointments alone.** Deleting
+   a pet deletes the vet's clinical entries with it; if vets must keep
+   clinical records, the data model needs a decision (Part C3).
+3. **The activity log is partitioned by month** (`activity_events`).
+   Retention by month is therefore cheap (drop a partition) — a reason to
+   prefer month-based retention for it (Phase 5).
+4. **Monitoring logs and erasure interact**: request and error logs keep a
+   user id for 30/90 days after an erasure. Acceptable if documented and
+   kept within those periods; listed in Part C.
+5. **One audit and activity log for everything** mixes security, business
+   and administrative events; they need different retention (Part B6).
+
+### A4. Unverified assumptions — investigate before the phase named
+
+| # | Assumption | Before |
+|---|---|---|
+| U1 | The production host, database service, backup system (including point-in-time recovery) and their regions are not chosen yet | Phase 5, 6 |
+| U2 | Whether the Resend account's sending domain is in an EU region, and Resend's subprocessors | Phase 1, 6 |
+| U3 | Which Stripe entity contracts with the client, and Stripe's role (processor vs independent controller) per purpose | Phase 6 |
+| U4 | Who performs caretaker background checks and what is kept (G15) | Phase 0 |
+| U5 | Where the development and support team access production from (remote access is a transfer if outside the EEA) | Phase 6 |
+| U6 | Whether vets have a legal duty to keep clinical records, and for how long, in each launch country | Phase 3 |
+| U7 | Whether shelters must keep adopter identity (animal-welfare traceability) in each launch country | Phase 3 |
+| U8 | Infrastructure logs (IIS, reverse proxy, Cloudflare tunnel if used, host) and their retention | Phase 0, 6 |
+| U9 | Whether any staff export personal data outside the app (spreadsheets, email) today | Phase 0 |
+
+---
+
+## Part B — decisions needed
+
+### B1. Roles: who is controller, processor or joint controller [Lawyer]
+
+The roles depend on how each party actually uses the data, and they are not
+the same for every provider. Provisional analysis:
+
+| Party | Likely role for which processing | Agreement needed |
+|---|---|---|
+| **Leash (operating company)** | **Controller** for accounts, the marketplace, bookings, messaging, store orders, payments it takes, reviews, security and monitoring | Privacy notice; records of processing |
+| **Pet owners** | **Data subjects.** They also enter other people's data (a vet's name and phone on a pet, household members in an adoption form), so the forms must say what not to enter | Terms of use |
+| **Caretakers** | **Independent controllers** of what they receive to perform a booking (owner's details, pet care notes), receiving it from Leash at the owner's request; data subjects for their own account and profile | Provider terms with data-protection clauses |
+| **Vets** | Two possibilities, to decide: (a) **independent controllers** of their clinical records, keeping them in Leash as a tool, with Leash their **processor** for those records (Art. 28 DPA from Leash to each vet); or (b) Leash controller of the record kept for the owner, the vet a recipient. Booking itself: Leash controller. Possibly **joint controllers** (Art. 26) for the visit summary | Depends on (a)/(b): DPA or joint-controller arrangement |
+| **Shelters** | **Independent controllers** of their adoption decisions and adopter records; Leash controller for the platform side of an application, or processor if shelters manage applicants in Leash as their own tool | Shelter terms; DPA if processor |
+| **Stripe** | **Processor** for payment processing on Leash's behalf and **independent controller** for its own fraud prevention and regulatory duties (Stripe's published position) | Stripe DPA (accepted in the dashboard); transfer basis per Part B5 |
+| **Hosting, database, backups** | **Processor** | Art. 28 DPA |
+| **Resend (email)** | **Processor** | Art. 28 DPA |
+| **Google (sign-in)** | **Independent controller** of the Google account; sends Leash name, email and Google id when the person chooses | Disclosure in the privacy notice |
+
+### B2. Processing purposes and legal bases [Lawyer — every row provisional]
+
+Consent is **not** the basis for most of this; most processing is needed to
+provide the service the person asked for (Art. 6(1)(b)), to meet legal
+duties (6(1)(c)), or is in a legitimate interest that has to be balanced
+(6(1)(f)).
+
+| # | Purpose | Data | Subjects | Basis (provisional) | Art. 9 / 10? | Retention | Recipients | Consent? |
+|---|---|---|---|---|---|---|---|---|
+| P1 | Account, sign-in, sessions | name, email, password hash, Google id, sessions, last sign-in | owners, providers, staff, guests | 6(1)(b) | No | account life; then P-erasure | host, Google (if used) | No |
+| P2 | Bookings and vet visits | dates, pets, notes, reason, symptoms, price, status | owners, guests, caretakers, vets | 6(1)(b) | **Possibly**, if free text mentions the owner's own health | Part C3 | the provider booked | No |
+| P3 | Messaging between owner and provider | message text | owners, providers | 6(1)(b) | Possibly (free text) | Part C3 | the other party | No |
+| P4 | Pet profiles and health records | pet details, care notes, vet contact, medical records | owners; vets as authors; third parties named | 6(1)(b) | **No** for animal health (not Art. 9); possibly incidental in free text | account life; vets per U6 | vets the owner books | No |
+| P5 | Store orders and delivery | items, shipping name/address/phone, instructions | owners | 6(1)(b); 6(1)(c) for invoices | No | **[Accountant]** per document | host; carrier **[Assumption]** | No |
+| P6 | Payments, refunds, Leash Plus | amounts, card brand and last four, provider ids | owners | 6(1)(b), 6(1)(c); fraud: 6(1)(f) | No | **[Accountant]** | Stripe | No |
+| P7 | Adoption applications | household answers, experience, message, decision | applicants, shelter staff; household members (counts only) | 6(1)(b) (steps before a contract) — or 6(1)(f) **[Lawyer]** | Possibly (free text) | Part C3 (D6) | the shelter | No |
+| P8 | Reviews and ratings | rating, comment, author, reviewed provider | owners, providers | 6(1)(f), **balancing test required** | Possibly (free text) | Part C3 (D5) | public | No |
+| P9 | Provider verification | vet licence; caretaker background check status | vets, caretakers | 6(1)(f) or 6(1)(c); **Art. 10 basis needed** if criminal-record data is processed (G15) | **Art. 10 possible** | while a provider; **[Lawyer]** after | **[Assumption]** check vendor | No |
+| P10 | Notifications and service email | email address, notice text | all users | 6(1)(b) | No | D10 | Resend | No |
+| P11 | Security, abuse prevention, rate limits | IP, user agent, request log, sign-in events, hashed keys | all, including visitors | 6(1)(f) | No | Part B6 | host | No |
+| P12 | Error monitoring and reliability | error events (scrubbed), user id, IP | all | 6(1)(f) | No | 90 days (review in B6) | host | No |
+| P13 | Business activity log and staff audit | actor, subject, action, metadata, IP | all; staff | 6(1)(f); accountability (Art. 5(2)) | No | Part B6 | host | No |
+| P14 | Admin business overview (leaderboards) | aggregates of bookings, earnings, spend per person | owners, providers | 6(1)(f) — internal analysis; **objection right applies** | No | computed, not stored | staff (admin) | No |
+| P15 | Location search | owner city/coordinates; provider area | owners, providers | 6(1)(b) | No | account life | — | No |
+| P16 | Privacy requests and support | request, identity check, correspondence | all | 6(1)(c) | No | D15 | host | No |
+| P17 | Marketing email (**not active**) | email, preferences | users who opt in | **6(1)(a) consent** | No | until withdrawn | Resend | **Yes** |
+| P18 | Optional non-essential cookies or analytics (**not active**) | device identifiers | visitors | **6(1)(a) consent** (ePrivacy) | No | per tool | the tool | **Yes** |
+
+### B3. Client decisions [Client unless marked]
+
+| # | Decision | Recommended default |
+|---|---|---|
+| D1 | Deletion timing | **The person chooses**: "Delete now" or "Delete in 7 days" (an undo window). Either way the account is **restricted at once** (signed out everywhere, hidden from search, profile and listings withdrawn). A formal request received by support is not held for a window unless the person asks. Erasure must finish within **one month** of the request (Art. 12(3)); the window counts inside that month |
+| D2 | What blocks self-service deletion | An accepted or in-progress booking or visit, an order not yet delivered, an active Leash Plus (cancel first), an open adoption application, a refund in progress. The page lists each one and how to clear it; support can override with a reason |
+| D3 | Financial records of a deleted account | **[Accountant]** Keep orders, invoices, payments and refunds for the statutory period **per document category and per country** (in Germany the periods under HGB/AO differ by document type and were changed in 2025; other launch countries differ again — the accountant confirms each). Name and address kept only on those records, visible to finance staff only |
+| D4 | A deleted account's messages | Bodies the person wrote become "Message deleted"; the other party keeps the thread, attributed to "Deleted account" |
+| D5 | A deleted account's reviews | **Default: delete the comment text; keep the star rating** in the provider's average without an author. Keeping the text needs a documented legitimate-interest balancing test **[Lawyer]**: replacing the name does not anonymize a comment that describes a dated visit and the reviewer's pet |
+| D6 | Adoption applications | Household answers erased **6 months after the decision** and at account deletion; the outcome (status, dates, pet) kept for the shelter's record per U7 |
+| D7 | Activity log retention | **Replace "forever"** with per-category periods (B6). Needs the owner's sign-off: it reverses the 2026-11-28 decision |
+| D8 | Inactive accounts | Warning email after **3 years** without sign-in; erased 30 days later unless the person signs in |
+| D9 | Unclaimed guest accounts | Erased **90 days** after their last booking or visit ends, if never claimed |
+| D10 | Notifications | Deleted after **12 months** |
+| D11 | Export format | Access: a readable HTML summary + JSON of everything. Portability: JSON of the data the person provided (B4) |
+| D12 | Processors and regions | All hosting, database, backups and email in the EU/EEA where available; every processor documented per Part B5 |
+| D13 | Marketing email | **None for now.** If added: separate opt-in, off by default |
+| D14 | Backups | Encrypted, EU/EEA, **35 days** maximum (30 days of daily backups plus the point-in-time window), isolated from production credentials; deletions replayed on restore (Phase 5) |
+| D15 | Privacy request records | Kept **3 years** after the request is closed, to show how it was answered **[Lawyer]** |
+| D16 | Minimum age | **18** for an account (contracts and payments); confirmed by a checkbox at signup and guest booking. Under-18s directed elsewhere **[Lawyer]** for each country's age rules |
+| D17 | Owner coordinates | Stored rounded to about 1 km; search does not need more |
+
+### B4. Access (Art. 15) and portability (Art. 20) are different [Lawyer]
+
+- **Access** gives the person a copy of **all** personal data held about
+  them, plus the purposes, recipients, retention and source (Art. 15(1)–(3)).
+  It is limited only where it would adversely affect other people's rights
+  (15(4)) — the other party's private notes, other people's contact details.
+- **Portability** covers only data the person **provided** (directly, or by
+  using the service), processed by **consent or contract**, by automated
+  means, in a machine-readable format (Art. 20). It does not cover data
+  Leash derived (ratings computed, activity summaries), staff notes, or
+  processing on legitimate interest.
+- The app offers both from the same request screen, as separate outputs
+  (Phase 4).
+
+### B5. International transfers and processors [Lawyer; most cells unknown today]
+
+EU hosting does not mean every processing and access stays in the EU/EEA:
+processors have subprocessors, and support access from elsewhere is a
+transfer. Standard contractual clauses are one mechanism, not always needed
+(adequacy decisions, including the EU–US Data Privacy Framework for
+certified companies) and not always enough (a transfer impact assessment
+and supplementary measures may be needed). The lawyer validates each row.
+
+| Recipient | Purpose | Data sent | Region | Subprocessors | Remote access | DPA | Transfer mechanism | TIA |
+|---|---|---|---|---|---|---|---|---|
+| Host (API, web) | P1–P16 | everything | **U1** | **U1** | **U5** | to sign | none if EEA-only | if access outside EEA |
+| Database + backups | all | everything | **U1** | **U1** | **U5** | to sign | as above | as above |
+| Resend | P10 | recipient email, message text | **U2** (EU sending region available — verify) | **U2** | — | to accept | if US entity: DPF/SCCs **[Lawyer]** | **[Lawyer]** |
+| Stripe | P6 | name, email, user id (`StripeProviders.cs`), payment data | Stripe's EU entity **U3**; US group transfers | Stripe's published list | — | Stripe DPA | DPF/SCCs **[Lawyer]** | **[Lawyer]** |
+| Google sign-in | P1 | sign-in request; receives name, email, Google id | Google global | Google's list | — | n/a (independent controller) | disclosure **[Lawyer]** | — |
+| Google Fonts, Unsplash | (none needed) | visitor IP | US | — | — | none | **removed in Phase 1** | — |
+| Development and support team | maintenance | whatever they access | **U5** | — | **U5** | staff/contractor terms | if outside EEA: mechanism **[Lawyer]** | **[Lawyer]** |
+| Carrier (store delivery) | P5 | shipping details | **[Assumption]** — not integrated in code | — | — | — | — | — |
+
+### B6. Retention by log category [Proposed; Client + Lawyer]
+
+**Does a row stay personal after its IP is removed? Yes.** `actorUserId` and
+`subjectUserId` point to accounts; `requestId` links to the request log for
+30 days; `metadata` and `summary` can hold prices, dates, pet names and
+other details that single a person out. Even after an erasure the id still
+links to retained financial records. So each category needs a period and a
+written reason; "forever" needs a documented justification, and none is
+proposed here.
+
+| Category | Examples | Current | Proposed | Reason |
+|---|---|---|---|---|
+| Security events | sign-in, sign-out, password reset, email verified, Google linked | activity, forever | **12 months**, IP cleared at 90 days | investigate account takeover and abuse |
+| General user activity | bookings, visits, pets, messages sent, reviews, orders placed | activity, forever | **24 months**, then the month partition dropped | support and dispute history |
+| Administrative actions | `admin.*` activity, `admin_audit_log` | forever | **6 years** **[Lawyer]**, summaries without emails or names (G3) | accountability for staff actions |
+| Financial audit records | orders, order events, payments, refunds, subscriptions | kept | **D3** per document | legal retention |
+| API request log | every call | 30 days | **30 days** (keep) | security and reliability |
+| Error log | errors and crashes | 90 days | **90 days** (keep; review to 30 once stable) | fixing faults that recur slowly |
+| Hourly API summaries | counts per route, no person | 13 months | 13 months (keep) | no personal data |
+| Webhook payloads | Stripe events | 90 days, one instance | **30 days**, every deployment (G16) | replay window |
+
+---
+
+## Part C — the personal data map
+
+### C1. Four kinds of record
+
+Erasure treats a record differently depending on whose it is:
+
+1. **Account-owner data** — only about the person (their profile, pets,
+   notifications). **Deleted** or scrubbed.
+2. **Shared operational records** — a booking, a visit, a message thread:
+   the other party needs them to run or account for their service.
+   **Kept, with the erased person pseudonymized** ("Deleted account") and
+   their own free text removed, for a limited period.
+3. **Legally retained financial records** — orders, invoices, payments,
+   refunds. **Kept for D3**, restricted to finance staff, then erased.
+4. **Records involving other people's rights** — reviews about a provider,
+   a vet's clinical notes, a shelter's adoption decision. **Decided per
+   record type** (C3), by balancing the erased person's rights against the
+   other party's.
+
+### C2. Where personal data lives — beyond PostgreSQL
+
+| Location | What | Covered by | Erasure | Retention |
+|---|---|---|---|---|
+| PostgreSQL tables | C3 | schema coverage test (Phase 0) | C3 rules | C3 / B6 |
+| **Backups and point-in-time logs** | copies of everything | Phase 5 deletion register + restore gate | expire (D14); replayed on restore | D14 |
+| **Emails sent** | recipient, text with names and links | Resend records **U2** | cannot recall sent mail; Resend logs per its retention | Resend setting **U2** |
+| **Reset and verification links** | in emails and (Development only) responses | tokens hashed in DB; `LogMailer` locked down (Phase 1) | tokens deleted on use/expiry | token expiry |
+| **Application logs** (stdout, `ILogger`) | messages; errors also captured to DB | IIS `stdoutLogEnabled="false"` [Confirmed]; host logs **U8** | expire | **U8**, ≤ 30 days proposed |
+| **Infrastructure logs** (proxy, tunnel, host) | IPs, URLs | **U8** | expire | ≤ 30 days proposed |
+| **Stripe** | customer (name, email, user id), payments | Stripe dashboard/API | delete customer when D3 allows (Phase 3 outbox) | Stripe's own duties |
+| **Google** | sign-in events | Google | not Leash's to erase | — |
+| **Browser storage** | cart (`localStorage`), session cookie | `store/cart.ts`, `AuthSetup.cs` | cleared on sign-out (cookie); cart local only | cookie 30 days |
+| **Generated exports** (Phase 4) | full copy of a person's data | export store | deleted after 7 days | 7 days |
+| **Temporary files** | none today [Confirmed: no temp-file code] | Phase 0 check for new ones | — | — |
+| **Uploads / object storage** | none today [Confirmed]; images are links (G6) | Phase 1 decision | — | — |
+| **Staff exports outside the app** | **U9** | staff policy (Phase 6) | — | — |
+| **Cache** | none [Confirmed] | Phase 0 check | — | — |
+
+**The schema test alone is not proof.** Phase 0 adds a declared list of
+external locations (above) to `PersonalDataMap`, a test that every
+configured integration has an entry, and a release checklist for what no
+test can see (backups, host logs, staff practice).
+
+### C3. Tables — what export, erasure and retention do
+
+**Bold** = changed by this plan. Free text is marked ✎: it may name other
+people or reveal health, so it is never kept "anonymized" by default.
+
+| Table | Kind | Personal data | Export | Erase on deletion | Why |
+|---|---|---|---|---|---|
+| `users` | 1 | name, email, phone, avatar link, city/state, coordinates, Google id, Stripe id, last sign-in; `suspendedReason` ✎ | access + portability (no hash) | scrub (as today) **+ `suspendedReason`** | account-owner data |
+| `pets` | 1 | name, breed, dob, weight, photo link, allergies, medications ✎, behaviour ✎ and feeding ✎ notes, **vet name and phone (a third party)** | access + portability | **delete**, except pets in an active adoption | owner's data |
+| `medical_records` | 4 | the pet's history, title ✎, details ✎, author | access (owned pets) | **owner-entered: delete with the pet. Vet-authored: per B1/U6** — if vets are controllers with a duty to keep clinical records, detach from the deleted owner and keep for the vet's period; otherwise delete | vet's legal duty may override |
+| `bookings` | 2 | dates, pets, service, notes ✎, price, status | access + portability | **owner pseudonymized; `notes` blanked**; kept for the caretaker's records for D3, then anonymized | caretaker needs history and income record (paid offline) |
+| `vet_appointments` | 2 / 4 | dates, pet, mode, reason ✎, symptoms ✎, notes ✎, fee | access + portability | **owner pseudonymized; reason, symptoms, notes blanked unless part of the vet's clinical record (U6)** | as above; clinical record decision |
+| `messages` | 2 | body ✎, sender, read time | access (sent and received; the other party shown by display name) | **own bodies → "Message deleted"** (D4) | the other party keeps their side of the thread |
+| `reviews` | 4 | rating, comment ✎, author, subject | access (written ones) | **comment deleted, rating kept without author** (D5 default) | name removal does not anonymize free text |
+| `orders` | 3 | ship name, address, phone, instructions ✎ | access + portability | **kept (D3), finance-only; `deliveryInstructions` blanked** | legal retention |
+| `order_items`, `order_events` | 3 | what was bought; status history | access | kept with the order | legal retention |
+| `payments`, `refunds`, `subscriptions` | 3 | amounts, card brand and last four, provider ids; refund `note` ✎ / `reason` ✎ (staff) | access (no provider secrets) | **kept (D3)**; refund notes reviewed for identifying text; Stripe customer deleted via outbox when D3 allows | legal retention |
+| `adoption_applications` | 4 | household counts, home, hours alone, notes ✎, experience ✎, message ✎, decision note ✎ | access + portability | **answers and texts erased** (D6); outcome kept for the shelter per U7 | shelter's record vs applicant's privacy |
+| `adoption_listings` | 1 (shelter) | story ✎, notes ✎, city, coordinates | access (shelter) | closed and deleted with the shelter profile | shelter's own data |
+| `caretaker_profiles`, `vet_profiles`, `shelter_profiles` | 1 | bio ✎, licence number, clinic phone; shelter email, phone, address | access + portability | **deleted**, with pricing and availability; listings closed. Reviews **about** an erased provider deleted with the profile | provider's own data |
+| `pricing_entries`, `availability_days`, `vet_availability_days` | 1 | rates, open days | access | **deleted** with the profile | provider's own data |
+| `notifications` | 1 | title, body (names) | access (last 12 months) | **deleted** | account-owner data |
+| `notification_outbox` | 1 | `lastError` (may name an address) | — | **deleted** with the notification | operational |
+| `refresh_tokens` | 1 | user agent | — | **deleted** | no further use |
+| `verification_tokens` | 1 | email (`identifier`), hashed token | — | **deleted** | no further use |
+| `rate_limit_hits` | 1 | salted hash of email or IP [Confirmed] | — | left to expire with the window | already pseudonymous, minutes long |
+| `activity_events` | 2 | actor, subject, IP, metadata, summary (may hold user-entered words) | access (own rows; other parties by display name; no other person's IP) | **IP cleared (as today) + user-entered literals in summaries replaced**; rows then follow B6 | operational history for a limited time |
+| `admin_audit_log` | 2 | actor, target, IP, summary, metadata (staff `note`, `reason`) ✎ | — (staff record; on request, the parts about the person per 15(4)) | **summaries rewritten without email or name (G3)**; rows follow B6 | accountability |
+| `api_requests` | 2 | user id, IP, user agent, path, query (redacted) | access on request (DSAR) | left to expire (30 days) | short, security |
+| `error_events` | 2 | user id, IP, user agent, scrubbed message ✎ | access on request | left to expire (90 days) | short, reliability |
+| `error_groups` | — | `resolvedBy` (staff id) | — | — | staff record |
+| `webhook_events` | 3 | Stripe payloads (email, address, last four) | — | left to expire (B6: 30 days) | short, replay only |
+| `system_settings` | — | `updatedBy` (staff id) | — | — | staff record |
+| `plans`, `products` | — | none | — | — | not personal |
+| `api_stats_hourly` | — | none | — | — | aggregates |
+
+### C4. The map's model — illustrative only, not implemented
+
+```csharp
+// Illustrative. Phase 0 decides the final shape.
+enum DataClass {
+    NotPersonal,          // catalogue, plans, aggregates
+    Personal,             // ordinary personal data
+    SpecialCategory,      // GDPR Art. 9 (health of a person, etc.) — rare here, mostly incidental in free text
+    CriminalOffence,      // GDPR Art. 10 (background checks, if any)
+    Credential,           // password hashes, token hashes — never exported
+    ConfidentialBusiness  // not personal (prices, provider ids at Stripe) but restricted
+}
+enum RecordKind { AccountOwner, SharedOperational, LegalFinancial, OthersRights, NotApplicable }
+enum ExportRule { None, Access, AccessAndPortability }
+enum ErasureRule { Delete, Scrub, Blank, Pseudonymize, RetainLegal, ExpireOnly, NotApplicable }
+
+record DataLocation(string System, string Name);   // ("postgres", "pets.behaviorNotes"), ("stripe", "customer"), ("backups", "daily")
+
+record PersonalDataRule(
+    DataLocation Location,
+    DataClass Class,
+    RecordKind Kind,
+    string[] Purposes,             // "P4"
+    string LegalBasis,             // "6(1)(b)" — provisional until approved
+    string[] Subjects,             // "owner", "vet", "third party"
+    bool FreeText,                 // ✎ — never treated as anonymous
+    ExportRule Export,
+    ErasureRule Erasure,
+    string Retention,              // "account life", "B6:security", "D3:invoice"
+    string? LegalRetentionException,
+    string Owner,                  // the module or team responsible
+    string? Processor);            // "Resend", "Stripe", null
+```
+
+---
+
+## Part D — the phases
+
+Estimates: **S** under a day, **M** one to two days, **L** three to five
+days, **L+** more than a week. They cover building, tests, walk and docs in
+this codebase; they exclude the lawyer's and accountant's time.
+
+| Phase | Was | Now | Why it changed |
+|---|---|---|---|
+| 0 Inventory and guardrails | S–M | **M** | non-database locations, purposes, roles, DPIA screening |
+| 1 Third-party leaks, safe defaults | S | **S–M** | user-supplied image links (G6), CSP |
+| 2 Notices, acceptances and consents | M | **M** | separate records for terms, notice, consent |
+| 3 Erasure | L | **L+** | durable, resumable jobs; shared-record rules; verification |
+| 4 Rights workflow | M | **L** | DSAR register, rectification, restriction, objection |
+| 5 Retention, backups, tombstones | M | **M–L** | deletion register outside the database, restore gate, drill |
+| 6 Security and operations | S–M | **M** | transfers, staff read auditing, breach procedure and drill |
+| 7 Walk and sign-off | S | **S–M** | restore drill and load test included |
+
+Dependencies: 0 first. 1 can run alongside 0. 2 needs the lawyer's notice
+and terms (drafts are enough to build). 3 needs 0 and decisions D1–D6. 4
+needs 0 and the restriction state from 3. 5 needs 3 and U1 (backup system).
+6 needs U1–U5. 7 last.
+
+---
+
+### Phase 0 — inventory and guardrails · M · no behaviour change
+
+1. **Objective.** One authoritative map of every personal-data location,
+   enforced by tests, so no later change can silently skip export, erasure
+   or retention (G20).
+2. **Scope.** All tables and columns; the external locations of C2;
+   purposes (B2) and roles (B1) as references; DPIA screening.
+3. **Tasks.** Build `PersonalDataMap` (C4) in `Leash.Core/Privacy/` with a
+   rule for every column and every external location. Investigate U4, U8,
+   U9 and record the answers. Write the DPIA **screening** (location data,
+   possible Art. 10 data, monitoring of users, scale) for the lawyer to
+   decide whether a full DPIA is required. Generate
+   `docs/personal-data.md` (records-of-processing draft) from the map.
+4. **Database.** None.
+5. **API.** None.
+6. **Frontend.** None.
+7. **Security.** The map and generated documents hold no personal data.
+8. **Tests.** `PersonalDataCoverageTests`: every column in
+   `information_schema` of the test database has a rule (fails otherwise);
+   every rule names an existing column (no stale rules); every free-text
+   column is `FreeText`; every configured integration section
+   (`Email:*`, `Payments:*`, `Auth:Google:*`, any new `HttpClient` base
+   address) has an external-location rule; no `Credential` column is
+   exportable.
+9. **Walk.** Review the generated document with the client.
+10. **Acceptance.** All tests pass; adding a column or an integration
+    without a rule fails the build; DPIA screening delivered.
+11. **Dependencies.** None. Decisions are referenced, not required.
+
+### Phase 1 — third-party leaks and safe defaults · S–M
+
+1. **Objective.** No visitor data reaches a third party without need.
+2. **Scope.** G5, G6, G11, U2.
+3. **Tasks.** Serve fonts from `web/public/fonts/` and remove the Google
+   Fonts link. Replace Unsplash images in the SPA and seed with files we
+   serve. Decide user images (G6): **[Default]** accept only images from
+   Leash's own hosts (the seeded set) until an upload service exists; a
+   pasted foreign link is refused with a clear message. Load Stripe.js only
+   on checkout. Outside Development, refuse to start without a real mailer
+   (as `Payments:Provider=stripe` refuses without a key); in Development log
+   recipient and subject only. Set Resend's EU region (U2). Add a
+   Content-Security-Policy listing only our hosts and Stripe.
+4. **Database.** None (existing foreign image links in data are rewritten by
+   a one-off script if any exist outside the seed **[Assumption]**).
+5. **API.** Validators for `photoUrl`/`avatarUrl` restrict hosts.
+6. **Frontend.** Fonts, images, CSP meta or header.
+7. **Security.** CSP blocks unlisted script and image hosts.
+8. **Tests.** Validator tests for image hosts; a test that no
+   `images.unsplash.com`/`fonts.googleapis.com` remain in `web/` or the seed;
+   mailer refuses in Production without a key.
+9. **Walk.** Headless load of every public page recording network
+   requests: only our hosts, and Stripe on checkout.
+10. **Acceptance.** As tested; walk shows no third-party requests.
+11. **Dependencies.** U2; client approval of the image rule.
+
+### Phase 2 — notices, acceptances and consents · M
+
+1. **Objective.** Record what each person was told and agreed to, keeping
+   **terms acceptance**, **privacy notice acknowledgement** and **consent**
+   apart. Acknowledging the notice is **not** consent to processing.
+2. **Scope.** G7, G14, D13, D16.
+3. **Tasks.** Version legal documents; record acceptance and
+   acknowledgement at signup, guest booking and Google sign-in, in the same
+   transaction as the account; prompt existing users once when a version
+   changes (terms: accept to continue; notice: shown and acknowledged);
+   age confirmation (D16); consent records ready for future optional
+   purposes (P17, P18), withdrawable as easily as given.
+4. **Database** (change script; final names in the phase):
+
+   | Table | Columns |
+   |---|---|
+   | `legal_documents` | id, kind (`terms` \| `privacy_notice`), version, publishedAt, url or text |
+   | `terms_acceptances` | userId, documentId, version, acceptedAt, source (`signup_web`, `guest`, `google`, `reprompt`, `ios`, `android`) |
+   | `notice_acknowledgements` | userId, documentId, version, shownAt, acknowledgedAt, source |
+   | `consents` | userId, purpose (`marketing_email`, …), documentVersion, grantedAt, source, withdrawnAt, withdrawalSource |
+
+   No IP stored with these (not needed to prove the record).
+5. **API.** Current documents (public); acceptance and acknowledgement
+   during signup; `GET/PUT /me/consents` (grant, withdraw); admin: publish
+   a version (audited).
+6. **Frontend.** Signup and guest checkboxes (terms, age), notice link;
+   one-time update screen; Privacy notice and Cookies pages; "Your data"
+   settings with consents.
+7. **Security.** Only the person changes their consents; staff can view,
+   not change; publishing is admin-only and audited.
+8. **Tests.** Every account created has acceptance + acknowledgement rows;
+   no signup without age confirmation; a new version prompts once; consent
+   withdrawal recorded and honoured; no code treats acknowledgement as
+   consent.
+9. **Walk.** Sign up (web, guest, Google), publish a version, see the
+   prompt, grant and withdraw a test consent.
+10. **Acceptance.** As tested; the records are separate and complete.
+11. **Dependencies.** Lawyer's draft notice and terms; D13, D16.
+
+### Phase 3 — erasure, resumable and verified · L+
+
+1. **Objective.** Erase a person's data everywhere the map says, safely for
+   large histories, without ever reporting success that did not happen.
+2. **Scope.** G1, G2, G3; C3 rules; Stripe customer; admin and
+   self-service paths.
+3. **Tasks** — the workflow:
+   1. **Receive and validate** the request (self-service, admin, or
+      support on a verified DSAR).
+   2. **Authenticate**: password or a sign-in within the last 10 minutes
+      (self-service); identity verified in the DSAR record (support).
+   3. **Restrict at once**: sessions revoked, account status
+      `restricted_for_erasure`, hidden from search, profile and listings
+      withdrawn, no new bookings — in one short transaction.
+   4. **Create a durable `erasure_jobs` row** with the planned steps
+      (one per map rule), `dueAt` (D1), and status `scheduled`.
+   5. **Process in bounded batches**: each step updates at most N rows per
+      transaction (by index, e.g. 1,000), records its progress, and commits.
+      No single transaction spans the whole history.
+   6. **Track progress** per step: rows done, last key, attempts, error.
+   7. **Retry safely**: every step is **idempotent** — it only changes rows
+      that still hold the data (`WHERE body <> 'Message deleted'`), so a
+      re-run after a crash continues where it stopped. Backoff on failure.
+   8. **External operations through an outbox** (Stripe customer deletion
+      when D3 allows, confirmation email to the address captured at request
+      time and dropped after sending), each idempotent with a provider key.
+   9. **Verify**: a final step queries every map location for the person's
+      id, email and name and fails if anything the rules say must go is
+      still there.
+   10. **Mark complete only after verification and all external steps
+       succeed.** A provider outage leaves the job `pending_external`; the
+       person sees "Your data in Leash is erased; removal from our payment
+       provider is in progress", never "complete". Repeated failure raises
+       an error in the Errors tab and an admin task.
+   Rewrite audit summaries without emails (G3) — new rows and existing
+   ones. Admin deletion uses the same pipeline with no window.
+4. **Database.** `erasure_jobs` (id, userId, requestedBy, source, requestedAt,
+   dueAt, status, completedAt) and `erasure_steps` (jobId, rule, status,
+   rowsDone, lastKey, attempts, lastError); new `users.status` values; a
+   one-off rewrite of existing audit summaries.
+5. **API.** `POST /me/erasure` (with D2 blockers as 409 with a list),
+   `DELETE /me/erasure` (cancel within the window), `GET /me/erasure`
+   (status); admin endpoints reuse the job.
+6. **Frontend.** "Delete my account" in "Your data": blockers, choice of
+   now or 7 days, password, status page; admin: job status per user.
+7. **Security.** Rate-limited; re-authentication; staff override needs the
+   admin role and a reason, audited; jobs never log the data they erase.
+8. **Tests.** The **everything account**: seed one person with a row in
+   every map location, erase, and assert each rule (deleted, blanked,
+   pseudonymized, retained) table by table; **kill mid-job and resume**; run
+   every step twice (idempotency); Stripe outage keeps `pending_external`
+   and never `complete`; other parties' records stay correct (booking
+   still on the caretaker's list, thread readable, ratings average right).
+9. **Walk.** As an owner with bookings, messages and a review: blocked
+   deletion, clear the blocker, delete with a window, cancel, delete now;
+   the caretaker's and vet's views afterwards; admin sees the job.
+10. **Acceptance.** Verification step passes on the everything account at
+    load-test scale (a user with 70k activity rows) in bounded batches;
+    no false "complete".
+11. **Dependencies.** Phase 0; D1–D6; B1 for vets and shelters; U6, U7.
+
+### Phase 4 — privacy rights workflow · L
+
+1. **Objective.** Handle every data-subject right through one tracked
+   workflow, with self-service where safe.
+2. **Scope.** Art. 15 (access), 16 (rectification), 17 (erasure — via
+   Phase 3), 18 (restriction), 20 (portability), 21 (objection); G4, G12.
+3. **Tasks.**
+   - **DSAR register**: every request, whatever the channel.
+   - **Access package**: all personal data per the map's `Export`, plus the
+     purposes, recipients, retention and source (B2) — HTML + JSON.
+   - **Portability file**: only `AccessAndPortability` data, JSON.
+   - **Rectification**: self-service for profile, pets and address (exists);
+     **verified email change** (confirm the new address, notify the old);
+     anything else (another party's record about them) through the register
+     with staff review.
+   - **Restriction**: an account flag that stops non-essential processing
+     and freezes the data under dispute while a request is reviewed.
+   - **Objection**: to legitimate-interest processing (P11–P14) reviewed
+     case by case; outcome recorded.
+4. **Database.** `privacy_requests`: id, userId (or contact if no account),
+   type (`access`, `portability`, `rectification`, `erasure`, `restriction`,
+   `objection`), channel, receivedAt, identityStatus (`unverified`,
+   `verified`, `failed`), dueAt (receivedAt + 1 month; extendable by 2
+   months with reason), assignedTo, status, respondedAt, outcome,
+   refusalOrExtensionReason, notes. `privacy_exports` (requestId, file,
+   expiresAt). Email-change tokens reuse `verification_tokens`.
+5. **API.** `POST /me/privacy-requests` (access, portability, restriction,
+   objection), `GET /me/privacy-requests`, `GET /me/exports/{id}` (owner
+   only, expiring); `PATCH /me/email` (two-step); staff endpoints for the
+   register.
+6. **Frontend.** "Your data": request access or portability, download,
+   change email, ask to restrict or object; admin: the register with
+   deadlines, overdue first.
+7. **Security.** Access to the register: a dedicated staff permission
+   (proposed `privacy`, beside the existing roles); every staff view and
+   download of a request or export audited; exports encrypted at rest,
+   7-day expiry, one download link per person.
+8. **Tests.** Access package contains every `Export` field of the
+   everything account and **nothing private of other people** (other
+   party's email, IP, private notes); portability contains only provided
+   data; due dates and extensions computed; email change requires both
+   confirmations; restriction blocks the processing it should.
+9. **Walk.** Each request type from a customer; staff handle them through
+   the register; an overdue request shows first.
+10. **Acceptance.** Every right has a path; deadlines tracked; exports
+    correct and isolated.
+11. **Dependencies.** Phase 0; Phase 3 (restriction state, erasure);
+    lawyer on 15(4) limits and identity checks.
+
+### Phase 5 — retention, minimization, backups and deletion tombstones · M–L
+
+1. **Objective.** Keep nothing longer than its period, and make sure a
+   restored backup can never bring an erased person back.
+2. **Scope.** B6, D6–D10, D14, D17; G8, G9, G10, G16, G17.
+3. **Tasks.**
+   - **`PrivacyRetention` job** (advisory lock, batches of 5,000, every 6
+     hours, idempotent), one rule per row of B6 and D6–D10: security
+     activity at 12 months, general activity at 24 months (drop month
+     partitions), activity IP at 90 days, refresh tokens 7 days after
+     expiry, verification tokens at expiry, notifications at 12 months,
+     adoption answers at 6 months after decision, guest accounts (D9) and
+     inactive accounts (D8, after warning) through the Phase 3 pipeline,
+     exports at 7 days, webhook payloads at 30 days, finance records' personal
+     fields after D3.
+   - **Minimization**: owner coordinates rounded (D17).
+   - **Deletion register (tombstones)**: one row per erased account —
+     `userId`, `erasedAt`, `jobId`, and, only while an external step is
+     pending, the provider reference it needs (e.g. Stripe customer id). **No
+     email, name or other personal data.** It lives **outside the main
+     database** (a separate small database or an append-only object store
+     with its own backups), so restoring the main database to an older point
+     cannot also roll back the register.
+   - **Restore gate**: a restored database starts in maintenance mode; a
+     command compares its users with the register, **replays the Phase 3
+     erasure** for every listed id that is back, and only then lets the API
+     accept traffic (the API refuses to start while a restore is
+     unreconciled).
+   - **Tombstone protection and expiry**: written by the erasure job only;
+     readable by the restore gate and admins; kept for the **backup window
+     (D14) plus 30 days**, then deleted — except an id linked to retained
+     financial records, kept id-only until those records expire.
+   - **Backup isolation**: encrypted, in the EU/EEA, separate credentials,
+     not reachable from the application, expiring per D14.
+4. **Database.** Partition-drop retention for activity; the register's own
+   store; a `restore_state` marker.
+5. **API.** None public; admin view of retention runs and the register size.
+6. **Frontend.** Admin: last retention run and counts.
+7. **Security.** Register write path limited to the erasure job; restore
+   gate requires an operator; all runs logged without personal data.
+8. **Tests.** Each retention rule with rows on both sides of its cut-off;
+   reruns change nothing; the job's run time measured on a load database;
+   **restore drill test**: back up, erase an account, restore the backup to
+   a scratch database, run the gate, assert the account is erased again
+   and the API refused traffic until then.
+9. **Walk.** A real restore on staging following the runbook.
+10. **Acceptance.** Retention runs bounded and idempotent; an erased
+    account cannot reappear after any restore within the backup window.
+11. **Dependencies.** Phase 3; U1 (backup system, point-in-time recovery);
+    D6–D10, D14, B6 approved.
+
+### Phase 6 — security, transfers and breach readiness · M
+
+1. **Objective.** Document and control who processes data where, audit
+   staff access to personal data, and be ready for a breach.
+2. **Scope.** B5, G13, G18, G19, U1–U5, U8, U9.
+3. **Tasks.**
+   - **Processor and transfer register** (`docs/processors.md`): B5
+     completed — purpose, data, region, subprocessors, remote-access
+     locations, DPA status, transfer mechanism, TIA where needed.
+   - **EU hosting checklist** in `deploy/README.md`: database, API, backups,
+     logs in the EEA; TLS and HSTS; secrets in environment variables;
+     PostgreSQL not reachable from the internet; staff access by named
+     accounts only.
+   - **Staff read auditing**: opening a person's admin page, payments,
+     memberships, a privacy request or an export writes an access record
+     (who, whose, what, when) — kept per B6 administrative actions.
+   - **Breach procedure** (`docs/breach-runbook.md`): detect, contain,
+     assess risk, decide. **Notify the supervisory authority within 72
+     hours of becoming aware, unless the breach is unlikely to result in a
+     risk** to people (Art. 33); **tell the people affected without undue
+     delay when the risk is high** (Art. 34), unless an exception applies.
+     A **breach register** records every breach, including those not
+     notified (Art. 33(5)). The request, audit and error logs answer "who
+     saw what, when".
+   - **Breach risk assessment template**: data types, volume, people, ease
+     of identification, consequences, mitigation.
+   - **Children**: forms state the service is for adults (D16); adoption
+     forms collect children's **counts** only and say not to name them.
+   - **Privacy by design**: a checklist in ARCHITECTURE for every new
+     column, integration and feature (map rule, purpose, basis, retention,
+     export, erasure, processor).
+4. **Database.** Access-record table or entries in `admin_audit_log`
+   (decided in the phase; volume measured first).
+5. **API.** Access records written by the admin read endpoints.
+6. **Frontend.** Admin: who viewed a person's data (admin role only).
+7. **Security.** Access records are append-only for staff.
+8. **Tests.** Each audited read writes one record; non-admins cannot read
+   the records.
+9. **Walk / drill.** A **tabletop breach exercise** with the client using
+   the runbook; timings recorded.
+10. **Acceptance.** Every processor documented with DPA and transfer basis
+    (or marked pending with an owner); staff reads audited; drill done.
+11. **Dependencies.** U1–U5, U8, U9; lawyer for transfers, DPIA outcome,
+    notification thresholds and the authority to notify.
+
+### Phase 7 — walk, load test and sign-off · S–M
+
+1. **Objective.** Prove the whole system end to end before production.
+2. **Scope.** Every new screen and job.
+3. **Tasks.** Walk as owner, guest, caretaker, vet, shelter, support,
+   finance, privacy staff and admin at 1280 and 390 px; erasure and export
+   on a load database (users with large histories); restore drill (Phase
+   5) on staging; update STATUS, HANDOFF, ARCHITECTURE; hand the lawyer
+   `docs/personal-data.md`, `docs/processors.md`, the retention table, the
+   DPIA screening and the breach runbook.
+4. **Database.** None.
+5. **API.** None.
+6. **Frontend.** None.
+7. **Security.** Re-run the authorization walk for every new endpoint.
+8. **Tests.** Full suite; build; lint; `verify.sh`.
+9. **Walk.** As above.
+10. **Acceptance.** Part F all true; every Part B decision resolved.
+11. **Dependencies.** Phases 0–6; signed decisions.
+
+---
+
+## Part E — rules for building it
+
+- **The map is the single source.** Export, erasure, retention and the
+  records-of-processing document all read `PersonalDataMap`; no
+  table-specific privacy code outside it.
+- **Privacy by design for every change.** A new column, integration, file
+  store or feature adds its map rule (purpose, basis, retention, export,
+  erasure, processor) in the same commit; the coverage tests enforce what
+  they can, review the rest.
+- **Erasure is restrict first, then bounded, idempotent batches;** external
+  calls only through the outbox; completion only after verification.
+- **Never hard-delete records other people rely on;** pseudonymize the
+  erased person and remove their own free text (C1).
+- **Free text is never assumed anonymous.**
+- **Logs never gain personal data to make privacy work**: jobs record ids
+  and counts, not contents; the deletion register holds no email or name.
+- **Every retention rule is time-bounded, indexed, batched, idempotent,
+  advisory-locked and measured on a load database.**
+- **Exports show the requester's data only;** other people appear by
+  display name, never by contact details or private notes.
+- **Consent is never inferred** from terms acceptance or notice
+  acknowledgement.
+- **All repository rules still hold**: authorization in the API on every
+  request, one error envelope, one transaction per multi-row write, change
+  scripts with `verify.sh`, tests first, commit as rehman427 with no
+  trailer, never push.
+
+---
+
+## Part F — acceptance checklist
+
+Production sign-off requires every line true:
+
+- [ ] Every database column is classified in `PersonalDataMap`; an unclassified column fails the build.
+- [ ] Every external store, log, backup and processor is in the map, and every configured integration has an entry.
+- [ ] Every processing purpose has a recorded legal basis, approved by the lawyer.
+- [ ] Terms acceptance, privacy-notice acknowledgement and consent are separate records; consent can be withdrawn as easily as given.
+- [ ] No public page contacts a third-party host except Stripe on checkout; user-supplied image links cannot reach foreign hosts.
+- [ ] Development mail logging cannot run in production and never logs links.
+- [ ] The access package contains all of the person's data and nothing private about anyone else; portability contains only provided data.
+- [ ] Erasure covers every applicable location, survives interruption, is idempotent, and is reported complete only after verification and external steps.
+- [ ] Shared records stay correct for the other party, with the erased person pseudonymized and their free text removed.
+- [ ] Audit and activity logs keep no email or name of an erased person.
+- [ ] A restored backup cannot bring back an erased account; the restore drill has been run on staging.
+- [ ] Every retention rule runs on schedule, in bounded batches, is idempotent, and is tested on both sides of its cut-off.
+- [ ] Every indefinite retention has a written justification (none proposed).
+- [ ] Privacy requests are tracked with due dates; overdue requests are visible; responses and refusals are recorded.
+- [ ] Staff access to personal data is authorized by role and audited, reads included.
+- [ ] International transfers are documented with mechanism and, where needed, a transfer impact assessment.
+- [ ] The breach runbook and register exist and the tabletop drill has been run.
+- [ ] The DPIA screening is complete and, if required, the DPIA is done.
+- [ ] Every Part B decision and every U-assumption is resolved before production sign-off.
