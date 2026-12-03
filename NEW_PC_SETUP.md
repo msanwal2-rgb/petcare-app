@@ -62,7 +62,7 @@ cd web && npm install  # the SPA
 ## 5. Check the machine works
 
 ```bash
-cd API && dotnet test                              # 1342 passing, ~20 min
+cd API && dotnet test                              # 1369 passing, ~20 min
 cd web && npm run build && npx oxlint src --deny-warnings
 ./db/verify.sh                                     # ✓ IDENTICAL
 ```

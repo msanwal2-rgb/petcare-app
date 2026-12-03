@@ -2,7 +2,7 @@
 
 Where the build is, and what to pick up next.
 
-Last updated: **2026-11-28**, the admin monitoring dashboard finished — Phase 5, the load test and the final walk (§3-MON), after guest booking (§3-G) and the client's dashboard round (§3-D). **Every module in the plan is built**; what remains is deploying it — see §4 and `NEXT_PROMPT.md`.
+Last updated: **2026-12-03**, GDPR Phase 0 done — the personal data map, its coverage tests, the records-of-processing draft and the DPIA screening (§3-GDPR), after the admin monitoring dashboard (§3-MON). **Every module in the plan is built**; the GDPR work (`GDPR_PLAN.md`, Phases 1–7) and deploying remain — see §4 and `NEXT_PROMPT.md`.
 
 - `REQUIREMENTS.md` — what to build
 - `BUILD_PLAN.md` — when, and the decisions
@@ -34,6 +34,7 @@ Last updated: **2026-11-28**, the admin monitoring dashboard finished — Phase 
 | — | **Publishing availability** (2026-11-08) | ✅ An editor on the vet and caretaker profile pages; the booking calendar is a real month calendar; vet booking times fixed to the owner’s zone; 14 tests. See §3-AV |
 | — | **Guest booking** (2026-11-08) | ✅ Book a caretaker or vet without an account; claim it with an emailed set-password link; every booking now checked against the published calendar on the server; 3 endpoints, 100 tests. See §3-G |
 | — | **Admin monitoring** (client, 2026-11-28) | ✅ **Done (Phases 0–5)**: schemas `006`, `007` and `008`, the partition and retention job, the trusted-proxy IP fix; the request log, the Monitoring page and the API requests page; the error log and the Errors tab; the activity log in every service's transaction, the Activity tab and the user timeline; the booking and money leaderboards and tiles; 10 endpoints; load-tested on 10M requests and 2M actions (every list read under 150 ms but one corner case at 342 ms; every chart the page offers under 300 ms). See §3-MON |
+| — | **GDPR** (client, 2026-11-28 plan) | 🟡 **Phase 0 of 8 done (2026-12-03)**: `PersonalDataMap` (474 columns, 19 external locations), 27 tests that fail the build on an unmapped column or integration, `docs/personal-data.md` and `docs/dpia-screening.md`. No behaviour change. Phases 1–7 next. See §3-GDPR |
 
 **M0 → M1 → M2 are strictly sequential, and M2 comes before anything that
 touches data.**
@@ -248,7 +249,7 @@ Shell, design system (`components/ui/`), session store, API client layer and the
 route guard are all in place. `web/src/types/index.ts` is the reference
 project's file, copied, with `PublicConfig.googleEnabled` added.
 
-### Tests — 1342 passing
+### Tests — 1369 passing
 
 | File | Covers |
 |---|---|
@@ -259,6 +260,8 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 | `ActivityEndpointTests` | Journeys over HTTP with their rows asserted (actor, capacity, subject, target, metadata): a booking request → accept → start → complete → message → review, and an owner's cancel; a visit request → confirm → reschedule → start → summary (nothing clinical stored); sign-up, verify, sign-out, sign-in, reset (a refused login and a second sign-out record nothing); a guest booking and the guest claiming the account; pets, health records, account details (field names, never values), a caretaker profile and a published calendar (days opened, closed, open); orders (placed, cancelled, an ops move) and membership (started by the system, cancelled, resumed); an adoption from application to reversal. Reads: admin only (support + finance, ops and a customer 403, anonymous 401, the user page's query included), the catalogue, names filled in, **the user filter paging through actor and subject rows once each**, every filter combined with it and with 7-row pages, the window, 400 per bad filter |
 | `TelemetryMaintenanceTests` | The monitoring tables' job (§3-MON): request days and activity months made ahead and only once (a leap day included), whole UTC days and months, stray default-partition rows moved in with their ids, request days dropped only once wholly past retention (the straddling day, the default, a hand-attached partition and activity all kept), batched retention of errors, groups, hourly rows and stray requests, retention from configuration, two runs at once, the histogram sum |
 | `ErrorLogTests` | The error log's write side (§3-MON, Phase 2): one fingerprint for one bug across ids, line numbers and async state-machine numbers, framework frames skipped, a different type/route/frame a different problem; a browser problem the same across builds (bundle hash) and browsers (Chrome/Firefox stacks); the message deciding only without a stack; the title; scrubbing emails, bearer tokens, JWTs, named secrets and long keys, and cutting long text; a flush writing occurrences and one group per problem with first/last seen and the latest title; **nothing secret stored anywhere**; a resolved problem reopening only after its resolution; an ignored one counting quietly; a full queue dropping and counting |
+| `PersonalDataCoverageTests` | The GDPR guardrail (§3-GDPR, Phase 0): **every column in the test database's `information_schema` has a rule in `PersonalDataMap`** (partitions excluded), no rule names a missing column, one rule per location, each shape fits its column's type, free text flagged, no credential or hash exportable, rules consistent (personal data has an erasure answer; portability only on contract or consent), only the plan's purposes and decisions referenced, Art. 9 / Art. 10 / credentials / confidential business kept distinct, every personal rule provisional; **every integration found in the source** (`Email:*`, `Payments:*`, `Auth:Google:*`, HTTP clients, absolute hosts in API and web, cookies, browser storage, every web dependency) has an external location and none is stale. **Each check has a proof test** that breaks a copy of the map and asserts the check reports exactly that |
+| `PersonalDataDocumentTests` | `docs/personal-data.md` equals the map's rendering (`UPDATE_PRIVACY_DOCS=1` rewrites it); it names every column, location, purpose and decision; deterministic, no personal data in it |
 | `ErrorMonitoringTests` | The Errors tab's service: admin only (customer and support/finance refused) for list, detail and status; the list last seen first and filtered by status, origin, text and window; paging without gaps; a problem's occurrences newest first and paged, users hit, the user joined; unknown → not found; resolve / reopen / ignore stamped and **audited in the same transaction** with actor and IP; the same status again changing and auditing nothing |
 | `ErrorEndpointTests` | Over HTTP: an unhandled exception a 500 **in the envelope** with `requestId` and nothing internal, **recorded exactly once**, against its route template and user, the request log holding the same 500; what an exception says scrubbed; each crash of one bug one problem; an error a background job logs recorded as `job` (a warning is not); a browser crash accepted (202), filed under its page template with the query redacted, with the user when signed in, 400 per bad field, 429 after 30; the Errors routes 401/403 (customer, support/finance), the wire shapes, resolve over PATCH, 404 for an unknown problem, 400 for a bad status or filter |
 | `MonitoringServiceTests` | The monitoring reads (§3-MON, Phase 1): admin only (customer, ops, support + finance refused, naming the role); the request log newest first and paged without gaps across shared timestamps, every filter and the window, the caller joined in, the default last day, the total capped at 10,000; the series bucket chosen by span (5 min / 1 h / 1 d), success and failure split, quiet buckets as zeros, the previous span, 5-minute points from the raw rows; the source filter; routes ranked with failures and latency; the p95 estimate and its buckets; a full queue dropping and counting; a flush adding to the hourly summary rather than replacing it |
@@ -304,6 +307,66 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 | `AuthEndpointTests` | REQUIREMENTS §3.4 acceptance over HTTP, rate limits, revocation |
 | `UserEndpointTests` | The two projections, self-only patching, the privilege boundary |
 | `MobileTokenTests` | Dual auth, rotation, replay detection |
+
+---
+
+## 3-GDPR. GDPR (client, plan 2026-11-28) — Phase 0 done
+
+The brief is **`GDPR_PLAN.md`**: where things stand (Part A, gaps G1–G22),
+the decisions the client, lawyer and accountant must make (Part B), the
+personal data map (Part C), eight phases (Part D), and the acceptance
+checklist (Part F). Built on branch `gdpr/phase-0`.
+
+| | Phase | |
+|---|---|---|
+| **0** | Inventory and guardrails — the map, coverage tests, records-of-processing draft, DPIA screening | ✅ **2026-12-03** |
+| 1 | Third-party leaks and safe defaults (fonts, images, user image hosts, mailer, CSP; G21 tokens in URLs) | next — can start now |
+| 2 | Notices, acceptances and consents | needs the lawyer's draft notice and terms |
+| 3 | Erasure, resumable and verified | needs D1–D6, B1, U6, U7 |
+| 4 | Privacy rights workflow | after 3 |
+| 5 | Retention, backups, deletion tombstones | after 3; needs U1 |
+| 6 | Security, transfers, breach readiness | needs U1–U5, U8, U9 |
+| 7 | Walk, load test, sign-off | last |
+
+### Phase 0 — what landed
+
+- **`API/src/Leash.Core/Privacy/`** — `PersonalDataMap`: one rule for each
+  of the **474 columns in 37 tables** (in schema order) and **19 locations
+  outside PostgreSQL** (backups, Resend, emailed links, app and
+  infrastructure logs, Stripe, Stripe.js, Google sign-in, Google Fonts,
+  Unsplash, user-typed image hosts, the session cookie, the cart in
+  `localStorage`, exports, staff exports, and "none" entries for temp files,
+  uploads and cache). Each rule: class (personal / Art. 9 / Art. 10 /
+  credential / confidential business / not personal), shape, record kind,
+  purposes (B2), subjects, export (none / access / access + portability),
+  erasure, retention, owner, processor, the decisions it waits on (every one
+  open, so every personal rule is **provisional**), and what free text may
+  contain. Plain data — nothing in the running app reads it yet; Phases 3–5
+  will.
+- **`PersonalDataCoverageTests`** (24) and **`PersonalDataDocumentTests`**
+  (3): an unmapped column, a stale rule, a shape that does not fit the type,
+  unflagged free text, an exportable credential, an unknown purpose, or an
+  integration in the source with no external location — `Email:*`,
+  `Payments:*`, `Auth:Google:*`, `AddHttpClient`, an absolute host in the API
+  or web app, a cookie, a browser storage key, **any new web dependency** —
+  fails the build. Each check has a proof test that breaks a copy of the map.
+  `docs/personal-data.md` must equal the map's rendering.
+- **`docs/personal-data.md`** (generated; regenerate with
+  `UPDATE_PRIVACY_DOCS=1 dotnet test --filter PersonalData` in `API/`) and
+  **`docs/dpia-screening.md`** (hand-written), both provisional, for the
+  client's lawyer.
+- **Found, recorded, not fixed** (Phase 0 changes no behaviour):
+  **G21** — reset, verification and set-password tokens travel in URL query
+  strings, so IIS access logs and browser history record working sign-ins;
+  **G22** — the background-check action keeps a free-text staff note forever
+  in the audit log. Both in `GDPR_PLAN.md` A2, proposed for Phases 1 and 6.
+- **U4, U8, U9** checked in the code (`GDPR_PLAN.md` A4): no check vendor,
+  only a hand-set status and a note; IIS W3C logs on by default and never
+  deleted; no export feature in the app. The owner's answers are open.
+
+**The rule from now on** (ARCHITECTURE §2, step 1b): a new column,
+integration, cookie, browser store or web package adds its map rule in the
+same commit.
 
 ---
 
@@ -1460,6 +1523,7 @@ because §4 requires the set ported in full, together, and reviewed once.
 | ❓ | **R7 — who may override the live-engagement refusal.** Built as the reference: the shelter, explicitly, after the dashboard names what is in the way; and any live booking or vet appointment refuses, not only boarding. If R7's "staff override" meant support staff only, it is a check in `AdoptionTransferService.CompleteAsync` and a button in the console. §3-M10 has the reasoning |
 | ❓ | **Four reference-screen gaps in adoption, left as the reference has them** (§3-M10; confirmed 2026-10-18 that the reference has every one — routes with no screen calling them, no paid-fee field, the same buttons, the same available-only search): no screen to create, publish or edit a listing, or to reverse an adoption (the API does all of it); the applicant's page cannot show that the fee is paid (would need `paymentStatus` on the applicant's view of an application — an API change); "Approve" offered on a brand-new application (always a 409) and "Decline" hidden once approved; "Not yet listed" includes animals whose listing is pending. The client chooses in `NEXT_PROMPT.md` §1 (D2) |
 | ✅ | **Monitoring is done** (§3-MON, Phases 0–5): requests, errors, business activity and the booking and money leaderboards are recorded and shown, load-tested on 10M requests and 2M actions, and walked as admin, other staff and a customer. On a server: apply `008` (`deploy/README.md`, Database), then redeploy |
+| 🟡 | **GDPR: Phase 0 done, Phases 1–7 to build** (§3-GDPR, `GDPR_PLAN.md`). Waiting on people, not code: the owner's answers to **U4** (who runs caretaker background checks, what is kept), **U8** (IIS access logs on the review PC, tunnel logs) and **U9** (staff exports, who holds database credentials); the client's **D1–D17**; the lawyer's review of `docs/personal-data.md` (legal bases, all provisional) and `docs/dpia-screening.md` (DPIA or a reasoned decision not to). Found in Phase 0 and **not fixed yet**: **G21** — reset/verification tokens in URL query strings reach access logs; **G22** — the background-check note kept forever. **A new column, integration, cookie, browser store or web package now needs its map rule in the same commit**, or `PersonalDataCoverageTests` fails |
 | ⚠ | **`npm audit --audit-level=high` fails on two findings that predate §3-MON**: `vite` 8.3.0 (fixed in a patch release, `npm audit fix`) and `zod` 3.x (fixed only in 4.x, a breaking upgrade for the forms). CI runs that audit, so the next push fails there until they are dealt with. Not changed: the zod upgrade wants its own pass over every form schema |
 | ⚠ | **No payment has ever gone through Stripe — in this build or in the reference.** Checked 2026-10-18: the reference had real Stripe code but ran `LEASH_PAYMENTS=demo` with no keys; this build is the same (`Payments:Provider` unset → demo, no keys, the publishable key empty in `config.js`). Orders, Leash Plus, the adoption fee, refunds and the webhook are tested with fakes and Stripe.net's signature check only. Going live is configuration (`deploy/README.md` §4) plus a test-mode purchase of each kind — `NEXT_PROMPT.md` §3 A |
 ---

@@ -102,6 +102,37 @@ while both look correct.
 > has run: copy `petapp.sql` over it and remove those scripts, in one commit.
 > Never edit it by hand.
 
+### Step 1b — Privacy by design: the map rule, in the same commit
+
+**Every new column, integration, cookie, browser store, web package or
+feature that holds personal data adds its rule to `PersonalDataMap`
+(`Leash.Core/Privacy/`) in the same commit** (GDPR_PLAN.md Part E; STATUS
+§3-GDPR). Export, erasure, retention and the records-of-processing document
+read the map; a location it does not know about is one that a deletion would
+miss and an access request would leave out.
+
+- **A column**: a `.C("column", Shape…)` line in its table, in schema order —
+  class, shape, and any export, erasure, retention or purpose that differs
+  from the table's. Prose is `S.FreeText`, a document `S.Json`. A hash or
+  token is `S.Secret` and never exported.
+- **A new table**: a `new TableRules(…)` with its record kind, owner,
+  purposes (`Purposes.P…`), subjects, export, erasure and retention.
+- **Something outside PostgreSQL** — a provider, an SDK, a config section, a
+  cookie, a `localStorage` key, a log or file store: an entry in
+  `PersonalDataMap.External` whose `Triggers` name what the code uses
+  (`config:Email:ResendApiKey`, `host:api.resend.com`, `cookie:leash.session`,
+  `storage:leash-cart`, `package:@stripe/stripe-js`). A web package that
+  sends nothing goes in `WebPackagesThatSendNothing` — after checking.
+- Then regenerate the document: from `API/`,
+  `UPDATE_PRIVACY_DOCS=1 dotnet test --filter PersonalData`, and commit
+  `docs/personal-data.md`.
+
+For each, answer the plan's checklist: purpose and legal basis, retention,
+what an access and a portability request return, what erasure does, and
+which processor holds it. `PersonalDataCoverageTests` enforces what a test
+can see — an unmapped column or integration fails the build, naming it; the
+rest is review.
+
 ### Step 2 — Entity and DTOs
 
 `Leash.Core/Models/Entities/<Name>Entity.cs` — a **mutable class with a
@@ -428,7 +459,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1342 tests, ~10–20m
+cd API && dotnet test          # 1369 tests, ~10–20m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL
@@ -548,3 +579,9 @@ Anything damaging if published goes in an environment variable, not in a file.
     (`SummedHistogram`, with `SummaryMemory`'s transaction-local
     `work_mem`); and give a new log filter an index, or time it on a load
     database first — never drop the time window to make it fast.
+17. **A column or integration without a privacy map rule fails the build**
+    (`PersonalDataCoverageTests`, §2 step 1b). The message names what is
+    missing; add the rule, regenerate `docs/personal-data.md`, commit both
+    with the change. A column whose name sounds like prose (`reason`,
+    `notes`, `title`) but holds a code needs `structuredBecause:` on its
+    rule.

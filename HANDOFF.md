@@ -1,10 +1,75 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), and on **2026-11-28** when the admin monitoring dashboard was finished (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), and on **2026-12-03** when GDPR Phase 0 was done (§0).
 
 ---
 
-## 0. The 2026-11-28 session — read this first
+## 0. The 2026-12-03 session — GDPR Phase 0 — read this first
+
+**The GDPR work has started.** The brief is `GDPR_PLAN.md` (eight phases,
+0–7); STATUS §3-GDPR has the phase table. **Phase 0 — inventory and
+guardrails — is done**, on branch **`gdpr/phase-0`** (one commit, rehman427,
+no trailer, not pushed; the owner merges it into `main_newDev`). It was built
+on a second PC (`NEW_PC_SETUP.md`), which has **PostgreSQL 19** at
+`C:\Program Files\PostgreSQL\19\bin` rather than 18 — `verify.sh` is
+unaffected (it diffs two dumps from the same `pg_dump`), but regenerate
+`petapp.sql` for a schema change on a PostgreSQL 18 machine, so its header
+keeps matching CI.
+
+**What landed** (no behaviour change — no schema, no endpoint, nothing the
+running app reads):
+
+- `API/src/Leash.Core/Privacy/` — **`PersonalDataMap`**: a rule for each of
+  the 474 columns in 37 tables and 19 locations outside PostgreSQL;
+  purposes (`Purposes.P1`…`P18`) and decisions (`Decisions.D1`…, `U1`…`U9`)
+  as typed references; the checks (`PersonalDataChecks`) and the document
+  renderer (`PersonalDataDocument`).
+- `PersonalDataCoverageTests` (24) + `PersonalDataDocumentTests` (3) — **1369
+  tests now**. They fail on an unmapped column, a stale rule, unflagged free
+  text, an exportable credential, or an integration in the source with no
+  external location (config keys, HTTP clients, hosts, cookies, browser
+  storage, **any new web dependency**). Each check has a proof test.
+- `docs/personal-data.md` (generated) and `docs/dpia-screening.md` — both
+  provisional, for the client's lawyer.
+- `GDPR_PLAN.md`: Phase 0 marked done with what landed and the revised
+  assumptions; **G21** (tokens in URL query strings) and **G22** (the
+  background-check note kept forever) added to A2, not fixed; U4, U8, U9
+  findings in A4.
+
+**Open, waiting on people:** the owner's answers to U4, U8, U9 (GDPR_PLAN.md
+A4 says exactly what to ask); the client's D1–D17; the lawyer's review of the
+two documents.
+
+**Next: Phase 1** (third-party leaks and safe defaults) — it needs nothing
+from anyone but the client's OK on the image rule, and it should also take
+G21.
+
+**Traps from Phase 0:**
+
+- **A new column, integration, cookie, browser store or web package needs
+  its map rule in the same commit** (ARCHITECTURE §2, step 1b). The failure
+  message names what is missing. Add the rule in schema column order — a
+  test pins the order.
+- **After changing the map, regenerate the document**: from `API/`,
+  `UPDATE_PRIVACY_DOCS=1 dotnet test --filter PersonalData`, and commit
+  `docs/personal-data.md` with the change. In Git Bash the variable prefix
+  works as written; in PowerShell set `$env:UPDATE_PRIVACY_DOCS = '1'` first
+  and remove it after.
+- **The integration scan reads the source, skipping comment lines** and
+  `Leash.Core/Privacy/` itself. A URL in a string literal counts even if it
+  is never fetched — add it to `HostsNeverContacted` only when it truly is
+  never contacted (an XML namespace, a reserved example domain).
+- **The free-text check works by column name.** A column called `reason`,
+  `notes`, `title`… that really holds a code needs
+  `structuredBecause: "why"` on its rule (`refunds.reason` is the example).
+- **Static fields across a partial class initialise in no promised order** —
+  the map's lists are `Lazy`; keep them that way.
+- **Python is not installed on this PC**; Git Bash `sed`/`awk` do the
+  scripted edits.
+
+---
+
+## 0a. The 2026-11-28 session — admin monitoring
 
 The client asked for an **admin monitoring area**: an Overview (API
 success/failure graphs, booking and money leaderboards), Activity (every
@@ -297,7 +362,7 @@ rewritten without them on purpose.
 hardening, and an IIS deployment (`deploy/README.md`).
 
 ```bash
-cd API && dotnet test        # 1342 passing, ~10–20 min
+cd API && dotnet test        # 1369 passing, ~10–20 min
 cd web && npm run build && npx oxlint src --deny-warnings
 ./db/verify.sh               # must print ✓ IDENTICAL
 ```

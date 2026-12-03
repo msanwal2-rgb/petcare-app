@@ -1,9 +1,11 @@
 # Leash — GDPR plan
 
-**Status:** proposal for review, revision 2 (2026-11-28). **Nothing in this
-document is built.** It is the roadmap the client, their lawyer and their
-accountant review before development starts; Part B lists what each of them
-must decide.
+**Status:** revision 3 (2026-12-03). **Phase 0 is done** — the personal data
+map, its coverage tests, the generated records-of-processing draft
+(`docs/personal-data.md`) and the DPIA screening (`docs/dpia-screening.md`);
+see Phase 0 below for what landed. **Phases 1–7 are not built.** It is the
+roadmap the client, their lawyer and their accountant review; Part B lists
+what each of them must decide.
 
 **What this is.** A technical plan for making Leash able to meet its GDPR
 obligations when hosted in the EU: what personal data the system holds and
@@ -73,7 +75,9 @@ do what those documents promise.
 | G17 | **No backup or restore procedure** in the repository; the review server is IIS on a Windows PC | `deploy/` | Backups, their region, encryption, expiry and restore behaviour after deletion are undefined |
 | G18 | No list of **processors**, their regions or subprocessors; the **Resend** region is not set in code | `appsettings`, `deploy/README.md` | International transfers (Art. 44+); Art. 28 contracts |
 | G19 | No **breach procedure** or breach register | — | Art. 33–34 |
-| G20 | Nothing stops a **new column, integration or file store** from going unhandled by export, erasure and retention | — | The root cause of G2, G3, G8–G10 |
+| G20 | ~~Nothing stops a **new column, integration or file store** from going unhandled by export, erasure and retention~~ **Closed in Phase 0**: `PersonalDataMap` + `PersonalDataCoverageTests` fail the build on an unmapped column, integration, cookie, browser store or web package | `Leash.Core/Privacy/` | The root cause of G2, G3, G8–G10 |
+| G21 | **Sign-in tokens travel in URL query strings.** Reset, verification and set-password links are `/reset-password?token=…` (and the other two). The frontend site's web-server access log (IIS W3C logs `cs-uri-query` by default), browser history and any proxy or tunnel record the raw token; an unexpired reset token in a log is a working sign-in. *Found in Phase 0, not fixed (Phase 0 changes no behaviour)* | `EmailFlowService.cs` lines 42, 92, 156 | Security of processing (Art. 32); logs become credentials. **Proposed for Phase 1**: carry the token in the URL fragment (`#token=…`, never sent to a server) or exchange it on first load for a short-lived POST, and cut access-log retention (U8) |
+| G22 | The **background-check action keeps a free-text staff note forever**: `SetVerificationAsync` writes `note` into `admin_audit_log.metadata`, and its summary embeds the email (G3). If checks involve criminal records (U4), this note is where Art. 10 data would land, with no retention and no Art. 10 basis. *Found in Phase 0, not fixed* | `AdminServices.cs` `SetVerificationAsync` | Art. 10; storage limitation. **Proposed**: once U4 is answered, drop the note for this action or limit it to a fixed list of outcomes (Phase 6), and apply B6 retention to it |
 
 ### A3. Architectural risks discovered [Confirmed]
 
@@ -107,6 +111,18 @@ do what those documents promise.
 | U7 | Whether shelters must keep adopter identity (animal-welfare traceability) in each launch country | Phase 3 |
 | U8 | Infrastructure logs (IIS, reverse proxy, Cloudflare tunnel if used, host) and their retention | Phase 0, 6 |
 | U9 | Whether any staff export personal data outside the app (spreadsheets, email) today | Phase 0 |
+
+**Phase 0 findings (2026-12-03).** What the code answers is recorded below;
+what only the owner knows is still open — the owner chose to continue Phase 0
+on the recommended defaults and answer these later. The map records each one
+as an open decision (`Decisions.U4`, `U8`, `U9`), so every rule that depends
+on it is marked provisional.
+
+| # | What the code shows | Still to answer (owner / client) |
+|---|---|---|
+| U4 | **No check is run by the app.** `caretaker_profiles.backgroundCheckStatus` is `verified`, `pending` or `none` (`BackgroundCheckStatuses`), set by hand by a `support` staff member through `PATCH /admin/professionals/…` (`SetVerificationAsync`). No vendor is called, no certificate or result is stored. The same action keeps an optional **free-text staff note** in `admin_audit_log.metadata`, forever (G22). Shelters and vets have the same status mechanism for registration and licence | **Open.** Who performs checks in practice (in-house, a provider), what they consist of (a criminal-record certificate?), and where any result is kept outside the app (email, a drive). Until answered the map classes the status as Art. 10 (`CriminalOffence`) and the audit metadata as possibly holding it |
+| U8 | The API writes no log files: `stdoutLogEnabled="false"` in the IIS config, console logging only, errors captured to `error_events` (scrubbed). The review server is **IIS on a Windows PC**, made public with **Cloudflare quick tunnels** (`deploy/README.md`). IIS **W3C access logs are on by default and IIS never deletes them**; they record client IP, the URL **with its query string** — so every opened reset or verification link's token (G21) — and the user agent, for both sites. Cloudflare sees every request | **Open.** Whether W3C logging is left at the default on the review PC (location, fields, any clean-up task), whether `cloudflared` writes logs there, and what the production host will be (U1). Proposed: ≤ 30 days, query strings excluded or tokens moved out of URLs (G21) |
+| U9 | **The app has no export, download or CSV feature** for personal data — no endpoint returns a file, and the admin console shows pages only. Staff can still copy from the screens; anyone with database credentials (pgAdmin on the review PC) can query everything | **Open.** Whether anyone keeps spreadsheets or emails of customer data, and who holds database credentials. The map lists "staff exports" as an external location with unknown retention; Phase 6's staff policy covers it |
 
 ---
 
@@ -315,7 +331,18 @@ people or reveal health, so it is never kept "anonymized" by default.
 | `plans`, `products` | — | none | — | — | not personal |
 | `api_stats_hourly` | — | none | — | — | aggregates |
 
-### C4. The map's model — illustrative only, not implemented
+### C4. The map's model — as planned (now built: see Phase 0)
+
+The model below was the proposal. The built one is in
+`API/src/Leash.Core/Privacy/` and refines it: `Shape` (what a value looks
+like, checked against the column's type, so free text cannot hide);
+`MayContain` (other people, a person's health, criminal-offence data —
+incidental content of free text, kept apart from `DataClass`); purposes and
+decisions as typed references (`Purposes.P4`, `Decisions.D3`), so a typo does
+not compile and an open decision makes a rule provisional; `Triggers` on
+external locations (config keys, hosts, HTTP clients, cookies, browser
+storage, web packages) that the coverage test finds in the source; and
+`Keep` as an erasure rule for columns that stay with their row.
 
 ```csharp
 // Illustrative. Phase 0 decides the final shape.
@@ -375,7 +402,7 @@ needs 0 and the restriction state from 3. 5 needs 3 and U1 (backup system).
 
 ---
 
-### Phase 0 — inventory and guardrails · M · no behaviour change
+### Phase 0 — inventory and guardrails · M · no behaviour change · ✅ done 2026-12-03
 
 1. **Objective.** One authoritative map of every personal-data location,
    enforced by tests, so no later change can silently skip export, erasure
@@ -403,6 +430,73 @@ needs 0 and the restriction state from 3. 5 needs 3 and U1 (backup system).
 10. **Acceptance.** All tests pass; adding a column or an integration
     without a rule fails the build; DPIA screening delivered.
 11. **Dependencies.** None. Decisions are referenced, not required.
+
+**✅ Done 2026-12-03 — what landed.** No behaviour change: no schema change,
+no endpoint, nothing the running app reads.
+
+- **`API/src/Leash.Core/Privacy/`**: `Vocabulary.cs` (`DataClass`,
+  `RecordKind`, `ExportRule`, `ErasureRule`, `Shape`, `MayContain`,
+  `Subject`); `Purposes.cs` (P1–P18 of B2, plus `OPS` for non-personal
+  bookkeeping and `NONE` for disclosures no purpose needs — G5, G6);
+  `Decisions.cs` (B1 for vets and shelters, D1–D17, B6, U1–U9, each open);
+  `PersonalDataRule.cs` (the rule and the per-table builder — every column
+  named, no wildcards); `PersonalDataMap.cs` (**474 columns in 37 tables**,
+  in schema order); `PersonalDataMap.External.cs` (**19 locations** outside
+  PostgreSQL, from C2, with the source triggers that reach them);
+  `PersonalDataChecks.cs` (the checks, as pure functions);
+  `PersonalDataDocument.cs` (renders `docs/personal-data.md`).
+- **`PersonalDataCoverageTests`** (24 tests): every column in the test
+  database's `information_schema` has a rule (partitions excluded — their
+  columns are the parent's); no rule names a missing column; one rule per
+  location; each shape fits its column's type; free-text columns are flagged
+  (by name, with a written reason to opt out); no credential or hash is
+  exportable; rules are consistent (personal data has an erasure answer,
+  portability only on contract or consent, every rule has a purpose and a
+  subject); only the plan's purposes and decisions are referenced; Art. 9,
+  Art. 10, credentials and confidential business data stay distinct; every
+  personal rule is provisional; **every integration found in the source** —
+  `Email:*`, `Payments:*`, `Auth:Google:*` keys, `AddHttpClient`
+  registrations, absolute hosts in the API and the web app, cookies the API
+  names, browser storage keys, and **every web dependency** — has an
+  external location, and none names an integration that is gone. **Each check
+  has a proof test** that breaks a copy of the map (or adds a fake column or
+  integration) and asserts the check reports exactly that.
+- **`PersonalDataDocumentTests`** (3): the committed `docs/personal-data.md`
+  equals the rendering of the map (`UPDATE_PRIVACY_DOCS=1 dotnet test
+  --filter PersonalData` rewrites it); it names every column, location,
+  purpose and decision; it is deterministic and holds no personal data.
+- **`docs/personal-data.md`** — the records-of-processing draft for the
+  lawyer, generated. **`docs/dpia-screening.md`** — the screening, written by
+  hand, provisional: on current facts two EDPB criteria are met or arguably
+  met (systematic monitoring; sensitive or highly personal data), scale
+  unknown — it points towards a DPIA or a reasoned decision not to, for the
+  lawyer.
+- **U4, U8, U9** investigated in the code and recorded in A4; the owner's
+  answers are still open. **G21** and **G22** found and recorded in A2, not
+  fixed.
+
+**Revised assumptions and departures from the plan:**
+
+- The map also guards the **web app** (third-party hosts, browser storage,
+  every npm dependency), not only API configuration: C2 covers the browser,
+  and a new SDK in `web/package.json` is the likeliest way a third party
+  arrives. A dependency must be listed as sending nothing
+  (`WebPackagesThatSendNothing`) or named by an external location.
+- **Vet licence and shelter registration numbers are access-only, not
+  portable**: their purpose (P9, verification) rests on legitimate interest,
+  and Art. 20 covers only contract or consent. The consistency check caught
+  the first draft offering them for portability.
+- **The background-check status is classed Art. 10** until U4 says otherwise
+  — the conservative reading of G15.
+- **C3's refund `reason` is a code, not free text** (`RefundReasons`); the
+  free text is the staff `note`.
+- **`order_events.location` holds part of the shipping address** (the
+  fulfilment job writes city and state; staff may type more), so it is
+  personal data kept with the order (D3).
+- The plan's "temporary files" and "cache" checks are recorded as external
+  locations stating "none", rather than as code scans: there is no temp-file
+  or cache code to scan for, and a new `IMemoryCache` would arrive with a
+  review, not a config key. Phase 6's privacy-by-design checklist covers them.
 
 ### Phase 1 — third-party leaks and safe defaults · S–M
 
@@ -729,7 +823,7 @@ needs 0 and the restriction state from 3. 5 needs 3 and U1 (backup system).
 
 Production sign-off requires every line true:
 
-- [ ] Every database column is classified in `PersonalDataMap`; an unclassified column fails the build.
+- [x] Every database column is classified in `PersonalDataMap`; an unclassified column fails the build. *(Phase 0)*
 - [ ] Every external store, log, backup and processor is in the map, and every configured integration has an entry.
 - [ ] Every processing purpose has a recorded legal basis, approved by the lawyer.
 - [ ] Terms acceptance, privacy-notice acknowledgement and consent are separate records; consent can be withdrawn as easily as given.
