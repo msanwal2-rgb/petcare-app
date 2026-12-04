@@ -63,9 +63,9 @@ public static partial class PersonalDataMap
             .C("targetId", S.Id)
             .C("subjectUserId", S.Id, erasure: E.Pseudonymize)
             .C("summary", S.FreeText, erasure: E.Scrub, may: M.OtherPeople,
-                note: "A template; names are filled in when read. User-entered words (a pet's name) go in through ActivityText.Literal and must be replaced at erasure (G8)")
-            .C("metadata", S.Json, erasure: E.Scrub, may: M.OtherPeople,
-                note: "Prices, dates, statuses; may carry user-entered words")
+                note: "A template; names are filled in when read, so an erased account reads \"Deleted account\". User-entered words (a pet's name) go in only through ActivityText.Literal; erasure rewrites those rows without them (G8, Phase 3)")
+            .C("metadata", S.Json, erasure: E.Keep, may: M.Nothing,
+                note: "Ids, prices, dates, statuses and field names only; no call site puts typed words here, and staff notes and reasons stay in the audit log (checked in Phase 3)")
             .C("ip", S.Value, erasure: E.Scrub, note: "Cleared at account deletion today; B6 proposes clearing at 90 days")
             .C("source", S.Enum)
             .C("requestId", S.Id, note: "Links to api_requests for 30 days"),
@@ -78,9 +78,11 @@ public static partial class PersonalDataMap
             .C("targetType", S.Enum)
             .C("targetId", S.Id)
             .C("summary", S.FreeText, erasure: E.Scrub, may: M.OtherPeople,
-                note: "Embeds the subject's email today (\"Suspended {email}\") in a log kept forever — G3; Phase 3 rewrites")
+                note: "Names the account by id, never by email (G3, closed in Phase 3: 010_erasure.sql rewrote the old rows). " +
+                      "An adoption reversal's summary names the pet; erasure rewrites it")
             .C("metadata", S.Json, erasure: E.Scrub, may: M.OtherPeople | M.HealthOfAPerson | M.CriminalOffence, dependsOn: [D.U4],
-                note: "Staff notes and reasons. The background-check action stores the staff member's free-text note here, so Art. 10 data could land in it (G15, U4)")
+                note: "Staff notes and reasons. The background-check action stores the staff member's free-text note here, so Art. 10 data could land in it (G15, U4). " +
+                      "Erasure removes note and reason from the rows about the person written before the request; an admin's reason for the deletion itself stays")
             .C("ip", S.Value, subjects: [Sub.Staff], note: "The staff member's address, not the subject's")
             .C("createdAt", S.Time)
             .C("seq", S.Number),
@@ -179,12 +181,12 @@ public static partial class PersonalDataMap
             .C("status", S.Enum, erasure: E.Keep)
             .C("suspendedAt", S.Time, erasure: E.Keep)
             .C("suspendedReason", S.FreeText, export: X.Access, may: M.OtherPeople | M.HealthOfAPerson | M.CriminalOffence,
-                note: "Written by staff; not scrubbed at deletion today (C3)")
+                note: "Written by staff; emptied at erasure (C3, Phase 3)")
             .C("deletedAt", S.Time, erasure: E.Keep)
             .C("lastLoginAt", S.Time, export: X.Access, erasure: E.Keep, purposes: [P.P1, P.P11])
             .C("sessionsValidFrom", S.Time, export: X.None, erasure: E.Keep, purposes: [P.P1, P.P11])
             .C("stripeCustomerId", S.Id, purposes: [P.P6], processor: "Stripe",
-                note: "The Stripe customer itself is deleted through the Phase 3 outbox when D3 allows"),
+                note: "Kept until the erasure job has deleted the Stripe customer, then cleared (Phase 3)"),
 
         new TableRules("refresh_tokens", K.AccountOwner, "Identity", [P.P1, P.P11], Everyone,
                 X.None, E.Delete, "until expiry — but expired rows are never deleted today (G9)", dependsOn: [D.B6])
@@ -200,7 +202,7 @@ public static partial class PersonalDataMap
         new TableRules("verification_tokens", K.AccountOwner, "Identity", [P.P1], [Sub.Owner, Sub.Guest, Sub.Caretaker, Sub.Vet, Sub.Shelter],
                 X.None, E.Delete, "until used or expired — expired rows are never deleted today (G9)")
             .C("id", S.Id)
-            .C("identifier", S.Value, note: "The email address the token was sent to")
+            .C("identifier", S.Id, note: "The account's id (the link goes to the account's email address)")
             .C("tokenHash", S.Secret, @class: DC.Credential)
             .C("type", S.Enum)
             .C("expiresAt", S.Time)
@@ -225,7 +227,8 @@ public static partial class PersonalDataMap
             .C("sex", S.Enum)
             .C("dob", S.Time)
             .C("weightLbs", S.Number)
-            .C("photoUrl", S.Url, note: "One of Leash's own photos (/photos/…); the API refuses any other address (OwnImages, G6)")
+            .C("photoUrl", S.Url, note: "One of Leash's own photos (/photos/…); the API refuses any other address (OwnImages, G6). " +
+                "A pet a vet appointment points at is kept at erasure as \"A pet\" with its notes emptied, so the vet's history keeps its shape (B1)")
             .C("vaccinated", S.Flag)
             .C("allergies", S.FreeText, may: M.Nothing, note: "Typed by the owner; about the animal")
             .C("medications", S.FreeText)
@@ -235,7 +238,7 @@ public static partial class PersonalDataMap
             .C("vetPhone", S.Value, subjects: [Sub.ThirdParty]),
 
         new TableRules("medical_records", K.OthersRights, "Pets", [P.P4], [Sub.Owner, Sub.Vet],
-                X.Access, E.Delete, "with the pet; vet-authored records may have to be kept for the vet's period (U6)",
+                X.Access, E.Delete, "with the owner's pets at erasure — Leash is the controller of the pet's record; a vet keeps their own legal record in their own system (B1, U6 recommended answers)",
                 dependsOn: [D.B1Vets, D.U6])
             .C("id", S.Id)
             .C("petId", S.Id)
@@ -256,9 +259,9 @@ public static partial class PersonalDataMap
 
         // ── Caretakers and bookings ─────────────────────────────────────
         new TableRules("caretaker_profiles", K.AccountOwner, "Caretakers", [P.P2, P.P15], [Sub.Caretaker],
-                X.AccessAndPortability, E.Delete, "while a provider; deleted with the account")
-            .C("id", S.Id)
-            .C("userId", S.Id)
+                X.AccessAndPortability, E.Scrub, "while a provider; emptied at erasure — the row stays because bookings and the business figures point at it")
+            .C("id", S.Id, erasure: E.Keep)
+            .C("userId", S.Id, erasure: E.Keep)
             .C("bio", S.FreeText)
             .C("servicesOffered", S.Enum)
             .C("serviceRadiusMiles", S.Number)
@@ -320,16 +323,16 @@ public static partial class PersonalDataMap
             .C("bookingId", S.Id)
             .C("kind", S.Enum)
             .C("fromUserId", S.Id, erasure: E.Pseudonymize)
-            .C("toUserId", S.Id, note: "Reviews about an erased provider are deleted with the profile (C3)")
+            .C("toUserId", S.Id, erasure: E.Delete, note: "Reviews about an erased provider are deleted (C3)")
             .C("rating", S.Number, note: "Kept in the provider's average without an author (D5 default)")
             .C("comment", S.FreeText, erasure: E.Blank, note: "Removing the name does not anonymize the text (D5)")
             .C("createdAt", S.Time),
 
         // ── Vets and appointments ───────────────────────────────────────
         new TableRules("vet_profiles", K.AccountOwner, "Vets", [P.P2, P.P15], [Sub.Vet],
-                X.AccessAndPortability, E.Delete, "while a provider; deleted with the account")
-            .C("id", S.Id)
-            .C("userId", S.Id)
+                X.AccessAndPortability, E.Scrub, "while a provider; emptied at erasure — the row stays because deleting it would delete the owners' appointments with it")
+            .C("id", S.Id, erasure: E.Keep)
+            .C("userId", S.Id, erasure: E.Keep)
             .C("clinicName", S.Value)
             .C("bio", S.FreeText)
             .C("specialties", S.Enum)
@@ -379,12 +382,12 @@ public static partial class PersonalDataMap
 
         // ── Shelters and adoption ───────────────────────────────────────
         new TableRules("shelter_profiles", K.AccountOwner, "Adoption", [P.P7, P.P15], [Sub.Shelter],
-                X.AccessAndPortability, E.Delete, "while a provider; deleted with the account", dependsOn: [D.B1Shelters])
-            .C("id", S.Id)
-            .C("userId", S.Id)
+                X.AccessAndPortability, E.Scrub, "while a provider; emptied at erasure — the row stays because adoption applications point at it", dependsOn: [D.B1Shelters])
+            .C("id", S.Id, erasure: E.Keep)
+            .C("userId", S.Id, erasure: E.Keep)
             .C("name", S.Value)
             .C("bio", S.FreeText)
-            .C("kind", S.Enum)
+            .C("kind", S.Enum, erasure: E.Keep)
             .C("registrationNumber", S.Value, export: X.Access, purposes: [P.P9])
             .C("registrationState", S.Value, export: X.Access, purposes: [P.P9])
             .C("verificationStatus", S.Enum, export: X.Access, purposes: [P.P9])
@@ -399,7 +402,7 @@ public static partial class PersonalDataMap
             .C("lng", S.Number)
             .C("adoptionPolicy", S.FreeText, may: M.OtherPeople)
             .C("responseRatePct", S.Number, export: X.Access)
-            .C("createdAt", S.Time),
+            .C("createdAt", S.Time, erasure: E.Keep),
 
         new TableRules("adoption_listings", K.AccountOwner, "Adoption", [P.P7], [Sub.Shelter],
                 X.Access, E.Delete, "closed and deleted with the shelter profile", dependsOn: [D.B1Shelters])
@@ -613,6 +616,38 @@ public static partial class PersonalDataMap
             .C("lastError", S.FreeText, may: M.OtherPeople, note: "A provider error, which may name the address")
             .C("createdAt", S.Time)
             .C("sentAt", S.Time),
+
+        // ── Privacy (GDPR_PLAN.md Phase 3) ──────────────────────────────
+        new TableRules("erasure_jobs", K.SharedOperational, "Privacy", [P.P16], [Sub.Owner, Sub.Guest, Sub.Caretaker, Sub.Vet, Sub.Shelter, Sub.Staff],
+                X.Access, E.Keep, "kept as the record that an erasure was asked for and done (Art. 5(2)); B6 to set a period, proposed as for the audit log",
+                dependsOn: [D.B6])
+            .C("id", S.Id)
+            .C("userId", S.Id, note: "Points at the scrubbed users row once the job is done")
+            .C("source", S.Enum)
+            .C("requestedBy", S.Id, subjects: [Sub.Staff, Sub.Owner])
+            .C("requestedAt", S.Time)
+            .C("dueAt", S.Time)
+            .C("status", S.Enum)
+            .C("priorStatus", S.Enum)
+            .C("notifyEmail", S.Value, export: X.None, erasure: E.Delete, retention: "until the confirmation is sent or the request is cancelled",
+                note: "The address the confirmation goes to, captured at the request because the account loses it")
+            .C("attempts", S.Number)
+            .C("nextAttemptAt", S.Time)
+            .C("lockedAt", S.Time)
+            .C("lastError", S.Value, structuredBecause: "A step name and an error type or SQLSTATE; never an error's message, which could quote the data")
+            .C("completedAt", S.Time)
+            .C("cancelledAt", S.Time),
+
+        new TableRules("erasure_steps", K.SharedOperational, "Privacy", [P.P16], [Sub.Owner, Sub.Guest, Sub.Caretaker, Sub.Vet, Sub.Shelter],
+                X.None, E.Keep, "with the job", dependsOn: [D.B6])
+            .C("jobId", S.Id)
+            .C("step", S.Enum)
+            .C("position", S.Number)
+            .C("status", S.Enum)
+            .C("rowsDone", S.Number)
+            .C("attempts", S.Number)
+            .C("lastError", S.Value, structuredBecause: "A step name and an error type or SQLSTATE; never an error's message")
+            .C("doneAt", S.Time),
 
         // ── Catalogue, settings, bookkeeping ────────────────────────────
         new TableRules("plans", K.NotApplicable, "Catalogue", [P.Operations], [],

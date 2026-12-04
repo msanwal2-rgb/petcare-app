@@ -14,6 +14,7 @@ namespace Leash.Core.Services;
 /// </summary>
 public sealed class ShelterService(
     IShelterRepository shelters,
+    IUserRepository users,
     IActivityLog activity,
     IUnitOfWork unitOfWork) : IShelterService
 {
@@ -23,11 +24,15 @@ public sealed class ShelterService(
         return new ShelterSearchPage([.. rows.Select(r => r.ToDto())], next);
     }
 
+    /// <summary>Null for an account that is deleted or being deleted, as for one that does not exist (GDPR_PLAN.md Phase 3).</summary>
     public async Task<ShelterWithUserDto?> GetAsync(string shelterId, CancellationToken ct = default)
-        => (await shelters.GetRowAsync(shelterId, ct: ct))?.ToDto();
+        => await shelters.GetRowAsync(shelterId, ct: ct) is { } row && !AccountStatus.IsGone(row.User.Status) ? row.ToDto() : null;
 
     public async Task<ShelterProfileDto?> GetByUserAsync(string userId, CancellationToken ct = default)
-        => (await shelters.GetByUserIdAsync(userId, ct: ct))?.ToDto();
+        => await shelters.GetByUserIdAsync(userId, ct: ct) is { } profile
+           && await users.GetByIdAsync(userId, ct: ct) is { } owner && !AccountStatus.IsGone(owner.Status)
+            ? profile.ToDto()
+            : null;
 
     public async Task<(ShelterProfileDto? Profile, AdoptionRefusal? Refusal)> UpsertAsync(
         string callerId, string userId, ShelterPatchRequest patch, CancellationToken ct = default)

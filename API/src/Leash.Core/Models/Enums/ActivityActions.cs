@@ -63,6 +63,9 @@ public static class ActivityActions
     public static readonly ActivityAction PasswordReset = A("user.password_reset", ActivityCategories.Auth, "Reset their password");
     public static readonly ActivityAction GoogleLinked = A("user.google_linked", ActivityCategories.Auth, "Linked Google");
     public static readonly ActivityAction GuestClaimed = A("guest.claimed", ActivityCategories.Auth, "Guest set a password");
+    public static readonly ActivityAction ErasureRequested = A("user.erasure_requested", ActivityCategories.Auth, "Asked for their account to be deleted");
+    public static readonly ActivityAction ErasureCancelled = A("user.erasure_cancelled", ActivityCategories.Auth, "Cancelled their account deletion");
+    public static readonly ActivityAction Erased = A("user.erased", ActivityCategories.Auth, "Account deleted");
 
     // ── booking ──
     public static readonly ActivityAction BookingRequested = A("booking.requested", ActivityCategories.Booking, "Booking requested");
@@ -140,6 +143,7 @@ public static class ActivityActions
     public static readonly ActivityAction AdminUserRolesChange = Admin("user.roles_change", "Changed a user's roles");
     public static readonly ActivityAction AdminUserStaffRolesChange = Admin("user.staff_roles_change", "Changed staff roles");
     public static readonly ActivityAction AdminUserDelete = Admin("user.delete", "Deleted an account");
+    public static readonly ActivityAction AdminUserErasureCancel = Admin("user.erasure_cancel", "Cancelled an account deletion");
     public static readonly ActivityAction AdminBackgroundCheck = Admin("professional.background_check", "Set a verification status");
     public static readonly ActivityAction AdminPaymentRefund = Admin("payment.refund", "Refunded a payment");
     public static readonly ActivityAction AdminSubscriptionCancel = Admin("subscription.cancel", "Cancelled a membership");

@@ -203,19 +203,6 @@ public sealed class AdminRepository(NpgsqlDataSource db) : IAdminRepository
             """UPDATE users SET "staffRoles" = @staffRoles, "isOps" = @isOps WHERE id = @id""",
             new { id, staffRoles, isOps = staffRoles.Contains(StaffRoles.Ops) || staffRoles.Contains(StaffRoles.Admin) }, ct);
 
-    public Task SoftDeleteAsync(string id, DateTimeOffset at, ITransactionScope scope, CancellationToken ct = default)
-        => Exec(scope,
-            """
-            UPDATE users SET
-                status = 'deleted', "deletedAt" = @at, "sessionsValidFrom" = @at,
-                name = 'Deleted account', email = 'deleted+' || id || '@removed.invalid',
-                phone = '', "avatarUrl" = '', "passwordHash" = NULL, "googleId" = NULL,
-                "addressCity" = '', "addressState" = '', lat = 0, lng = 0,
-                roles = ARRAY[]::text[], "staffRoles" = ARRAY[]::text[], "isOps" = false,
-                "stripeCustomerId" = NULL
-            WHERE id = @id
-            """, new { id, at }, ct);
-
     // ── Professionals ────────────────────────────────────────────────────
 
     private const string ProfessionalsCte = """

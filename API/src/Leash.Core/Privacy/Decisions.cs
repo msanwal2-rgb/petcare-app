@@ -18,17 +18,17 @@ public static class Decisions
 {
     // B1 — roles [Lawyer]
     public static readonly Decision B1Vets = new("B1-vets", "Vets: independent controllers of clinical records with Leash as processor, or Leash controller",
-        "undecided; treated as the vet's record that Leash may have to keep (U6)", DecidedBy.Lawyer);
+        "recommended: Leash is the controller of the pet's health record and deletes it with the owner's pets; a vet keeps the record the law requires in their own system, and the terms say Leash is not it", DecidedBy.Lawyer);
     public static readonly Decision B1Shelters = new("B1-shelters", "Shelters: independent controllers of adoption decisions, or Leash processor",
-        "independent controllers", DecidedBy.Lawyer);
+        "recommended: independent controllers of their own records; Leash controls the application while it is on the platform", DecidedBy.Lawyer);
 
     // B3 — client decisions
-    public static readonly Decision D1 = new("D1", "Deletion timing", "the person chooses now or 7 days; restricted at once; finished within one month", DecidedBy.Client);
-    public static readonly Decision D2 = new("D2", "What blocks self-service deletion", "live bookings, undelivered orders, active Leash Plus, open applications, refunds in progress", DecidedBy.Client);
-    public static readonly Decision D3 = new("D3", "Financial records of a deleted account", "kept for the statutory period per document and country, finance staff only", DecidedBy.Accountant);
-    public static readonly Decision D4 = new("D4", "A deleted account's messages", "bodies become \"Message deleted\"; the other party keeps the thread", DecidedBy.Client);
-    public static readonly Decision D5 = new("D5", "A deleted account's reviews", "comment deleted, star rating kept without author", DecidedBy.Client);
-    public static readonly Decision D6 = new("D6", "Adoption applications", "answers erased 6 months after the decision and at deletion; outcome kept per U7", DecidedBy.Client);
+    public static readonly Decision D1 = new("D1", "Deletion timing", "the person chooses now or 7 days; restricted at once; finished within one month", DecidedBy.Client, Open: false);
+    public static readonly Decision D2 = new("D2", "What blocks self-service deletion", "live bookings, undelivered orders, active Leash Plus, open applications, refunds in progress", DecidedBy.Client, Open: false);
+    public static readonly Decision D3 = new("D3", "Financial records of a deleted account", "recommended: invoice and payment data only, finance staff only, for each country's minimum, set per country and document type (Germany 8 years for invoices, 10 for ledgers)", DecidedBy.Accountant);
+    public static readonly Decision D4 = new("D4", "A deleted account's messages", "bodies become \"Message deleted\"; the other party keeps the thread", DecidedBy.Client, Open: false);
+    public static readonly Decision D5 = new("D5", "A deleted account's reviews", "comment deleted, star rating kept without author", DecidedBy.Client, Open: false);
+    public static readonly Decision D6 = new("D6", "Adoption applications", "answers erased 6 months after the decision and at deletion; outcome kept per U7", DecidedBy.Client, Open: false);
     public static readonly Decision D7 = new("D7", "Activity log retention", "per-category periods (B6) instead of forever", DecidedBy.Client);
     public static readonly Decision D8 = new("D8", "Inactive accounts", "warning after 3 years without sign-in, erased 30 days later", DecidedBy.Client);
     public static readonly Decision D9 = new("D9", "Unclaimed guest accounts", "erased 90 days after their last booking or visit ends", DecidedBy.Client);
@@ -50,8 +50,8 @@ public static class Decisions
     public static readonly Decision U3 = new("U3", "Stripe contracting entity and role per purpose", "processor for payments, controller for its own fraud and legal duties", DecidedBy.Investigation);
     public static readonly Decision U4 = new("U4", "Who performs caretaker background checks and what is kept", "unknown; the app stores only a status and a staff note", DecidedBy.Investigation);
     public static readonly Decision U5 = new("U5", "Where the team accesses production from", "unknown", DecidedBy.Investigation);
-    public static readonly Decision U6 = new("U6", "Vets' duty to keep clinical records, per country", "unknown", DecidedBy.Investigation);
-    public static readonly Decision U7 = new("U7", "Shelters' duty to keep adopter identity, per country", "unknown", DecidedBy.Investigation);
+    public static readonly Decision U6 = new("U6", "Vets' duty to keep clinical records, per country", "recommended: the duty is the vet's, in their own records; Leash keeps only the pseudonymized appointment", DecidedBy.Investigation);
+    public static readonly Decision U7 = new("U7", "Shelters' duty to keep adopter identity, per country", "recommended: the duty is the shelter's, in their own records; Leash keeps only the pseudonymized outcome", DecidedBy.Investigation);
     public static readonly Decision U8 = new("U8", "Infrastructure logs and their retention", "IIS W3C logs on by default and never deleted; tunnel logs unknown", DecidedBy.Investigation);
     public static readonly Decision U9 = new("U9", "Staff exports of personal data outside the app", "unknown; the app has no export feature", DecidedBy.Investigation);
 

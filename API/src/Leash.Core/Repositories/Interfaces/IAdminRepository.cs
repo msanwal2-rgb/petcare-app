@@ -40,9 +40,6 @@ public interface IAdminRepository
     Task SetRolesAsync(string id, string[] roles, ITransactionScope scope, CancellationToken ct = default);
     Task SetStaffRolesAsync(string id, string[] staffRoles, ITransactionScope scope, CancellationToken ct = default);
 
-    /// <summary>Keep the row, scrub the person (A16). Email becomes a unique, unroutable placeholder.</summary>
-    Task SoftDeleteAsync(string id, DateTimeOffset at, ITransactionScope scope, CancellationToken ct = default);
-
     // ── Professionals ────────────────────────────────────────────────────
 
     Task<(IReadOnlyList<AdminProfessionalEntity> Rows, string? NextCursor, int Total, int AwaitingReview)>

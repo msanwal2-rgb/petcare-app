@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import type { UserRole } from "@/types";
 import { useSession } from "@/store/session";
 import { OwnerDashboard } from "@/components/dashboard/OwnerDashboard";
@@ -79,6 +80,12 @@ export default function DashboardPage() {
       {view === "caretaker" && <CaretakerDashboard user={currentUser} />}
       {view === "vet" && <VetDashboard user={currentUser} />}
       {view === "shelter" && <ShelterDashboard user={currentUser} />}
+
+      <p className="mt-12 border-t border-mist pt-5 text-xs text-charcoal/50">
+        <Link to="/account/delete" className="hover:text-ink hover:underline">
+          Delete your account
+        </Link>
+      </p>
     </div>
   );
 }

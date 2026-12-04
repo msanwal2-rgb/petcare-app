@@ -13,7 +13,8 @@ export type UserRole = "owner" | "caretaker" | "vet" | "shelter";
  */
 export type StaffRole = "ops" | "support" | "finance" | "admin";
 
-export type AccountStatus = "active" | "suspended" | "deleted";
+/** `restricted_for_erasure`: deletion requested; signed out and hidden until it is done or cancelled. */
+export type AccountStatus = "active" | "suspended" | "restricted_for_erasure" | "deleted";
 
 export interface User {
   id: string;

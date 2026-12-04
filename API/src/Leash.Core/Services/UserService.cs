@@ -23,7 +23,7 @@ public sealed class UserService(IUserRepository users, IActivityLog activity, IU
     public async Task<PublicUserDto?> GetPublicAsync(string id, CancellationToken ct = default)
     {
         var user = await users.GetByIdAsync(id, ct: ct);
-        return user is null || user.Status == AccountStatus.Deleted
+        return user is null || AccountStatus.IsGone(user.Status)
             ? null
             : user.ToPublicDto();
     }

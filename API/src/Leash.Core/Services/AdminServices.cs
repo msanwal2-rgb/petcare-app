@@ -53,6 +53,7 @@ public sealed class AuditLog(
         "user.roles_change" => "{actor} changed {subject}'s roles",
         "user.staff_roles_change" => "{actor} changed {subject}'s staff roles",
         "user.delete" => "{actor} deleted an account",
+        "user.erasure_cancel" => "{actor} cancelled the deletion of {subject}'s account",
         "subscription.cancel" => "{actor} cancelled {subject}'s membership",
         "subscription.resume" => "{actor} resumed {subject}'s membership",
         "subscription.grace_extend" => "{actor} extended {subject}'s grace period",
@@ -120,7 +121,7 @@ public sealed class AdminUserService(
     IUserRepository users,
     IRefreshTokenRepository refreshTokens,
     IAuditLog audit,
-    IActivityLog activity,
+    IErasureService erasure,
     StaffGate gate,
     IUnitOfWork unitOfWork) : IAdminUserService
 {
@@ -181,6 +182,12 @@ public sealed class AdminUserService(
         var user = await admin.GetUserAsync(userId, scope, ct);
         if (user is null) return (null, new AdminRefusal(AdminFailure.NotFound, "That user no longer exists"));
 
+        // An erasure owns the account's status until it finishes or is
+        // cancelled; suspending or reactivating it meanwhile would undo the
+        // restriction the person asked for.
+        if (user.Status == AccountStatus.RestrictedForErasure && action.Action is not ("verify" or "sign_out"))
+            return (null, new AdminRefusal(AdminFailure.Conflict, "This account is being deleted. Cancel the deletion first."));
+
         var losesAdmin = admins.Contains(userId) && action.Action switch
         {
             "set_staff_roles" => !(action.StaffRoles ?? []).Contains(StaffRoles.Admin),
@@ -196,7 +203,7 @@ public sealed class AdminUserService(
                 var verified = action.Verified ?? true;
                 await admin.SetVerifiedAsync(userId, verified, scope, ct);
                 await audit.RecordAsync(actor, verified ? "user.verify" : "user.unverify", "user", userId,
-                    $"{(verified ? "Verified" : "Un-verified")} {user.Email}", scope: scope, ct: ct, subjectUserId: userId);
+                    $"{(verified ? "Verified" : "Un-verified")} account {userId}", scope: scope, ct: ct, subjectUserId: userId);
                 break;
 
             case "suspend":
@@ -205,7 +212,7 @@ public sealed class AdminUserService(
                 // request rather than when a 30-day cookie expires (A15, D5).
                 await admin.SuspendAsync(userId, action.Reason!.Trim(), now, scope, ct);
                 await refreshTokens.RevokeAllForUserAsync(userId, now, scope, ct);
-                await audit.RecordAsync(actor, "user.suspend", "user", userId, $"Suspended {user.Email}",
+                await audit.RecordAsync(actor, "user.suspend", "user", userId, $"Suspended account {userId}",
                     new { reason = action.Reason!.Trim() }, scope, ct, subjectUserId: userId);
                 break;
 
@@ -219,21 +226,21 @@ public sealed class AdminUserService(
                     return (null, new AdminRefusal(AdminFailure.Conflict,
                         "This is a guest who hasn't set a password yet. They activate the account themselves from the link we emailed."));
                 await admin.ReactivateAsync(userId, scope, ct);
-                await audit.RecordAsync(actor, "user.reactivate", "user", userId, $"Reactivated {user.Email}", scope: scope, ct: ct, subjectUserId: userId);
+                await audit.RecordAsync(actor, "user.reactivate", "user", userId, $"Reactivated account {userId}", scope: scope, ct: ct, subjectUserId: userId);
                 break;
 
             case "sign_out":
                 await admin.BumpSessionsAsync(userId, now, scope, ct);
                 await refreshTokens.RevokeAllForUserAsync(userId, now, scope, ct);
                 await audit.RecordAsync(actor, "user.sign_out", "user", userId,
-                    $"Signed {user.Email} out of every device", scope: scope, ct: ct, subjectUserId: userId);
+                    $"Signed account {userId} out of every device", scope: scope, ct: ct, subjectUserId: userId);
                 break;
 
             case "set_roles":
                 var roles = action.Roles ?? [];
                 await admin.SetRolesAsync(userId, roles, scope, ct);
                 await audit.RecordAsync(actor, "user.roles_change", "user", userId,
-                    $"Roles for {user.Email}: {List(user.Roles)} → {List(roles)}",
+                    $"Roles for account {userId}: {List(user.Roles)} → {List(roles)}",
                     new { from = user.Roles, to = roles }, scope, ct, subjectUserId: userId);
                 break;
 
@@ -241,7 +248,7 @@ public sealed class AdminUserService(
                 var staffRoles = action.StaffRoles ?? [];
                 await admin.SetStaffRolesAsync(userId, staffRoles, scope, ct);
                 await audit.RecordAsync(actor, "user.staff_roles_change", "user", userId,
-                    $"Staff roles for {user.Email}: {List(user.StaffRoles)} → {List(staffRoles)}",
+                    $"Staff roles for account {userId}: {List(user.StaffRoles)} → {List(staffRoles)}",
                     new { from = user.StaffRoles, to = staffRoles }, scope, ct, subjectUserId: userId);
                 break;
 
@@ -254,37 +261,25 @@ public sealed class AdminUserService(
     }
 
     public async Task<(UserDto? User, AdminRefusal? Refusal)> DeleteAsync(
-        StaffActor actor, string userId, CancellationToken ct = default)
+        StaffActor actor, string userId, string? reason = null, CancellationToken ct = default)
     {
         if (await gate.RequireAsync(actor.UserId, StaffRoles.Admin, ct) is { } refusal) return (null, refusal);
         if (userId == actor.UserId)
             return (null, new AdminRefusal(AdminFailure.SelfEdit, "You can't delete your own account from here"));
 
-        var now = Ids.Now();
-        await using var scope = await unitOfWork.BeginAsync(ct);
+        // The same job as a person's own request (GDPR_PLAN.md Phase 3), with no
+        // window: everything the map says goes, verified, not just the users row.
+        var (_, failure) = await erasure.EraseAsStaffAsync(actor, userId, reason, ct);
+        if (failure is not null)
+        {
+            return (null, failure.Kind switch
+            {
+                ErasureFailure.NotFound => new AdminRefusal(AdminFailure.NotFound, failure.Message),
+                ErasureFailure.LastAdmin => new AdminRefusal(AdminFailure.LastAdmin, failure.Message),
+                _ => new AdminRefusal(AdminFailure.Conflict, failure.Message) { Blockers = failure.Blockers },
+            });
+        }
 
-        var admins = await admin.LockActiveAdminsAsync(scope, ct);
-        if (!admins.Contains(actor.UserId)) return (null, AdminRefusal.NeedsRole(StaffRoles.Admin));
-
-        var user = await admin.GetUserAsync(userId, scope, ct);
-        if (user is null) return (null, new AdminRefusal(AdminFailure.NotFound, "That user no longer exists"));
-        if (admins.Contains(userId) && admins.Count <= 1)
-            return (null, new AdminRefusal(AdminFailure.LastAdmin, "There has to be at least one active admin"));
-
-        // Soft, never hard: orders, payments and other people's reviews keep a
-        // row to point at, attributed to a scrubbed placeholder (A16).
-        await admin.SoftDeleteAsync(userId, now, scope, ct);
-        await refreshTokens.RevokeAllForUserAsync(userId, now, scope, ct);
-        await audit.RecordAsync(actor, "user.delete", "user", userId,
-            $"Deleted the account formerly at {user.Email}", scope: scope, ct: ct, subjectUserId: userId);
-
-        // The activity log is kept forever, and addresses are personal data:
-        // every row this account is in, as actor or subject — the deletion's
-        // own row included, hence after it — loses its address. The rows and
-        // everything else on them stay (owner, 2026-11-28).
-        await activity.ForgetAddressesAsync(userId, scope, ct);
-
-        await scope.CommitAsync(ct);
         return ((await users.GetByIdAsync(userId, ct: ct))!.ToDto(), null);
     }
 
@@ -337,7 +332,7 @@ public sealed class AdminProfessionalService(
 
         var targetType = $"{request.Kind}_profile";
         await audit.RecordAsync(actor, "professional.background_check", targetType, profileId,
-            $"Marked {owner.Value.Email}'s {request.Kind} profile \"{request.Status}\"",
+            $"Marked account {owner.Value.UserId}'s {request.Kind} profile \"{request.Status}\"",
             new { status = request.Status, note = request.Note }, scope, ct,
             subjectUserId: owner.Value.UserId,
             activitySummary: $"{{actor}} set {{subject}}'s {request.Kind} verification to {ActivityText.Words(request.Status)}");
@@ -522,7 +517,7 @@ public sealed class AdminFinanceService(
                         ? Notices.ForMembership(sub.Status, SubscriptionStatuses.Canceled)!
                         : Notices.MembershipCancelled(sub.CurrentPeriodEnd), scope, ct);
                 await audit.RecordAsync(actor, "subscription.cancel", "subscription", subscriptionId,
-                    $"Cancelled {sub.UserEmail}'s membership{(immediately ? " immediately" : " at period end")}",
+                    $"Cancelled account {sub.UserId}'s membership{(immediately ? " immediately" : " at period end")}",
                     new { immediately }, scope, ct, subjectUserId: sub.UserId);
                 break;
 
@@ -530,7 +525,7 @@ public sealed class AdminFinanceService(
                 await admin.UpdateSubscriptionAsync(subscriptionId, false, sub.Status, sub.CanceledAt, sub.EndedAt,
                     sub.GraceEndsAt, now, null, scope, ct);
                 await audit.RecordAsync(actor, "subscription.resume", "subscription", subscriptionId,
-                    $"Resumed {sub.UserEmail}'s membership", scope: scope, ct: ct, subjectUserId: sub.UserId);
+                    $"Resumed account {sub.UserId}'s membership", scope: scope, ct: ct, subjectUserId: sub.UserId);
                 break;
 
             case "extend_grace":
@@ -540,7 +535,7 @@ public sealed class AdminFinanceService(
                 await admin.UpdateSubscriptionAsync(subscriptionId, sub.CancelAtPeriodEnd, sub.Status, sub.CanceledAt,
                     sub.EndedAt, graceEndsAt, now, null, scope, ct);
                 await audit.RecordAsync(actor, "subscription.grace_extend", "subscription", subscriptionId,
-                    $"Extended {sub.UserEmail}'s grace period by {days} days", new { graceEndsAt, days }, scope, ct,
+                    $"Extended account {sub.UserId}'s grace period by {days} days", new { graceEndsAt, days }, scope, ct,
                     subjectUserId: sub.UserId);
                 break;
 

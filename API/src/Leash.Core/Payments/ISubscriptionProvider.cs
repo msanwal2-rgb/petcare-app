@@ -55,6 +55,15 @@ public interface ISubscriptionProvider
     /// </summary>
     Task<string?> EnsureCustomerAsync(string userId, string email, string name, CancellationToken ct = default);
 
+    /// <summary>
+    /// Delete the person's customer at the provider when their account is erased
+    /// (GDPR_PLAN.md Phase 3). Idempotent: a customer already gone is success.
+    /// Charges and invoices stay with the provider under its own legal duties;
+    /// Leash keeps its own payment records for the statutory period (D3).
+    /// Throws <see cref="PaymentProviderException"/> when the provider cannot be reached.
+    /// </summary>
+    Task DeleteCustomerAsync(string customerRef, CancellationToken ct = default);
+
     Task<SubscriptionCheckout> StartCheckoutAsync(SubscriptionCheckoutRequest request, CancellationToken ct = default);
 
     Task SetCancelAtPeriodEndAsync(string reference, bool value, CancellationToken ct = default);
@@ -90,6 +99,9 @@ public sealed class DemoSubscriptionProvider : ISubscriptionProvider
 
     public Task<string?> EnsureCustomerAsync(string userId, string email, string name, CancellationToken ct = default)
         => Task.FromResult<string?>(null);
+
+    /// <summary>The demo has no customers, so there is nothing to delete.</summary>
+    public Task DeleteCustomerAsync(string customerRef, CancellationToken ct = default) => Task.CompletedTask;
 
     public Task<SubscriptionCheckout> StartCheckoutAsync(SubscriptionCheckoutRequest request, CancellationToken ct = default)
     {

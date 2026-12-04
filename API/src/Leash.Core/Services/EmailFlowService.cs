@@ -1,6 +1,3 @@
-using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using Leash.Core.Configuration;
 using Leash.Core.Email;
 using Leash.Core.Models.Dtos;
@@ -218,7 +215,7 @@ public sealed class EmailFlowService(
     private async Task<string> IssueTokenAsync(
         string identifier, string type, CancellationToken ct, ITransactionScope? scope = null)
     {
-        var raw = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        var raw = LinkTokens.NewRaw();
         var now = Ids.Now();
 
         await tokens.CreateAsync(
@@ -248,44 +245,15 @@ public sealed class EmailFlowService(
         return row.Identifier;
     }
 
-    /// <summary>
-    /// The token goes in the URL fragment (<c>#token=…</c>), never the query
-    /// string (GDPR_PLAN.md G21). A browser does not send the fragment to any
-    /// server, so the raw token stays out of the web server's access log, the
-    /// tunnel's or proxy's logs and Referer headers — an unexpired token in a
-    /// log is a working sign-in. The page reads it with <c>useLinkToken</c>
-    /// (web/src/lib/linkToken.ts) and wipes it from the address bar.
-    /// </summary>
-    private static string TokenFragment(string raw) => $"#token={Uri.EscapeDataString(raw)}";
+    /// <summary>In the URL fragment, never the query string: see <see cref="LinkTokens.Fragment"/> (G21).</summary>
+    private static string TokenFragment(string raw) => LinkTokens.Fragment(raw);
 
     private static string HashToken(string raw)
-        =>Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+        => LinkTokens.Hash(raw);
 
     private static string FirstName(string name)
         => name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name;
 
-    /// <summary>
-    /// The one email template.
-    ///
-    /// Every interpolated value is HTML-escaped. Two of them — the display name
-    /// and the link — are attacker-influenced: a name is whatever someone typed
-    /// at signup, and an unescaped one closes the anchor and injects markup into
-    /// mail we send from our own domain.
-    /// </summary>
-    private static (string Html, string Text) Shell(
-        string title, string intro, string link, string cta)
-    {
-        Func<string, string> e = WebUtility.HtmlEncode;
-
-        var html = $"""
-            <div style="font-family:sans-serif;max-width:480px;margin:auto">
-              <h2>{e(title)}</h2>
-              <p>{e(intro)}</p>
-              <p><a href="{e(link)}" style="display:inline-block;background:#1b3b36;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none">{e(cta)}</a></p>
-              <p style="color:#888;font-size:12px">Or paste this link: {e(link)}</p>
-            </div>
-            """;
-
-        return (html, $"{title}\n\n{intro}\n\n{cta}: {link}");
-    }
+    private static (string Html, string Text) Shell(string title, string intro, string link, string cta)
+        => MailTemplates.Action(title, intro, link, cta);
 }

@@ -61,10 +61,11 @@ public static partial class PersonalDataMap
             note: "Used to make the review server public (deploy/README.md). Sees every request; a quick tunnel is not for real users"),
 
         Ext("stripe", "customer and payments", DC.Personal, S.Value, K.LegalFinancial,
-            [P.P6], E.RetainLegal, "Stripe's own legal duties; the customer deleted through the Phase 3 outbox when D3 allows",
+            [P.P6], E.RetainLegal, "the customer: deleted by the erasure job (Phase 3); charges and invoices: Stripe's own legal duties",
             "Payments", processor: "Stripe", dependsOn: [D.U3, D.D3],
             triggers: ["config:Payments:Provider", "config:Payments:Stripe:SecretKey", "config:Payments:Stripe:WebhookSecret"],
-            note: "Name, email and user id on the customer (StripeProviders.cs); card details are Stripe's alone. Not live yet: payments run in demo mode"),
+            note: "Name, email and user id on the customer (StripeProviders.cs); card details are Stripe's alone. Erasure deletes the customer once everything " +
+                  "in Leash is done; an outage leaves the job pending_external and retried, never reported complete. Not live yet: payments run in demo mode"),
 
         Ext("stripe", "Stripe.js in the browser", DC.Personal, S.Value, K.LegalFinancial,
             [P.P6], E.NotApplicable, "Stripe's", "Payments", processor: "Stripe", dependsOn: [D.U3],

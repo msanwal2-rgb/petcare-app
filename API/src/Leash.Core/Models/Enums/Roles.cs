@@ -67,6 +67,21 @@ public static class AccountStatus
     public const string Pending = "pending";
 
     /// <summary>
+    /// The person asked for their account to be erased (GDPR_PLAN.md Phase 3,
+    /// D1). Set at once, in the transaction that records the request: no
+    /// sign-in, no sessions, hidden from search and profile pages, no new
+    /// bookings. Becomes <see cref="Deleted"/> when the erasure job scrubs the
+    /// row, or goes back to what it was if the person cancels in the window.
+    /// </summary>
+    public const string RestrictedForErasure = "restricted_for_erasure";
+
+    /// <summary>
+    /// Deleted, or on the way to it: nothing about the account is shown to
+    /// anyone else, and nobody can start anything new with it.
+    /// </summary>
+    public static bool IsGone(string status) => status is Deleted or RestrictedForErasure;
+
+    /// <summary>
     /// Guest or pending — a row nobody has proved they own. Only these may be
     /// booked against by email, and only these may be activated by a
     /// set-password link.
@@ -81,6 +96,9 @@ public static class TokenTypes
 
     /// <summary>A guest choosing their first password, which activates the account (STATUS §3-G).</summary>
     public const string SetPassword = "set_password";
+
+    /// <summary>Cancels an account deletion inside its 7-day window (GDPR_PLAN.md Phase 3). The account cannot sign in meanwhile, so the link is the way back.</summary>
+    public const string CancelErasure = "cancel_erasure";
 }
 
 /// <summary>

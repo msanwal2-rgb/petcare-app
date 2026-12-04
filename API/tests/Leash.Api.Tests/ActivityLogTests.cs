@@ -189,18 +189,19 @@ public sealed class ActivityLogTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Contains(before!.Items, i => i.Summary == "Dr. Naomi Ruiz declined Maya Chen's visit");
         Assert.Contains(before.Items, i => i.Summary == "Maya Chen updated Biscuit");
 
-        var (_, refusal) = await _core.Get<IAdminUserService>().DeleteAsync(new StaffActor(Admin, "10.1.1.1"), "u1");
+        var (_, refusal) = await _core.Get<IAdminUserService>().DeleteAsync(new StaffActor(Admin, "10.1.1.1"), "u1", "Testing: has live work");
         Assert.Null(refusal);
 
         var (after, _) = await monitoring.ListActivityAsync(Admin, new ActivityQuery { UserId = "u1" }, Ids.Now());
         var declined = Assert.Single(after!.Items, i => i.Action == "appointment.declined");
         Assert.Equal("Dr. Naomi Ruiz declined Deleted account's visit", declined.Summary);
-        Assert.Single(after.Items, i => i.Summary == "Deleted account updated Biscuit");
+        // The pet's name was typed by the person, so it goes too (GDPR_PLAN.md Phase 3).
+        Assert.Single(after.Items, i => i.Summary == "Deleted account updated a pet");
 
         // Every row u1 is in — as subject or as actor — has lost its address;
         // the rows and everything else on them are kept.
         var rows = await RowsAsync();
-        Assert.Equal(4, rows.Length);   // the three above and the deletion's own row: nothing removed
+        Assert.Equal(5, rows.Length);   // the three above, the deletion's audit mirror and user.erased: nothing removed
         Assert.All(rows.Where(r => r.ActorUserId == "u1" || r.SubjectUserId == "u1"), r => Assert.Null(r.Ip));
         Assert.Contains(rows, r => r.Metadata?.Contains("weightLbs") == true);
         Assert.Equal("192.0.2.50", Assert.Single(rows, r => r.SubjectUserId == "u2").Ip);

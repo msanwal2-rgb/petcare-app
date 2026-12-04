@@ -22,6 +22,9 @@ public enum AdminFailure
 /// <summary>Why the console said no, and a sentence a member of staff can act on.</summary>
 public sealed record AdminRefusal(AdminFailure Kind, string Message)
 {
+    /// <summary>For a deletion refused because of D2 blockers: what is in the way. Sent with the 409.</summary>
+    public IReadOnlyList<ErasureBlockerDto>? Blockers { get; init; }
+
     public static AdminRefusal NeedsRole(string role) => new(AdminFailure.NotStaff,
         role == AnyStaff
             ? "This is the staff console, and your account is not staff."
@@ -83,9 +86,14 @@ public interface IAdminUserService
     Task<(UserDto? User, AdminRefusal? Refusal)> ApplyAsync(
         StaffActor actor, string userId, AdminUserActionRequest action, CancellationToken ct = default);
 
-    /// <summary>Soft delete: the row stays so orders and reviews keep an author; the person is scrubbed.</summary>
+    /// <summary>
+    /// Erase the account now, through the same job as a person's own request
+    /// (<see cref="IErasureService"/>), with no window. Refused with the D2
+    /// blockers unless <paramref name="reason"/> says why to go ahead anyway; the
+    /// reason is audited. The row stays, scrubbed, so orders and reviews keep an author.
+    /// </summary>
     Task<(UserDto? User, AdminRefusal? Refusal)> DeleteAsync(
-        StaffActor actor, string userId, CancellationToken ct = default);
+        StaffActor actor, string userId, string? reason = null, CancellationToken ct = default);
 }
 
 /// <summary>

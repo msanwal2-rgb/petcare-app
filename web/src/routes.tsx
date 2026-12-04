@@ -44,6 +44,9 @@ import {
   ShelterProfilePage,
   PlusPage,
   MembershipPage,
+  DeleteAccountPage,
+  AccountDeletedPage,
+  CancelDeletionPage,
   AdminOverviewPage,
   AdminUsersPage,
   AdminUserDetailPage,
@@ -279,6 +282,20 @@ export const router = createBrowserRouter([
           </RequireAuth>
         ),
       },
+
+      // Deleting one's own account (GDPR_PLAN.md Phase 3). The landing page and
+      // the emailed cancel link are unguarded: by then the account is signed out
+      // and cannot sign in until the deletion is cancelled.
+      {
+        path: "account/delete",
+        element: (
+          <RequireAuth>
+            <DeleteAccountPage />
+          </RequireAuth>
+        ),
+      },
+      { path: "account/deleted", element: <AccountDeletedPage /> },
+      { path: "cancel-deletion", element: <CancelDeletionPage /> },
 
       // ── Retired URLs ──
       // Earlier builds of this app used these. Each redirects to where its

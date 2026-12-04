@@ -79,6 +79,10 @@ public sealed class LeashApp : WebApplicationFactory<Program>
         // INotificationOutbox themselves, at the service level.
         Environment.SetEnvironmentVariable("Notifications__Outbox__Enabled", "false");
 
+        // And the erasure worker: ErasureTests drive IErasureRunner directly,
+        // so a job a test leaves scheduled is never worked under another test.
+        Environment.SetEnvironmentVariable("Erasure__Worker__Enabled", "false");
+
         // And the telemetry maintenance job: it creates and drops partitions,
         // which takes locks a Respawn truncate between tests would wait on.
         // TelemetryMaintenanceTests drive it directly.

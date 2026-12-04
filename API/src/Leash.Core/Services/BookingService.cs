@@ -185,8 +185,12 @@ public sealed class BookingService(
                 return (null, BookingFailure.NotYourPet);
         }
 
+        // A caretaker whose account is being deleted takes no new work (GDPR_PLAN.md Phase 3).
         var caretaker = await caretakers.GetByIdAsync(input.CaretakerId, scope, ct);
-        if (caretaker is null) return (null, BookingFailure.CaretakerNotFound);
+        if (caretaker is null
+            || await users.GetByIdAsync(caretaker.UserId, scope, ct) is not { } caretakerUser
+            || AccountStatus.IsGone(caretakerUser.Status))
+            return (null, BookingFailure.CaretakerNotFound);
 
         var rate = await caretakers.GetPricingForServiceAsync(
             input.CaretakerId, input.ServiceType, scope, ct);

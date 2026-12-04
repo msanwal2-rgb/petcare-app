@@ -254,8 +254,12 @@ public sealed class AppointmentService(
         if (!await access.OwnsPetAsync(callerId, input.PetId, scope, ct))
             return (null, AppointmentFailure.NotYourPet);
 
+        // A vet whose account is being deleted takes no new work (GDPR_PLAN.md Phase 3).
         var vet = await vets.GetByIdAsync(input.VetId, scope, ct);
-        if (vet is null) return (null, AppointmentFailure.VetNotFound);
+        if (vet is null
+            || await users.GetByIdAsync(vet.UserId, scope, ct) is not { } vetUser
+            || AccountStatus.IsGone(vetUser.Status))
+            return (null, AppointmentFailure.VetNotFound);
 
         var pet = await pets.GetByIdAsync(input.PetId, scope, ct);
         if (pet is null) return (null, AppointmentFailure.NotYourPet);

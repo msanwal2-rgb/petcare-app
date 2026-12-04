@@ -108,7 +108,7 @@ public sealed class UserRepository(NpgsqlDataSource db) : IUserRepository
             $"""
              SELECT {Columns} FROM users
              WHERE id = ANY(@ids)
-               AND (@includeDeleted OR status <> 'deleted')
+               AND (@includeDeleted OR status NOT IN ('deleted', 'restricted_for_erasure'))
              """,
             new { ids = ids.ToArray(), includeDeleted = !excludeDeleted },
             session.Transaction, cancellationToken: ct));

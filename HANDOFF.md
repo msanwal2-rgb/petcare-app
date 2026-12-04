@@ -1,10 +1,64 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), and on **2026-12-03** when GDPR Phases 0 and 1 were done (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), and on **2026-12-03** when GDPR Phases 0, 1 and 3 were done (§0).
 
 ---
 
-## 0. The 2026-12-03 session — GDPR Phases 0 and 1 — read this first
+## 0. The 2026-12-03 session — GDPR Phases 0, 1 and 3 — read this first
+
+### Phase 3 — erasure, resumable and verified (done)
+
+Phase 3 is the commit after Phase 1's, on the same `gdpr` branch. Phase 2
+(notices) was skipped for now: it waits on the lawyer's drafts. The owner
+chose Phase 3 on the recommended answers:
+
+- **Client**: D1, D2 and D4–D6 at their defaults.
+- **Accountant (D3)**: invoice and payment data only, finance staff only,
+  per country and document type.
+- **Lawyer (B1)**: Leash controls the pet's health record and deletes it;
+  shelters are independent controllers.
+- **Lawyer (U6, U7)**: the vet's or shelter's own duty, in their own
+  records; Leash keeps a pseudonymized outcome.
+
+D3, B1, U6 and U7 stay **open** in `Decisions.cs` until confirmed.
+
+**What changed:** a person can delete their account (`/account/delete`, now
+or in 7 days, cancellable by an emailed link), and every deletion, admin
+ones included, runs one resumable, verified erasure job
+(`ErasureService`, `ErasureRunner`, `ErasurePlan`, `ErasureWorker`). Audit
+summaries name accounts by id (G3). GDPR_PLAN.md Phase 3 has the full list
+and the departures. **1446 tests** now (+30, `ErasureTests.cs`).
+
+**Before the next review-server deploy (owner):** run
+`db/changes/010_erasure.sql` on `leash_review` (after `009`). Already
+applied to `petapp_dev` on this PC. The erasure worker is on by default
+(`Erasure:Worker:Enabled`); deploy/README.md §5.
+
+**Traps from Phase 3:**
+
+- **Admin delete now refuses an account with live work** (a 409 listing it)
+  unless given a `reason`. A test or script that deletes a seeded account
+  (u1, u7…) must pass one: the seed gives them bookings and visits.
+- **`restricted_for_erasure` is a new account status.** It counts as gone
+  (`AccountStatus.IsGone`) for public reads and new bookings, and as not
+  signed in. Staff can only verify it or sign it out until the deletion is
+  done or cancelled.
+- **The integration tests turn the worker off**
+  (`Erasure__Worker__Enabled=false` in `LeashApp`) and drive
+  `IErasureRunner` directly. A test that needs a due job worked calls
+  `RunDueAsync`.
+- **Don't clear the session store before navigating away from a guarded
+  page.** React Router keeps the old page mounted while a lazy page loads,
+  so its `RequireAuth` redirects to /login first. The delete page navigates,
+  and the landing page clears the session.
+- **Staff accounts don't use the demo password.** The walk swapped Priya's
+  hash for the demo one in a backup table and put it back afterwards; a
+  test sets it the same way (`ErasureEndpointTests`).
+- **The walk** drove headless Edge over the DevTools protocol from a
+  Node script. `Page.javascriptDialogOpening` answers the console's confirm
+  and reason prompts, and `Network.getResponseBody` reads the dev cancel
+  link. The sign-up rate limit (`rate_limit_hits`) trips after a few
+  runs.
 
 ### Phase 1 — third-party leaks and safe defaults (done)
 
@@ -93,8 +147,10 @@ running app reads):
 A4 says exactly what to ask); the client's D1–D17; the lawyer's review of the
 two documents.
 
-**Next: Phase 2** (notices, acceptances and consents). It can be built
-from the lawyer's *draft* notice and terms; ask the owner for them.
+**Next: Phase 2** (notices, acceptances and consents), once the owner has
+the lawyer's *draft* notice and terms, or **Phase 4** (the privacy rights
+workflow: access and portability exports, the request record), which Phase 3
+unblocked.
 
 **Traps from Phase 0:**
 

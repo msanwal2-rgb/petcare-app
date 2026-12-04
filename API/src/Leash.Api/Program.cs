@@ -65,6 +65,10 @@ builder.Services.AddHostedService<Leash.Api.Jobs.FulfilmentWorker>();
 // on every instance — see Jobs/NotificationOutboxWorker.cs.
 builder.Services.AddHostedService<Leash.Api.Jobs.NotificationOutboxWorker>();
 
+// Works the account erasures that are due (GDPR_PLAN.md Phase 3). Safe on
+// every instance — see Jobs/ErasureWorker.cs.
+builder.Services.AddHostedService<Leash.Api.Jobs.ErasureWorker>();
+
 // Keeps the monitoring tables' partitions ahead and their retention behind
 // (STATUS §3-MON). Safe on every instance — see Jobs/TelemetryMaintenanceWorker.cs.
 builder.Services.AddHostedService<Leash.Api.Jobs.TelemetryMaintenanceWorker>();

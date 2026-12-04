@@ -46,8 +46,9 @@ public sealed class VetService(
         var profile = await vets.GetByIdAsync(vetId, ct: ct);
         if (profile is null) return null;
 
+        // Deleted, or being deleted: nothing about the account is shown (GDPR_PLAN.md Phase 3).
         var user = await users.GetByIdAsync(profile.UserId, ct: ct);
-        if (user is null) return null;
+        if (user is null || AccountStatus.IsGone(user.Status)) return null;
 
         return await ToWithUserAsync(profile, user, distanceMiles: null, ct);
     }
@@ -56,7 +57,8 @@ public sealed class VetService(
         string userId, CancellationToken ct = default)
     {
         var profile = await vets.GetByUserIdAsync(userId, ct: ct);
-        if (profile is null) return null;
+        if (profile is null || await users.GetByIdAsync(userId, ct: ct) is not { } owner || AccountStatus.IsGone(owner.Status))
+            return null;
 
         return profile.ToDto(await vets.ListAvailabilityAsync(profile.Id, ct: ct));
     }

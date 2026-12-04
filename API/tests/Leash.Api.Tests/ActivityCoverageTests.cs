@@ -30,6 +30,10 @@ public sealed class ActivityCoverageTests
         ["POST /api/v1/auth/reset-password"] = [A.PasswordReset],
         ["POST /api/v1/auth/set-password"] = [A.GuestClaimed],
 
+        // deleting one's own account (GDPR_PLAN.md Phase 3); "now" runs the job before answering
+        ["POST /api/v1/me/erasure"] = [A.ErasureRequested, A.Erased],
+        ["POST /api/v1/auth/erasure/cancel"] = [A.ErasureCancelled],
+
         // bookings, messages, reviews
         ["POST /api/v1/bookings"] = [A.BookingRequested],
         ["PATCH /api/v1/bookings/{id}/status"] =
@@ -87,7 +91,8 @@ public sealed class ActivityCoverageTests
         ["PATCH /api/v1/admin/users/{id}"] =
             [A.AdminUserVerify, A.AdminUserUnverify, A.AdminUserSuspend, A.AdminUserReactivate,
              A.AdminUserSignOut, A.AdminUserRolesChange, A.AdminUserStaffRolesChange],
-        ["DELETE /api/v1/admin/users/{id}"] = [A.AdminUserDelete],
+        ["DELETE /api/v1/admin/users/{id}"] = [A.AdminUserDelete, A.Erased],
+        ["POST /api/v1/admin/users/{id}/erasure/cancel"] = [A.AdminUserErasureCancel],
         ["PATCH /api/v1/admin/professionals/{id}"] = [A.AdminBackgroundCheck],
         ["POST /api/v1/admin/adoptions/{id}/reverse"] = [A.AdminAdoptionReverse],
         ["POST /api/v1/admin/payments/{id}/refund"] = [A.AdminPaymentRefund],

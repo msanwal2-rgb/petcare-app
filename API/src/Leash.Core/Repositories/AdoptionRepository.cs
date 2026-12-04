@@ -73,10 +73,13 @@ public sealed class AdoptionRepository(NpgsqlDataSource db) : IAdoptionRepositor
         ))))
         """;
 
+    // A shelter whose account is deleted or being deleted has no listings to
+    // show (GDPR_PLAN.md Phase 3): they are withdrawn the moment it asks.
     private const string ListingFrom = """
         FROM adoption_listings l
         JOIN pets p ON p.id = l."petId"
         JOIN shelter_profiles s ON s.id = l."shelterId"
+        JOIN users su ON su.id = s."userId" AND su.status NOT IN ('deleted', 'restricted_for_erasure')
         """;
 
     // ── Listings ─────────────────────────────────────────────────────────

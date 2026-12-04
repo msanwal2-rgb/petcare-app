@@ -20,15 +20,15 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 
 | | |
 |---|---|
-| Database tables | 37 |
-| Database columns | 474 |
-| — holding personal data | 414 |
+| Database tables | 39 |
+| Database columns | 497 |
+| — holding personal data | 437 |
 | — free text (may name other people or reveal health) | 45 |
 | — credentials (never exported) | 3 |
 | — possibly criminal-offence data (Art. 10) | 3 |
 | — health of a person (Art. 9) by design | 0 (only incidentally, in free text) |
 | Places outside the database | 16 |
-| Entries still provisional | 439 of 490 |
+| Entries still provisional | 462 of 513 |
 
 ## 3. Purposes and legal bases (provisional)
 
@@ -49,7 +49,7 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 | P13 | Business activity log and staff audit | Art. 6(1)(f) legitimate interest; accountability (Art. 5(2)) *(provisional)* | GDPR_PLAN.md B6 | host | 25 |
 | P14 | Admin business overview (leaderboards) | Art. 6(1)(f) internal analysis; the right to object applies *(provisional)* | computed, not stored | staff (admin) | 27 |
 | P15 | Location search | Art. 6(1)(b) contract *(provisional)* | account life | none | 48 |
-| P16 | Privacy requests and support | Art. 6(1)(c) legal obligation *(provisional)* | D15 | host | 2 |
+| P16 | Privacy requests and support | Art. 6(1)(c) legal obligation *(provisional)* | D15 | host | 25 |
 | P17 | Marketing email (not active) | Art. 6(1)(a) consent *(provisional)* | until withdrawn | Resend | 0 |
 | P18 | Optional non-essential cookies or analytics (not active) | Art. 6(1)(a) consent (ePrivacy) *(provisional)* | per tool | the tool | 0 |
 | OPS | Running the platform (no personal data) | not applicable | as needed | none | 51 |
@@ -65,7 +65,7 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 | app-logs | application log (stdout, ILogger) | P12 | Leash | not set — IIS has stdoutLogEnabled="false"; host retention per U8, ≤ 30 days proposed | expires on its own | The stand-in mailer (LogMailer) logs recipient and subject only, never the body or its links, and runs only in Development or with Email:Provider=none (G11, closed in Phase 1). Errors are also captured to error_events, scrubbed *(waits on U8)* |
 | infrastructure-logs | web server access logs (IIS W3C) | P11 | Leash | IIS default: on, and never deleted (U8); ≤ 30 days proposed | expires on its own | Client IP, URL with query string, user agent, for both sites. Emailed links no longer put their token in the query string (G21, Phase 1); links sent before then still do until they expire *(waits on U8)* |
 | infrastructure-logs | Cloudflare tunnel | P11 | Cloudflare | Cloudflare's (U8) | expires on its own | Used to make the review server public (deploy/README.md). Sees every request; a quick tunnel is not for real users *(waits on U8, U1)* |
-| stripe | customer and payments | P6 | Stripe | Stripe's own legal duties; the customer deleted through the Phase 3 outbox when D3 allows | kept by law, then erased | Name, email and user id on the customer (StripeProviders.cs); card details are Stripe's alone. Not live yet: payments run in demo mode *(waits on U3, D3)* |
+| stripe | customer and payments | P6 | Stripe | the customer: deleted by the erasure job (Phase 3); charges and invoices: Stripe's own legal duties | kept by law, then erased | Name, email and user id on the customer (StripeProviders.cs); card details are Stripe's alone. Erasure deletes the customer once everything in Leash is done; an outage leaves the job pending_external and retried, never reported complete. Not live yet: payments run in demo mode *(waits on U3, D3)* |
 | stripe | Stripe.js in the browser | P6 | Stripe | Stripe's | — | Loads from js.stripe.com and sends the visitor's address and device signals to Stripe for fraud checks. Loaded only when the card step is shown (the /pure entry, Phase 1); with the demo provider it never loads *(waits on U3)* |
 | google | Google sign-in | P1 | Google | Google's, as an independent controller | — | Google sends name, email and Google id when the person chooses; the profile picture is not used (G6). The leash.oauth and correlation cookies live for the sign-in only. Not configured yet |
 | browser | the leash.session cookie | P1 | Leash | 30 days, or until sign-out | — | HttpOnly; strictly necessary, so no consent needed |
@@ -102,8 +102,8 @@ the other labels.
 | `targetType` | personal | fixed choice | A | kept with its record |  |
 | `targetId` | personal | reference | — | kept with its record |  |
 | `subjectUserId` | personal | reference | — | shown as "Deleted account" |  |
-| `summary` ✎ | personal | free text | A | overwritten | A template; names are filled in when read. User-entered words (a pet's name) go in through ActivityText.Literal and must be replaced at erasure (G8). May contain: other people |
-| `metadata` ✎ | personal | document (free) | A | overwritten | Prices, dates, statuses; may carry user-entered words. May contain: other people |
+| `summary` ✎ | personal | free text | A | overwritten | A template; names are filled in when read, so an erased account reads "Deleted account". User-entered words (a pet's name) go in only through ActivityText.Literal; erasure rewrites those rows without them (G8, Phase 3). May contain: other people |
+| `metadata` ✎ | personal | document (free) | A | kept with its record | Ids, prices, dates, statuses and field names only; no call site puts typed words here, and staff notes and reasons stay in the audit log (checked in Phase 3) |
 | `ip` | personal | short value | A | overwritten | Cleared at account deletion today; B6 proposes clearing at 90 days |
 | `source` | personal | fixed choice | A | kept with its record |  |
 | `requestId` | personal | reference | — | kept with its record | Links to api_requests for 30 days |
@@ -124,8 +124,8 @@ the other labels.
 | `action` | personal | fixed choice | — | kept with its record |  |
 | `targetType` | personal | fixed choice | — | kept with its record |  |
 | `targetId` | personal | reference | — | kept with its record |  |
-| `summary` ✎ | personal | free text | — | overwritten | Embeds the subject's email today ("Suspended {email}") in a log kept forever — G3; Phase 3 rewrites. May contain: other people |
-| `metadata` ✎ | personal | document (free) | — | overwritten | Staff notes and reasons. The background-check action stores the staff member's free-text note here, so Art. 10 data could land in it (G15, U4). May contain: other people, a person's health, criminal-offence data |
+| `summary` ✎ | personal | free text | — | overwritten | Names the account by id, never by email (G3, closed in Phase 3: 010_erasure.sql rewrote the old rows). An adoption reversal's summary names the pet; erasure rewrites it. May contain: other people |
+| `metadata` ✎ | personal | document (free) | — | overwritten | Staff notes and reasons. The background-check action stores the staff member's free-text note here, so Art. 10 data could land in it (G15, U4). Erasure removes note and reason from the rows about the person written before the request; an admin's reason for the deletion itself stays. May contain: other people, a person's health, criminal-offence data |
 | `ip` | personal | short value | — | kept with its record | The staff member's address, not the subject's |
 | `createdAt` | personal | date/time | — | kept with its record |  |
 | `seq` | personal | number | — | kept with its record |  |
@@ -260,11 +260,11 @@ the other labels.
 | `googleId` | personal | reference | A | overwritten |  |
 | `status` | personal | fixed choice | A+P | kept with its record |  |
 | `suspendedAt` | personal | date/time | A+P | kept with its record |  |
-| `suspendedReason` ✎ | personal | free text | A | overwritten | Written by staff; not scrubbed at deletion today (C3). May contain: other people, a person's health, criminal-offence data |
+| `suspendedReason` ✎ | personal | free text | A | overwritten | Written by staff; emptied at erasure (C3, Phase 3). May contain: other people, a person's health, criminal-offence data |
 | `deletedAt` | personal | date/time | A+P | kept with its record |  |
 | `lastLoginAt` | personal | date/time | A | kept with its record | Purpose: P1, P11 |
 | `sessionsValidFrom` | personal | date/time | — | kept with its record | Purpose: P1, P11 |
-| `stripeCustomerId` | personal | reference | — | overwritten | The Stripe customer itself is deleted through the Phase 3 outbox when D3 allows. Purpose: P6 |
+| `stripeCustomerId` | personal | reference | — | overwritten | Kept until the erasure job has deleted the Stripe customer, then cleared (Phase 3). Purpose: P6 |
 
 ### `refresh_tokens`
 
@@ -297,7 +297,7 @@ the other labels.
 | Column | Data | Kind of value | Export | On deletion | Notes |
 |---|---|---|---|---|---|
 | `id` | personal | reference | — | deleted |  |
-| `identifier` | personal | short value | — | deleted | The email address the token was sent to |
+| `identifier` | personal | reference | — | deleted | The account's id (the link goes to the account's email address) |
 | `tokenHash` | **credential** | hash or token | — | deleted |  |
 | `type` | personal | fixed choice | — | deleted |  |
 | `expiresAt` | personal | date/time | — | deleted |  |
@@ -338,7 +338,7 @@ the other labels.
 | `sex` | personal | fixed choice | A+P | deleted |  |
 | `dob` | personal | date/time | A+P | deleted |  |
 | `weightLbs` | personal | number | A+P | deleted |  |
-| `photoUrl` | personal | web address | A+P | deleted | One of Leash's own photos (/photos/…); the API refuses any other address (OwnImages, G6) |
+| `photoUrl` | personal | web address | A+P | deleted | One of Leash's own photos (/photos/…); the API refuses any other address (OwnImages, G6). A pet a vet appointment points at is kept at erasure as "A pet" with its notes emptied, so the vet's history keeps its shape (B1) |
 | `vaccinated` | personal | yes/no | A+P | deleted |  |
 | `allergies` ✎ | personal | free text | A+P | deleted | Typed by the owner; about the animal |
 | `medications` ✎ | personal | free text | A+P | deleted | May contain: other people, a person's health |
@@ -352,7 +352,7 @@ the other labels.
 - **Kind of record:** record involving another person's rights
 - **Purposes:** P4 Pet profiles and health records
 - **Whose data:** pet owners, vets
-- **Kept:** with the pet; vet-authored records may have to be kept for the vet's period (U6)
+- **Kept:** with the owner's pets at erasure — Leash is the controller of the pet's record; a vet keeps their own legal record in their own system (B1, U6 recommended answers)
 - **Waits on:** B1-vets, U6
 - **Responsible:** Pets
 
@@ -380,26 +380,26 @@ the other labels.
 - **Kind of record:** the person's own data
 - **Purposes:** P2 Bookings and vet visits; P15 Location search; P9 Provider verification; P8 Reviews and ratings
 - **Whose data:** caretakers
-- **Kept:** while a provider; deleted with the account
+- **Kept:** while a provider; emptied at erasure — the row stays because bookings and the business figures point at it
 - **Waits on:** U4
 - **Responsible:** Caretakers
 
 | Column | Data | Kind of value | Export | On deletion | Notes |
 |---|---|---|---|---|---|
-| `id` | personal | reference | — | deleted |  |
-| `userId` | personal | reference | — | deleted |  |
-| `bio` ✎ | personal | free text | A+P | deleted | May contain: other people, a person's health |
-| `servicesOffered` | personal | fixed choice | A+P | deleted |  |
-| `serviceRadiusMiles` | personal | number | A+P | deleted |  |
-| `acceptedSpecies` | personal | fixed choice | A+P | deleted |  |
-| `fencedYard` | personal | yes/no | A+P | deleted |  |
-| `hasOtherPets` | personal | yes/no | A+P | deleted |  |
-| `smokeFree` | personal | yes/no | A+P | deleted |  |
-| `certifications` | personal | short value | A+P | deleted |  |
-| `backgroundCheckStatus` | **criminal offence (Art. 10)** | fixed choice | A | deleted | Only verified / pending / none, set by support by hand. Classed Art. 10 until U4 says what check sits behind it (G15). Kept: while a provider; after that per the lawyer (P9). Purpose: P9 |
-| `rating` | personal | number | A | deleted | Purpose: P8 |
-| `reviewCount` | personal | number | A | deleted | Purpose: P8 |
-| `responseRatePct` | personal | number | A | deleted |  |
+| `id` | personal | reference | — | kept with its record |  |
+| `userId` | personal | reference | — | kept with its record |  |
+| `bio` ✎ | personal | free text | A+P | overwritten | May contain: other people, a person's health |
+| `servicesOffered` | personal | fixed choice | A+P | overwritten |  |
+| `serviceRadiusMiles` | personal | number | A+P | overwritten |  |
+| `acceptedSpecies` | personal | fixed choice | A+P | overwritten |  |
+| `fencedYard` | personal | yes/no | A+P | overwritten |  |
+| `hasOtherPets` | personal | yes/no | A+P | overwritten |  |
+| `smokeFree` | personal | yes/no | A+P | overwritten |  |
+| `certifications` | personal | short value | A+P | overwritten |  |
+| `backgroundCheckStatus` | **criminal offence (Art. 10)** | fixed choice | A | overwritten | Only verified / pending / none, set by support by hand. Classed Art. 10 until U4 says what check sits behind it (G15). Kept: while a provider; after that per the lawyer (P9). Purpose: P9 |
+| `rating` | personal | number | A | overwritten | Purpose: P8 |
+| `reviewCount` | personal | number | A | overwritten | Purpose: P8 |
+| `responseRatePct` | personal | number | A | overwritten |  |
 
 ### `pricing_entries`
 
@@ -488,7 +488,7 @@ the other labels.
 | `bookingId` | personal | reference | — | kept with its record |  |
 | `kind` | personal | fixed choice | A | kept with its record |  |
 | `fromUserId` | personal | reference | — | shown as "Deleted account" |  |
-| `toUserId` | personal | reference | — | kept with its record | Reviews about an erased provider are deleted with the profile (C3) |
+| `toUserId` | personal | reference | — | deleted | Reviews about an erased provider are deleted (C3) |
 | `rating` | personal | number | A | kept with its record | Kept in the provider's average without an author (D5 default) |
 | `comment` ✎ | personal | free text | A | text removed | Removing the name does not anonymize the text (D5). May contain: other people, a person's health |
 | `createdAt` | personal | date/time | A | kept with its record |  |
@@ -498,32 +498,32 @@ the other labels.
 - **Kind of record:** the person's own data
 - **Purposes:** P2 Bookings and vet visits; P15 Location search; P9 Provider verification; P8 Reviews and ratings
 - **Whose data:** vets
-- **Kept:** while a provider; deleted with the account
+- **Kept:** while a provider; emptied at erasure — the row stays because deleting it would delete the owners' appointments with it
 - **Responsible:** Vets
 
 | Column | Data | Kind of value | Export | On deletion | Notes |
 |---|---|---|---|---|---|
-| `id` | personal | reference | — | deleted |  |
-| `userId` | personal | reference | — | deleted |  |
-| `clinicName` | personal | short value | A+P | deleted |  |
-| `bio` ✎ | personal | free text | A+P | deleted | May contain: other people, a person's health |
-| `specialties` | personal | fixed choice | A+P | deleted |  |
-| `licenseNumber` | personal | short value | A | deleted | Purpose: P9 |
-| `licenseState` | personal | short value | A | deleted | Purpose: P9 |
-| `verificationStatus` | personal | fixed choice | A | deleted | Purpose: P9 |
-| `yearsExperience` | personal | number | A+P | deleted |  |
-| `acceptedSpecies` | personal | fixed choice | A+P | deleted |  |
-| `consultModes` | personal | fixed choice | A+P | deleted |  |
-| `emergencyAvailable` | personal | yes/no | A+P | deleted |  |
-| `clinicCity` | personal | short value | A+P | deleted |  |
-| `clinicState` | personal | short value | A+P | deleted |  |
-| `lat` | personal | number | A+P | deleted |  |
-| `lng` | personal | number | A+P | deleted |  |
-| `rating` | personal | number | A | deleted | Purpose: P8 |
-| `reviewCount` | personal | number | A | deleted | Purpose: P8 |
-| `responseRatePct` | personal | number | A | deleted |  |
-| `consultFeeCents` | personal | number | A+P | deleted |  |
-| `clinicPhone` | personal | short value | A+P | deleted |  |
+| `id` | personal | reference | — | kept with its record |  |
+| `userId` | personal | reference | — | kept with its record |  |
+| `clinicName` | personal | short value | A+P | overwritten |  |
+| `bio` ✎ | personal | free text | A+P | overwritten | May contain: other people, a person's health |
+| `specialties` | personal | fixed choice | A+P | overwritten |  |
+| `licenseNumber` | personal | short value | A | overwritten | Purpose: P9 |
+| `licenseState` | personal | short value | A | overwritten | Purpose: P9 |
+| `verificationStatus` | personal | fixed choice | A | overwritten | Purpose: P9 |
+| `yearsExperience` | personal | number | A+P | overwritten |  |
+| `acceptedSpecies` | personal | fixed choice | A+P | overwritten |  |
+| `consultModes` | personal | fixed choice | A+P | overwritten |  |
+| `emergencyAvailable` | personal | yes/no | A+P | overwritten |  |
+| `clinicCity` | personal | short value | A+P | overwritten |  |
+| `clinicState` | personal | short value | A+P | overwritten |  |
+| `lat` | personal | number | A+P | overwritten |  |
+| `lng` | personal | number | A+P | overwritten |  |
+| `rating` | personal | number | A | overwritten | Purpose: P8 |
+| `reviewCount` | personal | number | A | overwritten | Purpose: P8 |
+| `responseRatePct` | personal | number | A | overwritten |  |
+| `consultFeeCents` | personal | number | A+P | overwritten |  |
+| `clinicPhone` | personal | short value | A+P | overwritten |  |
 
 ### `vet_availability_days`
 
@@ -573,32 +573,32 @@ the other labels.
 - **Kind of record:** the person's own data
 - **Purposes:** P7 Adoption applications; P15 Location search; P9 Provider verification
 - **Whose data:** shelter staff
-- **Kept:** while a provider; deleted with the account
+- **Kept:** while a provider; emptied at erasure — the row stays because adoption applications point at it
 - **Waits on:** B1-shelters
 - **Responsible:** Adoption
 
 | Column | Data | Kind of value | Export | On deletion | Notes |
 |---|---|---|---|---|---|
-| `id` | personal | reference | — | deleted |  |
-| `userId` | personal | reference | — | deleted |  |
-| `name` | personal | short value | A+P | deleted |  |
-| `bio` ✎ | personal | free text | A+P | deleted | May contain: other people, a person's health |
-| `kind` | personal | fixed choice | A+P | deleted |  |
-| `registrationNumber` | personal | short value | A | deleted | Purpose: P9 |
-| `registrationState` | personal | short value | A | deleted | Purpose: P9 |
-| `verificationStatus` | personal | fixed choice | A | deleted | Purpose: P9 |
-| `acceptedSpecies` | personal | fixed choice | A+P | deleted |  |
-| `websiteUrl` | personal | web address | A+P | deleted |  |
-| `phone` | personal | short value | A+P | deleted |  |
-| `email` | personal | short value | A+P | deleted |  |
-| `addressLine` | personal | short value | A+P | deleted |  |
-| `city` | personal | short value | A+P | deleted |  |
-| `state` | personal | short value | A+P | deleted |  |
-| `lat` | personal | number | A+P | deleted |  |
-| `lng` | personal | number | A+P | deleted |  |
-| `adoptionPolicy` ✎ | personal | free text | A+P | deleted | May contain: other people |
-| `responseRatePct` | personal | number | A | deleted |  |
-| `createdAt` | personal | date/time | A+P | deleted |  |
+| `id` | personal | reference | — | kept with its record |  |
+| `userId` | personal | reference | — | kept with its record |  |
+| `name` | personal | short value | A+P | overwritten |  |
+| `bio` ✎ | personal | free text | A+P | overwritten | May contain: other people, a person's health |
+| `kind` | personal | fixed choice | A+P | kept with its record |  |
+| `registrationNumber` | personal | short value | A | overwritten | Purpose: P9 |
+| `registrationState` | personal | short value | A | overwritten | Purpose: P9 |
+| `verificationStatus` | personal | fixed choice | A | overwritten | Purpose: P9 |
+| `acceptedSpecies` | personal | fixed choice | A+P | overwritten |  |
+| `websiteUrl` | personal | web address | A+P | overwritten |  |
+| `phone` | personal | short value | A+P | overwritten |  |
+| `email` | personal | short value | A+P | overwritten |  |
+| `addressLine` | personal | short value | A+P | overwritten |  |
+| `city` | personal | short value | A+P | overwritten |  |
+| `state` | personal | short value | A+P | overwritten |  |
+| `lat` | personal | number | A+P | overwritten |  |
+| `lng` | personal | number | A+P | overwritten |  |
+| `adoptionPolicy` ✎ | personal | free text | A+P | overwritten | May contain: other people |
+| `responseRatePct` | personal | number | A | overwritten |  |
+| `createdAt` | personal | date/time | A+P | kept with its record |  |
 
 ### `adoption_listings`
 
@@ -907,6 +907,53 @@ the other labels.
 | `createdAt` | personal | date/time | — | deleted |  |
 | `sentAt` | personal | date/time | — | deleted |  |
 
+### `erasure_jobs`
+
+- **Kind of record:** shared record (the other party needs it)
+- **Purposes:** P16 Privacy requests and support
+- **Whose data:** pet owners, guests (booking without an account), caretakers, vets, shelter staff, Leash staff
+- **Kept:** kept as the record that an erasure was asked for and done (Art. 5(2)); B6 to set a period, proposed as for the audit log
+- **Waits on:** B6
+- **Responsible:** Privacy
+
+| Column | Data | Kind of value | Export | On deletion | Notes |
+|---|---|---|---|---|---|
+| `id` | personal | reference | — | kept with its record |  |
+| `userId` | personal | reference | — | kept with its record | Points at the scrubbed users row once the job is done |
+| `source` | personal | fixed choice | A | kept with its record |  |
+| `requestedBy` | personal | reference | — | kept with its record |  |
+| `requestedAt` | personal | date/time | A | kept with its record |  |
+| `dueAt` | personal | date/time | A | kept with its record |  |
+| `status` | personal | fixed choice | A | kept with its record |  |
+| `priorStatus` | personal | fixed choice | A | kept with its record |  |
+| `notifyEmail` | personal | short value | — | deleted | The address the confirmation goes to, captured at the request because the account loses it. Kept: until the confirmation is sent or the request is cancelled |
+| `attempts` | personal | number | A | kept with its record |  |
+| `nextAttemptAt` | personal | date/time | A | kept with its record |  |
+| `lockedAt` | personal | date/time | A | kept with its record |  |
+| `lastError` | personal | short value | A | kept with its record |  |
+| `completedAt` | personal | date/time | A | kept with its record |  |
+| `cancelledAt` | personal | date/time | A | kept with its record |  |
+
+### `erasure_steps`
+
+- **Kind of record:** shared record (the other party needs it)
+- **Purposes:** P16 Privacy requests and support
+- **Whose data:** pet owners, guests (booking without an account), caretakers, vets, shelter staff
+- **Kept:** with the job
+- **Waits on:** B6
+- **Responsible:** Privacy
+
+| Column | Data | Kind of value | Export | On deletion | Notes |
+|---|---|---|---|---|---|
+| `jobId` | personal | reference | — | kept with its record |  |
+| `step` | personal | fixed choice | — | kept with its record |  |
+| `position` | personal | number | — | kept with its record |  |
+| `status` | personal | fixed choice | — | kept with its record |  |
+| `rowsDone` | personal | number | — | kept with its record |  |
+| `attempts` | personal | number | — | kept with its record |  |
+| `lastError` | personal | short value | — | kept with its record |  |
+| `doneAt` | personal | date/time | — | kept with its record |  |
+
 ### `plans`
 
 - **Kind of record:** not about a person
@@ -997,14 +1044,14 @@ Entries depending on an open item use the recommended default until it is decide
 
 | | Decision or open question | Recommended default / what is known | Who | Entries |
 |---|---|---|---|---|
-| B1-vets | Vets: independent controllers of clinical records with Leash as processor, or Leash controller | undecided; treated as the vet's record that Leash may have to keep (U6) | lawyer | 32 |
-| B1-shelters | Shelters: independent controllers of adoption decisions, or Leash processor | independent controllers | lawyer | 70 |
-| D1 | Deletion timing | the person chooses now or 7 days; restricted at once; finished within one month | client | 67 |
-| D2 | What blocks self-service deletion | live bookings, undelivered orders, active Leash Plus, open applications, refunds in progress | client | 0 |
-| D3 | Financial records of a deleted account | kept for the statutory period per document and country, finance staff only | accountant | 118 |
-| D4 | A deleted account's messages | bodies become "Message deleted"; the other party keeps the thread | client | 6 |
-| D5 | A deleted account's reviews | comment deleted, star rating kept without author | client | 8 |
-| D6 | Adoption applications | answers erased 6 months after the decision and at deletion; outcome kept per U7 | client | 24 |
+| B1-vets | Vets: independent controllers of clinical records with Leash as processor, or Leash controller | recommended: Leash is the controller of the pet's health record and deletes it with the owner's pets; a vet keeps the record the law requires in their own system, and the terms say Leash is not it | lawyer | 32 |
+| B1-shelters | Shelters: independent controllers of adoption decisions, or Leash processor | recommended: independent controllers of their own records; Leash controls the application while it is on the platform | lawyer | 70 |
+| D1 | Deletion timing | the person chooses now or 7 days; restricted at once; finished within one month | client (decided) | 67 |
+| D2 | What blocks self-service deletion | live bookings, undelivered orders, active Leash Plus, open applications, refunds in progress | client (decided) | 0 |
+| D3 | Financial records of a deleted account | recommended: invoice and payment data only, finance staff only, for each country's minimum, set per country and document type (Germany 8 years for invoices, 10 for ledgers) | accountant | 118 |
+| D4 | A deleted account's messages | bodies become "Message deleted"; the other party keeps the thread | client (decided) | 6 |
+| D5 | A deleted account's reviews | comment deleted, star rating kept without author | client (decided) | 8 |
+| D6 | Adoption applications | answers erased 6 months after the decision and at deletion; outcome kept per U7 | client (decided) | 24 |
 | D7 | Activity log retention | per-category periods (B6) instead of forever | client | 14 |
 | D8 | Inactive accounts | warning after 3 years without sign-in, erased 30 days later | client | 23 |
 | D9 | Unclaimed guest accounts | erased 90 days after their last booking or visit ends | client | 23 |
@@ -1016,14 +1063,14 @@ Entries depending on an open item use the recommended default until it is decide
 | D15 | Privacy request records | kept 3 years after closing | lawyer | 0 |
 | D16 | Minimum age | 18, confirmed by a checkbox | lawyer | 0 |
 | D17 | Owner coordinates | rounded to about 1 km | client | 2 |
-| B6 | Retention by log category | security 12 months, activity 24 months, admin 6 years, requests 30 days, errors 90 days, webhooks 30 days | client | 44 |
+| B6 | Retention by log category | security 12 months, activity 24 months, admin 6 years, requests 30 days, errors 90 days, webhooks 30 days | client | 67 |
 | U1 | Production host, database, backups and their regions | not chosen yet | to investigate | 2 |
 | U2 | Resend sending region and subprocessors | EU region to be set (Phase 1) | to investigate | 1 |
 | U3 | Stripe contracting entity and role per purpose | processor for payments, controller for its own fraud and legal duties | to investigate | 23 |
 | U4 | Who performs caretaker background checks and what is kept | unknown; the app stores only a status and a staff note | to investigate | 2 |
 | U5 | Where the team accesses production from | unknown | to investigate | 0 |
-| U6 | Vets' duty to keep clinical records, per country | unknown | to investigate | 32 |
-| U7 | Shelters' duty to keep adopter identity, per country | unknown | to investigate | 24 |
+| U6 | Vets' duty to keep clinical records, per country | recommended: the duty is the vet's, in their own records; Leash keeps only the pseudonymized appointment | to investigate | 32 |
+| U7 | Shelters' duty to keep adopter identity, per country | recommended: the duty is the shelter's, in their own records; Leash keeps only the pseudonymized outcome | to investigate | 24 |
 | U8 | Infrastructure logs and their retention | IIS W3C logs on by default and never deleted; tunnel logs unknown | to investigate | 3 |
 | U9 | Staff exports of personal data outside the app | unknown; the app has no export feature | to investigate | 1 |
 

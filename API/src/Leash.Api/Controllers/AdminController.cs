@@ -5,6 +5,7 @@ using Leash.Core.Persistence;
 using Leash.Core.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Leash.Api.Controllers;
 
@@ -31,6 +32,7 @@ public sealed class AdminController(
     IAdminConsoleService console,
     IAuditLog audit,
     IAdoptionTransferService adoptions,
+    IErasureService erasure,
     IRateLimitService rateLimits) : ControllerBase
 {
     // ── Overview — any staff ─────────────────────────────────────────────
@@ -57,12 +59,31 @@ public sealed class AdminController(
         return Respond(await users.ApplyAsync(Actor(), id, action, ct));
     }
 
-    /// <summary>DELETE /admin/users/{id} → User. Soft: the row survives, the person does not.</summary>
+    /// <summary>
+    /// DELETE /admin/users/{id} <c>{ reason? }</c> → User. The account is erased
+    /// through the same job as a person's own request (GDPR_PLAN.md Phase 3), with
+    /// no window; the row survives, scrubbed. 409 with <c>blockers</c> when
+    /// something is under way, unless a reason says why to go ahead.
+    /// </summary>
     [HttpDelete("users/{id}")]
-    public async Task<IActionResult> DeleteUser(string id, CancellationToken ct)
+    public async Task<IActionResult> DeleteUser(
+        string id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] AdminErasureRequest? request, CancellationToken ct)
     {
         if (await ThrottleAsync(ct) is { } limited) return limited;
-        return Respond(await users.DeleteAsync(Actor(), id, ct));
+        return Respond(await users.DeleteAsync(Actor(), id, request?.Reason, ct));
+    }
+
+    /// <summary>GET /admin/users/{id}/erasure → the newest erasure job and its steps. Support.</summary>
+    [HttpGet("users/{id}/erasure")]
+    public async Task<IActionResult> GetErasure(string id, CancellationToken ct)
+        => Respond(await erasure.GetForStaffAsync(User.RequireUserId(), id, ct));
+
+    /// <summary>POST /admin/users/{id}/erasure/cancel → the job, cancelled. Only before it has started. Admin.</summary>
+    [HttpPost("users/{id}/erasure/cancel")]
+    public async Task<IActionResult> CancelErasure(string id, CancellationToken ct)
+    {
+        if (await ThrottleAsync(ct) is { } limited) return limited;
+        return Respond(await erasure.CancelAsStaffAsync(Actor(), id, ct));
     }
 
     // ── Professionals — support ──────────────────────────────────────────
@@ -160,7 +181,8 @@ public sealed class AdminController(
     {
         AdminFailure.NotStaff or AdminFailure.SelfEdit => ApiResults.Forbidden(refusal.Message),
         AdminFailure.NotFound => ApiResults.NotFound(refusal.Message),
-        AdminFailure.LastAdmin or AdminFailure.Conflict => ApiResults.Conflict(refusal.Message),
+        AdminFailure.LastAdmin or AdminFailure.Conflict => ApiResults.Conflict(refusal.Message,
+            refusal.Blockers is null ? null : new { code = "blocked", blockers = refusal.Blockers }),
         AdminFailure.ProviderFailed => ApiResults.BadGateway(refusal.Message),
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal.Kind, null),
     };

@@ -149,6 +149,29 @@ exception. In practice:
   host. Widening it is a privacy decision: it needs an external-location
   rule in the map and a change to `WebSecurityPolicyTests`.
 
+**A new place that holds a person's data needs an erasure step** (GDPR_PLAN.md
+Phase 3). If its map rule says erasure deletes, scrubs, blanks or
+pseudonymizes it, `ErasurePlanCoverageTests` fails until one of the steps in
+`Privacy/ErasurePlan.cs` lists it under `Covers`. Either an existing step's
+SQL in `ErasureRepository` already reaches it, or a new step is added:
+
+- Name the step in `ErasurePlan` (in dependency order) and give it its SQL
+  in `ErasureRepository.Sql`.
+- The predicate **only matches rows that still hold the data**
+  (`WHERE body <> 'Message deleted'`). That is what makes a re-run and
+  verification work; there is no progress key.
+- A deletion that would cascade into another person's records (a vet visit,
+  a booking) is a scrub instead.
+
+Two more rules:
+
+- **An account that is being deleted is gone.** A new public read or a new
+  "book this person" path checks `AccountStatus.IsGone`, as the profiles,
+  search and bookings do.
+- **An activity line that quotes typed words** (`ActivityText.Literal`) needs
+  its wording without them in `ErasureRepository.LiteralFreeSummaries`; a
+  test reads the source and fails otherwise.
+
 ### Step 2 — Entity and DTOs
 
 `Leash.Core/Models/Entities/<Name>Entity.cs` — a **mutable class with a
@@ -475,7 +498,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1416 tests, ~10–20m
+cd API && dotnet test          # 1446 tests, ~10–20m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL

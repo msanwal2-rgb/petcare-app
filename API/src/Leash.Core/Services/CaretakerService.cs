@@ -41,8 +41,9 @@ public sealed class CaretakerService(
         var profile = await caretakers.GetByIdAsync(caretakerId, ct: ct);
         if (profile is null) return null;
 
+        // Deleted, or being deleted: nothing about the account is shown (GDPR_PLAN.md Phase 3).
         var user = await users.GetByIdAsync(profile.UserId, ct: ct);
-        if (user is null) return null;
+        if (user is null || AccountStatus.IsGone(user.Status)) return null;
 
         return await ToWithUserAsync(profile, user, distanceMiles: null, ct);
     }
@@ -51,7 +52,8 @@ public sealed class CaretakerService(
         string userId, CancellationToken ct = default)
     {
         var profile = await caretakers.GetByUserIdAsync(userId, ct: ct);
-        if (profile is null) return null;
+        if (profile is null || await users.GetByIdAsync(userId, ct: ct) is not { } owner || AccountStatus.IsGone(owner.Status))
+            return null;
 
         var pricing = await caretakers.ListPricingAsync(profile.Id, ct: ct);
         var availability = await caretakers.ListAvailabilityAsync(profile.Id, ct: ct);

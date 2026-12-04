@@ -2,7 +2,7 @@
 -- petapp.sql — THE MASTER SCHEMA
 --
 -- Running this on an empty database produces a complete, current Leash
--- schema: 37 tables (activity_events and api_requests partitioned, each with
+-- schema: 39 tables (activity_events and api_requests partitioned, each with
 -- its DEFAULT partition), all indexes and foreign keys, and the
 -- schema_version journal recording the bootstrap scripts already baked in.
 --
@@ -427,6 +427,45 @@ CREATE TABLE public.caretaker_profiles (
     rating double precision NOT NULL,
     "reviewCount" integer NOT NULL,
     "responseRatePct" integer NOT NULL
+);
+
+
+--
+-- Name: erasure_jobs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.erasure_jobs (
+    id text NOT NULL,
+    "userId" text NOT NULL,
+    source text NOT NULL,
+    "requestedBy" text NOT NULL,
+    "requestedAt" timestamp with time zone NOT NULL,
+    "dueAt" timestamp with time zone NOT NULL,
+    status text DEFAULT 'scheduled'::text NOT NULL,
+    "priorStatus" text NOT NULL,
+    "notifyEmail" text,
+    attempts integer DEFAULT 0 NOT NULL,
+    "nextAttemptAt" timestamp with time zone NOT NULL,
+    "lockedAt" timestamp with time zone,
+    "lastError" text,
+    "completedAt" timestamp with time zone,
+    "cancelledAt" timestamp with time zone
+);
+
+
+--
+-- Name: erasure_steps; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.erasure_steps (
+    "jobId" text NOT NULL,
+    step text NOT NULL,
+    "position" integer NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    "rowsDone" integer DEFAULT 0 NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    "lastError" text,
+    "doneAt" timestamp with time zone
 );
 
 
@@ -1144,6 +1183,22 @@ ALTER TABLE ONLY public.caretaker_profiles
 
 
 --
+-- Name: erasure_jobs erasure_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.erasure_jobs
+    ADD CONSTRAINT erasure_jobs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: erasure_steps erasure_steps_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.erasure_steps
+    ADD CONSTRAINT erasure_steps_pkey PRIMARY KEY ("jobId", step);
+
+
+--
 -- Name: error_events error_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1684,6 +1739,27 @@ CREATE UNIQUE INDEX "caretaker_profiles_userId_key" ON public.caretaker_profiles
 
 
 --
+-- Name: erasure_jobs_due_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX erasure_jobs_due_idx ON public.erasure_jobs USING btree ("nextAttemptAt") WHERE (status = ANY (ARRAY['scheduled'::text, 'running'::text, 'pending_external'::text]));
+
+
+--
+-- Name: erasure_jobs_open_userId_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "erasure_jobs_open_userId_key" ON public.erasure_jobs USING btree ("userId") WHERE (status = ANY (ARRAY['scheduled'::text, 'running'::text, 'pending_external'::text]));
+
+
+--
+-- Name: erasure_jobs_userId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "erasure_jobs_userId_idx" ON public.erasure_jobs USING btree ("userId");
+
+
+--
 -- Name: error_events_fingerprint_occurredAt_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2221,6 +2297,14 @@ ALTER TABLE ONLY public.caretaker_profiles
 
 
 --
+-- Name: erasure_steps erasure_steps_jobId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.erasure_steps
+    ADD CONSTRAINT "erasure_steps_jobId_fkey" FOREIGN KEY ("jobId") REFERENCES public.erasure_jobs(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
 -- Name: medical_records medical_records_appointmentId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2412,5 +2496,6 @@ INSERT INTO public.schema_version (script) VALUES
   ('006_monitoring'),
   ('007_created_at_indexes'),
   ('008_monitoring_filter_indexes'),
-  ('009_own_images')
+  ('009_own_images'),
+  ('010_erasure')
 ON CONFLICT (script) DO NOTHING;

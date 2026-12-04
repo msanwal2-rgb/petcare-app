@@ -3,8 +3,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { StaffRole, UserRole } from "@/types";
 import {
+  cancelUserErasure,
   deleteUser,
   getAdminUser,
+  getUserErasure,
   reactivateUser,
   setStaffRoles,
   setUserRoles,
@@ -12,6 +14,7 @@ import {
   signOutUser,
   suspendUser,
 } from "@/api/admin";
+import { blockersOf, ERASURE_STATUS_LABELS } from "@/api/erasure";
 import { useAsync } from "@/hooks/useAsync";
 import { useSession } from "@/store/session";
 import { ApiError } from "@/api/_client";
@@ -33,6 +36,7 @@ import {
   STAFF_ROLE_OPTIONS,
   formatCents,
   formatDate,
+  formatDateTime,
 } from "@/lib/utils";
 
 /**
@@ -66,6 +70,56 @@ export default function AdminUserDetailPage() {
     }
   }, [currentUser?.id, id]);
 
+  // The latest deletion job, if there ever was one. Support and up may see it;
+  // anyone else gets nothing here rather than an error.
+  const { data: erasure, reload: reloadErasure } = useAsync(async () => {
+    if (!currentUser) return null;
+    try {
+      return await getUserErasure(id);
+    } catch {
+      return null;
+    }
+  }, [currentUser?.id, id]);
+
+  /**
+   * Deleting is refused while the person has live work (bookings, paid orders,
+   * a running subscription…). The refusal lists it; an admin can go ahead with
+   * a reason, which is kept in the audit log.
+   */
+  async function erase(email: string) {
+    if (
+      !window.confirm(
+        `Delete ${email}?\n\nTheir name, email, phone, photo and sign-in are erased; their pets, messages, reviews, profiles and listings go; the IP addresses in their history are cleared. Orders and payments stay for the law, and bookings, visits and adoptions stay for the other party, shown as "Deleted account".\n\nThis cannot be undone.`
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await deleteUser(id);
+      toast.success("Account deleted");
+    } catch (e) {
+      const blockers = blockersOf(e);
+      if (blockers.length === 0) {
+        toast.error("That didn't work", { description: e instanceof Error ? e.message : undefined });
+        return;
+      }
+      const reason = window.prompt(
+        `This account still has:\n\n${blockers.map((b) => `• ${b.message}`).join("\n")}\n\nDeleting it anyway leaves the other people involved to be handled by hand. Give the reason; it is recorded in the audit log.`
+      );
+      if (!reason || reason.trim().length < 3) return;
+      try {
+        await deleteUser(id, reason.trim());
+        toast.success("Account deleted");
+      } catch (again) {
+        toast.error("That didn't work", { description: again instanceof Error ? again.message : undefined });
+      }
+    } finally {
+      setBusy(false);
+      reload();
+      reloadErasure();
+    }
+  }
+
   /** Every mutation goes through here: one busy flag, one toast pair, one reload. */
   async function run(label: string, fn: () => Promise<unknown>) {
     setBusy(true);
@@ -73,6 +127,7 @@ export default function AdminUserDetailPage() {
       await fn();
       toast.success(label);
       reload();
+      reloadErasure();
     } catch (e) {
       toast.error("That didn't work", {
         description: e instanceof Error ? e.message : undefined,
@@ -301,7 +356,7 @@ export default function AdminUserDetailPage() {
                 Sign out everywhere
               </Button>
 
-              {user.status === "suspended" ? (
+              {user.status === "restricted_for_erasure" || user.status === "deleted" ? null : user.status === "suspended" ? (
                 <Button
                   size="sm"
                   variant="primary"
@@ -332,15 +387,7 @@ export default function AdminUserDetailPage() {
                   size="sm"
                   variant="ghost"
                   disabled={busy || isSelf}
-                  onClick={() => {
-                    if (
-                      !window.confirm(
-                        `Delete ${user.email}?\n\nTheir name, email, phone and address are erased, the IP addresses in their activity history are cleared, and they can no longer sign in. Their orders, payments and reviews stay, attributed to a deleted account — those are financial and reputational records, and other people's reviews depend on them.\n\nThis cannot be undone.`
-                      )
-                    )
-                      return;
-                    run("Account deleted", () => deleteUser(id));
-                  }}
+                  onClick={() => void erase(user.email)}
                   className="text-leash hover:text-leash-hover"
                 >
                   Delete account
@@ -354,6 +401,62 @@ export default function AdminUserDetailPage() {
               </p>
             )}
           </Panel>
+
+          {erasure && (
+            <Panel
+              title="Deletion"
+              action={
+                canAdmin && erasure.status === "scheduled" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!window.confirm("Cancel this deletion and give the account back?")) return;
+                      run("Deletion cancelled", () => cancelUserErasure(id));
+                    }}
+                  >
+                    Cancel deletion
+                  </Button>
+                ) : undefined
+              }
+            >
+              <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs text-charcoal/55">Status</dt>
+                  <dd className="text-ink">{ERASURE_STATUS_LABELS[erasure.status]}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-charcoal/55">Asked for by</dt>
+                  <dd className="text-ink">{erasure.source === "self" ? "The person" : "Staff"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-charcoal/55">Requested</dt>
+                  <dd className="text-ink">{formatDateTime(erasure.requestedAt)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-charcoal/55">
+                    {erasure.completedAt ? "Completed" : erasure.cancelledAt ? "Cancelled" : "Due"}
+                  </dt>
+                  <dd className="text-ink">
+                    {formatDateTime(erasure.completedAt ?? erasure.cancelledAt ?? erasure.dueAt)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-charcoal/55">Steps</dt>
+                  <dd className="text-ink">
+                    {erasure.steps.filter((s) => s.status === "done").length} of {erasure.steps.length} done
+                  </dd>
+                </div>
+                {erasure.lastError && (
+                  <div>
+                    <dt className="text-xs text-charcoal/55">Last error</dt>
+                    <dd className="font-mono text-xs text-leash">{erasure.lastError}</dd>
+                  </div>
+                )}
+              </dl>
+            </Panel>
+          )}
 
           {/* Admin only, like the rest of monitoring; the API re-checks. */}
           {canAdmin && <UserActivity userId={id} />}

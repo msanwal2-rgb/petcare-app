@@ -392,7 +392,7 @@ public sealed class AdminServiceTests(DatabaseFixture db) : IAsyncLifetime
     [Fact]
     public async Task Scrubs_the_person_and_keeps_the_row()
     {
-        var (_, refusal) = await _users.DeleteAsync(Admin, "u7");
+        var (_, refusal) = await _users.DeleteAsync(Admin, "u7", "Testing: has live bookings");
         Assert.Null(refusal);
 
         var row = await One<(string Status, string Name, string Email, string? Hash, string Phone, string[] Roles, DateTimeOffset? From)>(
@@ -541,7 +541,7 @@ public sealed class AdminServiceTests(DatabaseFixture db) : IAsyncLifetime
     public async Task Leaves_deleted_accounts_out_of_the_headline_count()
     {
         var before = await Stats();
-        await _users.DeleteAsync(Admin, "u7");
+        await _users.DeleteAsync(Admin, "u7", "Testing: has live bookings");
         Assert.Equal(before.Users.Total - 1, (await Stats()).Users.Total);
     }
 

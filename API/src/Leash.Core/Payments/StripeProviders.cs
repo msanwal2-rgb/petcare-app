@@ -146,6 +146,19 @@ public sealed class StripeSubscriptionProvider(IStripeClient client) : ISubscrip
             return (string?)customer.Id;
         });
 
+    public async Task DeleteCustomerAsync(string customerRef, CancellationToken ct = default)
+    {
+        try
+        {
+            await StripeCalls.Wrap(() => new CustomerService(client).DeleteAsync(customerRef, cancellationToken: ct));
+        }
+        catch (PaymentProviderException e) when (e.InnerException is StripeException { HttpStatusCode: HttpStatusCode.NotFound })
+        {
+            // Already deleted — by an earlier attempt whose answer was lost, or
+            // by hand in the dashboard. Either way the job's goal is met.
+        }
+    }
+
     public Task<SubscriptionCheckout> StartCheckoutAsync(SubscriptionCheckoutRequest request, CancellationToken ct = default)
         => StripeCalls.Wrap(async () =>
         {

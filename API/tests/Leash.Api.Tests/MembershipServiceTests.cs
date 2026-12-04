@@ -340,6 +340,15 @@ public sealed class FakeSubscriptions : ISubscriptionProvider
         return Task.FromResult<string?>($"cus_fake_{userId}");
     }
 
+    public List<string> CustomersDeleted { get; } = [];
+
+    public Task DeleteCustomerAsync(string customerRef, CancellationToken ct = default)
+    {
+        if (Fail) throw new PaymentProviderException("Stripe is down", definitive: false);
+        CustomersDeleted.Add(customerRef);
+        return Task.CompletedTask;
+    }
+
     public Task<SubscriptionCheckout> StartCheckoutAsync(SubscriptionCheckoutRequest request, CancellationToken ct = default)
     {
         SuccessUrls.Add(request.SuccessUrl);

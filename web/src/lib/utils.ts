@@ -160,6 +160,7 @@ export const STAFF_ROLE_OPTIONS = Object.keys(STAFF_ROLE_LABELS) as StaffRole[];
 export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
   active: "Active",
   suspended: "Suspended",
+  restricted_for_erasure: "Being deleted",
   deleted: "Deleted",
 };
 export const ACCOUNT_STATUS_OPTIONS = Object.keys(
@@ -170,6 +171,7 @@ export const ACCOUNT_STATUS_OPTIONS = Object.keys(
 export const ACCOUNT_STATUS_TONE: Record<AccountStatus, StatusTone> = {
   active: "done",
   suspended: "failed",
+  restricted_for_erasure: "pending",
   deleted: "muted",
 };
 

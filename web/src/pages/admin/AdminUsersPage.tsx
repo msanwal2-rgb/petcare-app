@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useState } from "react";
-import type { AdminUserSummary, StaffRole, UserRole } from "@/types";
+import type { AccountStatus, AdminUserSummary, StaffRole, UserRole } from "@/types";
 import { searchAdminUsers } from "@/api/admin";
 import { useAsync } from "@/hooks/useAsync";
 import { useCursorPager } from "@/hooks/useCursorPager";
@@ -84,7 +84,7 @@ export default function AdminUsersPage() {
         q: q.trim() || undefined,
         role: (role || undefined) as UserRole | undefined,
         staffRole: (staffRole || undefined) as StaffRole | undefined,
-        status: (status || undefined) as "active" | "suspended" | "deleted" | undefined,
+        status: (status || undefined) as AccountStatus | undefined,
         authMethod: (authMethod || undefined) as "password" | "google" | undefined,
         sort,
         limit: PAGE_SIZE,

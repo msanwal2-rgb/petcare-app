@@ -60,9 +60,9 @@ do what those documents promise.
 
 | # | Gap | Where | Why it matters |
 |---|---|---|---|
-| G1 | No **self-service deletion**; only an admin can delete an account | `AdminController` `DELETE /admin/users/{id}` | Right to erasure (Art. 17) without asking |
-| G2 | Deletion scrubs **only the `users` row**. Pets (behaviour and feeding notes, vet name and phone), messages, reviews, booking and visit notes, order shipping details, adoption applications (household answers), notifications, refresh-token user agents, and caretaker/vet/shelter profiles (bios, licence, contact details) stay | `AdminRepository.SoftDeleteAsync` | Erasure must reach all of a person's data except what the law requires keeping, or another person legitimately needs |
-| G3 | **Audit summaries embed emails** — "Deleted the account formerly at {email}", "Suspended {email}", "Reactivated {email}", role and staff-role changes — in a log kept forever | `AdminServices.cs` (`user.delete`, `user.suspend`, `user.reactivate`, `user.verify`, roles) | A permanent log must not keep the identity of an erased person |
+| G1 | ~~No **self-service deletion**; only an admin can delete an account~~ **Closed in Phase 3**: `POST /me/erasure` with re-authentication, blockers and a 7-day window; the "Delete your account" page | `AdminController` `DELETE /admin/users/{id}` | Right to erasure (Art. 17) without asking |
+| G2 | ~~Deletion scrubs **only the `users` row**.~~ **Closed in Phase 3**: an erasure job works every location the map says erasure changes (`ErasurePlan`, 24 database steps, Stripe, a verification step), and a test fails if a rule has no step. Pets (behaviour and feeding notes, vet name and phone), messages, reviews, booking and visit notes, order shipping details, adoption applications (household answers), notifications, refresh-token user agents, and caretaker/vet/shelter profiles (bios, licence, contact details) stay | `AdminRepository.SoftDeleteAsync` | Erasure must reach all of a person's data except what the law requires keeping, or another person legitimately needs |
+| G3 | ~~**Audit summaries embed emails**~~ **Closed in Phase 3**: summaries name the account by id ("Suspended account u7"); `010_erasure.sql` rewrote the existing rows. — "Deleted the account formerly at {email}", "Suspended {email}", "Reactivated {email}", role and staff-role changes — in a log kept forever | `AdminServices.cs` (`user.delete`, `user.suspend`, `user.reactivate`, `user.verify`, roles) | A permanent log must not keep the identity of an erased person |
 | G4 | No **access or portability export** | — | Art. 15 and Art. 20 |
 | G5 | ~~**Google Fonts** and **Unsplash** images loaded from third-party hosts on every page~~ **Closed in Phase 1**: fonts bundled from Fontsource (`web/src/fonts.ts`), photos committed under `web/public/photos`, seed rewritten, CSP refuses other hosts | `web/index.html`, `web/src/lib/photos.ts` | Each page view sends the visitor's IP address to a third party. In 2022 a Munich court (LG München I) awarded a visitor damages against a site for exactly this with Google Fonts |
 | G6 | ~~**Pet photos and avatars are free web addresses** a user types (up to 2,048 characters), shown to other users~~ **Closed in Phase 1** (client chose option 1): only Leash's own photos (`OwnImages`), Google's profile picture no longer used, existing rows rewritten by `009_own_images.sql` | `PetValidators.cs` (`PhotoUrl`), `UpdateUserRequest.AvatarUrl` | Any image host a user names learns the IP of everyone who views the profile — a tracking-pixel channel |
@@ -201,10 +201,27 @@ duties (6(1)(c)), or is in a legitimate interest that has to be balanced
 
 **Approved — D1, D2, D4, D5 and D6 at their recommended defaults
 (2026-12-03).** The owner accepted the defaults above for the client's
-Phase 3 questions. `Decisions.cs` still marks them open; close them in the
-map when Phase 3 builds on them. D5 keeps its default (delete the comment
-text), so no balancing test is needed. D6's retained outcome still waits on
-U7, and D3 on the accountant.
+Phase 3 questions; Phase 3 built them and closed them in `Decisions.cs`.
+D5 keeps its default (delete the comment text), so no balancing test is
+needed.
+
+**Building on the recommended answers — D3, B1, U6, U7 (2026-12-03).** The
+owner chose to build Phase 3 on these. They stay **open** in `Decisions.cs`
+(every rule that depends on them is still marked provisional) until the
+accountant and the lawyer confirm them:
+
+- **D3 [Accountant]**: keep only invoice and payment data, visible to
+  finance staff only, for each country's statutory minimum, configurable
+  per country and document type (Germany: 8 years for invoices, 10 for
+  ledgers). Phase 3 keeps the order and payment rows and drops the delivery
+  note; the per-country periods and the finance-only view are Phase 5.
+- **B1, vets [Lawyer]**: Leash is the controller of the pet's health record
+  and deletes it with the owner's pets. A vet keeps the record the law
+  requires in their own system; the terms must say Leash is not it.
+- **B1, shelters [Lawyer]**: independent controllers of their own records.
+- **U6 and U7**: the duty to keep clinical records or adopter identity sits
+  with the vet or shelter, in their own records. Leash keeps only the
+  pseudonymized appointment and adoption outcome.
 
 **Decided — the image rule (G6), 2026-12-03.** The client chose **option 1**:
 pet photos and avatars are Leash's own photos only, picked from the set the
@@ -666,7 +683,139 @@ no endpoint, nothing the running app reads.
 10. **Acceptance.** As tested; the records are separate and complete.
 11. **Dependencies.** Lawyer's draft notice and terms; D13, D16.
 
-### Phase 3 — erasure, resumable and verified · L+
+### Phase 3 — erasure, resumable and verified · L+ · ✅ done 2026-12-03
+
+**What landed** (the plan as written follows this block):
+
+- **Database** — `db/changes/010_erasure.sql`: `erasure_jobs` (one open job
+  per person, enforced by a partial unique index) and `erasure_steps` (one
+  row per step, with rows done, attempts and the last error); a new
+  `users.status` value, `restricted_for_erasure`; and the G3 rewrite of
+  existing audit summaries. `petapp.sql` updated; `verify.sh` identical.
+- **The workflow** — `ErasureService` (request, cancel, staff) and
+  `ErasureRunner` (the work):
+  1. **Request**: the person confirms with their password, or, for an
+     account without one, a sign-in within the last 10 minutes. The
+     blockers (D2) are checked, and the last admin cannot delete itself.
+  2. **Restrict at once**, in one transaction with the job: status
+     `restricted_for_erasure`, every session ended, refresh tokens revoked.
+     The account vanishes from search, profiles, listings and new bookings
+     and visits (`AccountStatus.IsGone`).
+  3. **The job**: 27 ordered steps (`ErasurePlan`). 24 are in Leash's
+     database; then the Stripe customer, a **verification** step, and the
+     confirmation email to the address captured at request time (dropped
+     once sent).
+  4. **Bounded batches**: each database step changes at most 1,000 rows per
+     transaction and commits. Every batch first renews the job's lease, so
+     a worker that has lost the job changes nothing.
+  5. **Idempotent by predicate**: a step only touches rows that still hold
+     the data, so a re-run finds nothing and a crash resumes where it
+     stopped.
+  6. **Retries** back off exponentially; after 8 attempts the job is
+     `failed`. From the third attempt, and on a failed verification, the
+     error is logged at Error, so it shows in the Errors tab.
+  7. **External steps**: a Stripe or email outage leaves the job
+     `pending_external`, never `completed`. A 404 from Stripe counts as
+     already deleted. The email carries an idempotency key.
+  8. **Verify**: every database step's predicate must match nothing, and
+     the email must be gone from users, audit summaries, the person's
+     activity rows, verification tokens and shelter profiles. If not, the
+     job is `failed`, naming the locations, never the data.
+  9. **Complete**: in the same transaction as the `user.erased` activity
+     row.
+- **What erasure does** — users scrubbed; pets and their health records
+  deleted (a pet a vet appointment points at is kept as "A pet" with its
+  notes emptied); messages become "Message deleted"; reviews written keep
+  their stars without words; reviews about the person deleted; booking,
+  visit and order notes blanked; adoption answers emptied, outcome kept;
+  provider profiles emptied but kept, because bookings, visits and the
+  business figures point at them; their rates, availability and listings
+  deleted; notifications and tokens deleted; IP addresses cleared; audit
+  staff notes about the person removed (the deletion's own reason is kept);
+  activity lines that quoted typed words (a pet's name) rewritten to their
+  wording without them (`LiteralFreeSummaries`).
+- **When** (D1): "now" runs during the request. "In 7 days" emails a
+  single-use cancel link (`/cancel-deletion#token=…`, expiring at the due
+  time). `ErasureWorker` works due jobs every minute on every instance
+  (claimed with `FOR UPDATE SKIP LOCKED`; `Erasure:Worker:*`).
+- **API** — `GET /me/erasure` (blockers and how to confirm); `POST
+  /me/erasure` (`{ password?, when }`; 202 with the job; 403 on a wrong
+  password or a stale sign-in; 409 with `blockers`); `POST
+  /auth/erasure/cancel` (anonymous, the emailed token). Admin: `DELETE
+  /admin/users/{id}` runs the same pipeline with no window, refuses on
+  blockers unless given a `reason` (audited with the blockers it overrode),
+  and brings a scheduled job forward; `GET /admin/users/{id}/erasure`
+  (support and up); `POST /admin/users/{id}/erasure/cancel` (admin,
+  audited). The two public endpoints are rate-limited (10 an hour).
+- **Frontend** — "Delete your account" (`/account/delete`, linked from the
+  dashboard): what goes and what stays, the blockers with links, now or 7
+  days, the password. A landing page that never says "deleted" unless it
+  is, and the cancel page. In the console: blockers ask for a reason, a
+  Deletion panel shows the job, and staff can cancel a scheduled one.
+- **G3** — audit summaries name accounts by id; existing rows rewritten
+  (including the background-check and subscription summaries, resolved
+  through the target's owner).
+- **The map** — profiles `Scrub`; `reviews.toUserId` `Delete`; the activity
+  metadata declared to hold no typed words; the `erasure_jobs` and
+  `erasure_steps` rules; D1, D2 and D4–D6 closed. `docs/personal-data.md`
+  regenerated.
+- **Tests** (+30, `ErasureTests.cs`):
+  - The **everything account**: one person who is an owner, caretaker, vet,
+    shelter and applicant, with a row in every location. It is erased, then
+    asserted table by table, along with the other parties' views.
+  - Resume after a worker dies mid-step, and a lost lease that changes
+    nothing.
+  - Every step run twice finds nothing to do.
+  - A Stripe outage and a mail outage stay `pending_external` until
+    recovery.
+  - Verification catches steps marked done that never ran.
+  - **70,000 activity rows** erased in bounded batches.
+  - The blockers, re-authentication, the window and cancel (single use, too
+    late), and the admin override and its audit row.
+  - G3, and the migration rewriting old rows.
+  - Over HTTP: the status codes, the cookie, the 409's blockers and the
+    console.
+  - Plan coverage: every rule that erasure changes has a step, every step
+    covers real locations, every step has SQL, and every activity line that
+    quotes typed words has a version without them.
+- **Walk** — headless Edge over the DevTools protocol, on `petapp_dev`:
+  1. Maya (bookings and visits under way) sees "Finish these first" with
+     links, and no delete button.
+  2. A new account deletes in 7 days. It is signed out, restricted, cannot
+     sign in and has no public profile. The emailed link cancels it, the
+     token is wiped from the address bar, and it signs in again.
+  3. A wrong password changes nothing; "now" deletes, and the row is
+     scrubbed.
+  4. The caretaker still opens the booking, without the person's name or
+     notes.
+  5. An admin deletes an account with a paid order: the confirm, then the
+     reason prompt. The Deletion panel shows 27 of 27 steps done, and the
+     audit row names the account by id and keeps the reason.
+
+  The walk's rows were removed afterwards.
+
+**Revised assumptions and departures from the plan:**
+
+- **Cancel is the emailed link, not `DELETE /me/erasure`**: the account is
+  signed out and restricted at once, so it cannot call an authenticated
+  endpoint. The link is the credential, as for a password reset. For the
+  same reason there is no signed-in status page; the landing page and the
+  emails say where it stands.
+- **No `lastKey`**: each step's predicate only matches rows that still hold
+  the data, so progress is the data itself. A key would add state without
+  adding safety.
+- **External steps run in the job, not a separate outbox table**: they are
+  the last steps of a durable, leased, retried job, which is what the
+  outbox would have been.
+- **Profiles and appointment-linked pets are scrubbed, not deleted**:
+  deleting them would cascade into the other party's appointments and
+  bookings, and break the business figures.
+- **"An admin task" on repeated failure** is the Errors tab entry; there is
+  no task list in the app.
+- **The DSAR path** (support acting on a verified request) uses the admin
+  endpoint today; Phase 4 adds the request record it should cite.
+- D3, B1, U6 and U7 are built on the recommended answers above and stay
+  open for the accountant and the lawyer.
 
 1. **Objective.** Erase a person's data everywhere the map says, safely for
    large histories, without ever reporting success that did not happen.
@@ -933,9 +1082,9 @@ Production sign-off requires every line true:
 - [x] No public page contacts a third-party host except Stripe on checkout; user-supplied image links cannot reach foreign hosts. *(Phase 1)*
 - [x] Development mail logging cannot run in production and never logs links. *(Phase 1)*
 - [ ] The access package contains all of the person's data and nothing private about anyone else; portability contains only provided data.
-- [ ] Erasure covers every applicable location, survives interruption, is idempotent, and is reported complete only after verification and external steps.
-- [ ] Shared records stay correct for the other party, with the erased person pseudonymized and their free text removed.
-- [ ] Audit and activity logs keep no email or name of an erased person.
+- [x] Erasure covers every applicable location, survives interruption, is idempotent, and is reported complete only after verification and external steps. *(Phase 3)*
+- [x] Shared records stay correct for the other party, with the erased person pseudonymized and their free text removed. *(Phase 3)*
+- [x] Audit and activity logs keep no email or name of an erased person. *(Phase 3; names are resolved when read, emails and typed words rewritten)*
 - [ ] A restored backup cannot bring back an erased account; the restore drill has been run on staging.
 - [ ] Every retention rule runs on schedule, in bounded batches, is idempotent, and is tested on both sides of its cut-off.
 - [ ] Every indefinite retention has a written justification (none proposed).

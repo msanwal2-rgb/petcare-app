@@ -104,6 +104,15 @@ public static class RateLimits
         "client-errors", 30, TimeSpan.FromHours(1),
         "Too many error reports.");
 
+    /// <summary>
+    /// Asking for one's account to be deleted, per account: the request carries
+    /// the password, so it must not be a way to guess it (GDPR_PLAN.md Phase 3).
+    /// Also covers the anonymous cancel link, per client.
+    /// </summary>
+    public static readonly RateLimitRule Erasure = new(
+        "erasure", 10, TimeSpan.FromHours(1),
+        "Too many attempts. Try again later.");
+
     public static readonly RateLimitRule Checkout = new(
         "checkout", 10, TimeSpan.FromHours(1),
         "Too many checkout attempts. Try again shortly.");

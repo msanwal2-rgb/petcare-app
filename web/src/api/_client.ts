@@ -113,9 +113,9 @@ export function patchJson<T>(path: string, body: unknown): Promise<T> {
   return request<T>("PATCH", path, body);
 }
 
-/** DELETE, for endpoints that answer 204. */
-export function deleteJson(path: string): Promise<void> {
-  return request<void>("DELETE", path);
+/** DELETE, for endpoints that answer 204 (or whose answer the caller ignores). */
+export function deleteJson(path: string, body?: unknown): Promise<void> {
+  return request<void>("DELETE", path, body);
 }
 
 /** Build a query string from defined params only. */

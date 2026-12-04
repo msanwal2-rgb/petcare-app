@@ -119,6 +119,13 @@ until then the plan shows as not for sale and checkout answers 503.
 - **The telemetry maintenance job is safe on all of them** — it creates the
   monitoring tables' partitions and applies their retention under an advisory
   lock, so one instance does each run and the others skip it.
+- **The erasure worker is safe on all of them** — it claims account
+  deletions with `FOR UPDATE SKIP LOCKED` under a 10-minute lease that every
+  batch renews, so a deletion interrupted by a restart is finished by
+  whichever instance looks next. `Erasure__Worker__Enabled=false` turns it
+  off on an instance; `Erasure__Worker__IntervalSeconds` (default 60) sets
+  how often it looks. Keep it on somewhere: deletions with a 7-day window
+  are carried out by this worker.
 
 ## Making it public with Cloudflare Tunnel
 
@@ -170,6 +177,12 @@ to run twice. `leash_review` is at `008_monitoring_filter_indexes` (2026-11-28).
 every avatar and pet photo at one of the frontend's own `/photos/` files
 instead of Unsplash or any other site. Run it with `PGCLIENTENCODING=UTF8`
 set. Deploy the frontend from the same build, since the photos ship in it.
+
+**`010_erasure`** (GDPR Phase 3) adds `erasure_jobs` and `erasure_steps` and
+rewrites existing audit summaries so they name accounts by id instead of
+email. Run it before the API from the same build starts: the API's account
+deletion and its erasure worker need the tables. Deploy the frontend from the
+same build too (the delete-account and cancel pages). Quick at today's size.
 
 `007` and `008` only add indexes and are quick at today's size. On a large
 database, build each index by hand first so writes carry on, then run the

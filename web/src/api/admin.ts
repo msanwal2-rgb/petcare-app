@@ -9,7 +9,9 @@
  */
 
 import { deleteJson, getJson, patchJson, postJson, qs } from "./_client";
+import type { ErasureJob } from "./erasure";
 import type {
+  AccountStatus,
   AdminAuditEntry,
   AdminPaymentPage,
   AdminProfessionalPage,
@@ -42,7 +44,7 @@ export interface AdminUserFilters {
   q?: string;
   role?: UserRole;
   staffRole?: StaffRole;
-  status?: "active" | "suspended" | "deleted";
+  status?: AccountStatus;
   verified?: boolean;
   authMethod?: "password" | "google";
   sort?: "newest" | "oldest" | "name" | "recent_login";
@@ -92,9 +94,24 @@ export function setStaffRoles(id: string, staffRoles: StaffRole[]): Promise<User
   return patchJson<User>(`/admin/users/${id}`, { action: "set_staff_roles", staffRoles });
 }
 
-/** DELETE /admin/users/:id -> User — soft delete, admin only. */
-export function deleteUser(id: string): Promise<void> {
-  return deleteJson(`/admin/users/${id}`);
+/**
+ * DELETE /admin/users/:id -> User — erasure, admin only (GDPR_PLAN.md Phase 3).
+ *
+ * Refused with a 409 carrying `blockers` while the person has live work; a
+ * `reason` overrides that, and is kept in the audit log.
+ */
+export function deleteUser(id: string, reason?: string): Promise<void> {
+  return deleteJson(`/admin/users/${id}`, reason ? { reason } : undefined);
+}
+
+/** GET /admin/users/:id/erasure -> the latest deletion job, or 404 if there never was one. */
+export function getUserErasure(id: string): Promise<ErasureJob> {
+  return getJson<ErasureJob>(`/admin/users/${id}/erasure`);
+}
+
+/** POST /admin/users/:id/erasure/cancel — only before the work has started. */
+export function cancelUserErasure(id: string): Promise<ErasureJob> {
+  return postJson<ErasureJob>(`/admin/users/${id}/erasure/cancel`, {});
 }
 
 /* ── Audit and settings ────────────────────────────────────────── */
