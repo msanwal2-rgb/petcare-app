@@ -82,6 +82,10 @@ export default function DashboardPage() {
       {view === "shelter" && <ShelterDashboard user={currentUser} />}
 
       <p className="mt-12 border-t border-mist pt-5 text-xs text-charcoal/50">
+        <Link to="/account/data" className="hover:text-ink hover:underline">
+          Your data
+        </Link>
+        <span className="mx-2">·</span>
         <Link to="/account/delete" className="hover:text-ink hover:underline">
           Delete your account
         </Link>

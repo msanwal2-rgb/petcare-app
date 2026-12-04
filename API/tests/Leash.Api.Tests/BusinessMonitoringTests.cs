@@ -119,6 +119,27 @@ public sealed class BusinessMonitoringTests(DatabaseFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Restricted_people_and_upheld_objections_leave_the_leaderboards_but_not_the_totals()
+    {
+        await SeedAsync();
+        var before = await ReadAsync();
+
+        // Maya restricted (Art. 18); Dr. Ruiz objected to the leaderboards (P14);
+        // Priya objected only to the activity log (P13), which is not this.
+        await Exec("""UPDATE users SET "restrictedAt" = now() WHERE id = 'u1'""");
+        await Exec("""UPDATE users SET "objectedTo" = '{P14}' WHERE id = 'u17'""");
+        await Exec("""UPDATE users SET "objectedTo" = '{P13}' WHERE id = 'u3'""");
+        var o = await ReadAsync();
+
+        Assert.Equal([("u3", 2L), ("u2", 1L)], Bars(o.OwnersBooking));
+        Assert.Equal([("u18", 1L)], Bars(o.VetsBooked));
+        Assert.DoesNotContain(o.VetsEarning, l => l.UserId == "u17");
+        Assert.DoesNotContain(o.OwnersSpending, s => s.UserId == "u1");
+        Assert.Equal(Bars(before.CaretakersBooked), Bars(o.CaretakersBooked));
+        Assert.Equal(before.Tiles, o.Tiles);
+    }
+
+    [Fact]
     public async Task The_toggle_counts_declined_and_cancelled_too_and_ties_go_by_name()
     {
         await SeedAsync();

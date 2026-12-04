@@ -153,6 +153,7 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   ops: "Fulfilment",
   support: "Support",
   finance: "Finance",
+  privacy: "Privacy requests",
   admin: "Administrator",
 };
 export const STAFF_ROLE_OPTIONS = Object.keys(STAFF_ROLE_LABELS) as StaffRole[];

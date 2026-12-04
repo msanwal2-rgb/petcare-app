@@ -202,6 +202,12 @@ public sealed class ErasureTests(DatabaseFixture db) : IAsyncLifetime
 
     private async Task<int> Count(string sql) => await One<int>(sql);
 
+    private async Task<IEnumerable<T>> QueryAsync<T>(string sql)
+    {
+        await using var conn = new NpgsqlConnection(db.ConnectionString);
+        return await conn.QueryAsync<T>(sql);
+    }
+
     private async Task Exec(string sql, object? args = null)
     {
         await using var conn = new NpgsqlConnection(db.ConnectionString);
@@ -218,6 +224,19 @@ public sealed class ErasureTests(DatabaseFixture db) : IAsyncLifetime
     [Fact]
     public async Task Everything_the_map_says_goes_is_gone_and_everything_it_keeps_is_kept()
     {
+        // Two privacy requests (Phase 4): one from the account, one written in
+        // from the same address before the person was matched to it.
+        await Exec(
+            """
+            INSERT INTO privacy_requests (id, "userId", "contactEmail", type, channel, details, "receivedAt", "dueAt",
+                                          status, "createdBy", "createdAt")
+            VALUES ('prq-1', @id, @email, 'rectification', 'self_service', 'My vet is Dr Who', now(), now() + interval '1 month',
+                    'completed', @id, now()),
+                   ('prq-2', NULL, upper(@email), 'access', 'email', 'Send me everything', now(), now() + interval '1 month',
+                    'open', 'u22', now())
+            """, new { id = X, email = EverythingAccount.Email });
+        await Exec("""UPDATE users SET "pendingEmail" = 'erin.next@example.com' WHERE id = @id""");
+
         var (job, _, refusal) = await Ask(ErasureWhen.Now);
         Assert.Null(refusal);
         Assert.Equal(ErasureJobStatuses.Completed, job!.Status);
@@ -236,6 +255,7 @@ public sealed class ErasureTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal("", user.Reason);
         Assert.Equal("", user.Avatar);
         Assert.Equal([$"cus_{X}"], _stripe.CustomersDeleted);
+        Assert.Null(await One<string?>("""SELECT "pendingEmail" FROM users WHERE id = @id"""));
 
         // pets: deleted, except the one a vet appointment points at, kept empty.
         Assert.Equal(1, await Count("""SELECT count(*)::int FROM pets WHERE "ownerId" = @id"""));
@@ -287,6 +307,12 @@ public sealed class ErasureTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal(0, await Count("""SELECT count(*)::int FROM activity_events WHERE summary LIKE '%Pickles%' OR summary LIKE '%Biscuit%' AND "actorUserId" = @id"""));
         Assert.Equal("{actor} added a pet", await One<string>("""SELECT summary FROM activity_events WHERE action = 'pet.created' AND "actorUserId" = @id"""));
         Assert.Equal(0, await Count("""SELECT count(*)::int FROM admin_audit_log WHERE "targetId" = @id AND metadata ? 'reason' AND "createdAt" < now() - interval '1 day'"""));
+
+        // privacy requests: what was asked and how it was answered stays (D15); the address and words go.
+        Assert.Equal(
+            [("prq-1", "", "", "rectification"), ("prq-2", "", "", "access")],
+            (await QueryAsync<(string, string, string, string)>(
+                """SELECT id, "contactEmail", details, type FROM privacy_requests ORDER BY id""")).ToArray());
 
         // the record that it happened, and the one email.
         Assert.Null(await One<string?>("""SELECT "notifyEmail" FROM erasure_jobs WHERE "userId" = @id"""));
@@ -790,9 +816,8 @@ public sealed class ErasurePlanCoverageTests
     [Fact]
     public void Every_external_place_erasure_reaches_has_a_step()
     {
-        // Exports do not exist until Phase 4, which deletes them on its own clock.
         var missing = PersonalDataMap.External
-            .Where(r => Erasing.Contains(r.Erasure) && r.Location.System != "exports" && !Covered(r))
+            .Where(r => Erasing.Contains(r.Erasure) && !Covered(r))
             .Select(r => r.Location.ToString()).ToList();
         Assert.Empty(missing);
     }

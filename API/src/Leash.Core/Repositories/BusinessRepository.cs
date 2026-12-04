@@ -48,12 +48,20 @@ public sealed class BusinessRepository(NpgsqlDataSource db) : IBusinessRepositor
 
     private const string Order = "ORDER BY \"Value\" DESC, u.name, u.id LIMIT @take";
 
+    /// <summary>
+    /// Ranking people is processing on legitimate interest (P14). Someone who
+    /// asked for it to be restricted (Art. 18), or whose objection to it was
+    /// upheld (Art. 21), is left out (GDPR_PLAN.md Phase 4). The tiles are
+    /// totals of everyone and name nobody, so they are unchanged.
+    /// </summary>
+    private const string Rankable = """ AND u."restrictedAt" IS NULL AND NOT ('P14' = ANY(u."objectedTo"))""";
+
     private static string OwnersBookingSql => $"""
         SELECT u.id AS "UserId", u.name AS "Name", NULL::text AS "ProfileId", count(*) AS "Value"
         FROM (SELECT b."ownerId" AS uid FROM bookings b WHERE {Window("b")} AND {Booked("b")}
               UNION ALL
               SELECT a."ownerId" FROM vet_appointments a WHERE {Window("a")} AND {Booked("a")}) t
-        JOIN users u ON u.id = t.uid
+        JOIN users u ON u.id = t.uid{Rankable}
         GROUP BY u.id, u.name
         {Order}
         """;
@@ -62,7 +70,7 @@ public sealed class BusinessRepository(NpgsqlDataSource db) : IBusinessRepositor
         SELECT u.id AS "UserId", u.name AS "Name", v.id AS "ProfileId", {measure} AS "Value"
         FROM vet_appointments a
         JOIN vet_profiles v ON v.id = a."vetId"
-        JOIN users u ON u.id = v."userId"
+        JOIN users u ON u.id = v."userId"{Rankable}
         WHERE {Window("a")} AND {filter}
         GROUP BY u.id, u.name, v.id
         {Order}
@@ -72,7 +80,7 @@ public sealed class BusinessRepository(NpgsqlDataSource db) : IBusinessRepositor
         SELECT u.id AS "UserId", u.name AS "Name", c.id AS "ProfileId", {measure} AS "Value"
         FROM bookings b
         JOIN caretaker_profiles c ON c.id = b."caretakerId"
-        JOIN users u ON u.id = c."userId"
+        JOIN users u ON u.id = c."userId"{Rankable}
         WHERE {Window("b")} AND {filter}
         GROUP BY u.id, u.name, c.id
         {Order}
@@ -94,7 +102,7 @@ public sealed class BusinessRepository(NpgsqlDataSource db) : IBusinessRepositor
           FROM leash l FULL JOIN offline o ON o.uid = l.uid)
         SELECT u.id AS "UserId", u.name AS "Name", s.leash AS "ThroughLeashCents", s.offline AS "SettledOfflineCents",
                s.leash + s.offline AS "TotalCents"
-        FROM spend s JOIN users u ON u.id = s.uid
+        FROM spend s JOIN users u ON u.id = s.uid{Rankable}
         WHERE s.leash + s.offline > 0
         ORDER BY "TotalCents" DESC, u.name, u.id
         LIMIT @take

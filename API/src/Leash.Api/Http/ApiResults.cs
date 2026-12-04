@@ -109,6 +109,10 @@ public static class ApiResults
     public static ObjectResult BadGateway(string message, object? extra = null)
         => Merged(StatusCodes.Status502BadGateway, message, extra);
 
+    /// <summary>410 — it existed, and its time is over: a download whose window has closed.</summary>
+    public static ObjectResult Gone(string message)
+        => new(new ErrorBody(message)) { StatusCode = StatusCodes.Status410Gone };
+
     /// <summary>503 — a feature that is deliberately not configured on this deployment.</summary>
     public static ObjectResult Unavailable(string message)
         => new(new ErrorBody(message)) { StatusCode = StatusCodes.Status503ServiceUnavailable };

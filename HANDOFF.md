@@ -1,10 +1,49 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), and on **2026-12-03** when GDPR Phases 0, 1 and 3 were done (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, and on **2026-12-04** when Phase 4 was done (§0).
 
 ---
 
-## 0. The 2026-12-03 session — GDPR Phases 0, 1 and 3 — read this first
+## 0. The 2026-12-03/04 sessions — GDPR Phases 0, 1, 3 and 4 — read this first
+
+### Phase 4 — the privacy rights workflow (done)
+
+Phase 4 is the commit after Phase 3's, on the same `gdpr` branch.
+
+**What changed:** "Your data" (`/account/data`) downloads a copy of
+everything held (HTML or JSON) or the portable file (JSON), takes
+correction, restriction and objection requests, and changes the email
+through a link sent to the new address. Staff with the new **`privacy`**
+role answer every request in the register (Admin → Privacy), most overdue
+first. The pieces: `ExportPlan` (which rows are the person's),
+`ExportDocument` (the files), `PrivacyService`, `PrivacyRepository`,
+`PrivacyController`, and the staff routes in `AdminController`.
+GDPR_PLAN.md Phase 4 has the full list and the departures. **1474 tests**
+now (+28: `PrivacyTests.cs`, `ExportPlanCoverageTests.cs`, one in
+`BusinessMonitoringTests`).
+
+**Before the next review-server deploy (owner):** run
+`db/changes/011_privacy_requests.sql` on `leash_review` (after `010`), and
+give whoever answers privacy requests the `privacy` staff role (Admin →
+Users → the person → Staff roles). Already applied to `petapp_dev`.
+
+**Traps from Phase 4:**
+
+- **A column the map marks exportable must be returned by an `ExportPlan`
+  section**, or `ExportPlanCoverageTests` fails. A new table with personal
+  data usually needs a new section: say which rows are the person's
+  (`Where`), whether they wrote them (`Provided`), and, for rows someone
+  else wrote, which columns are the person's (`Only`).
+- **The files are never stored.** Each download reads the database again,
+  in one repeatable-read snapshot. Don't add a cache or a temp file: the map
+  says "not stored", and the plan's reasons are in GDPR_PLAN.md.
+- **Completing an erasure request calls `IErasureService.EraseAsStaffAsync`
+  outside the request's own transaction**, then closes the request from a
+  fresh read: the erasure step empties the request's own `contactEmail` and
+  `details`, and writing back the old copy would restore them.
+- **The tests share `petapp_test`.** To run a subset while the full suite
+  runs, point `LEASH_TEST_DB` at another database (`createdb` it first, drop
+  it after).
 
 ### Phase 3 — erasure, resumable and verified (done)
 
@@ -148,9 +187,8 @@ A4 says exactly what to ask); the client's D1–D17; the lawyer's review of the
 two documents.
 
 **Next: Phase 2** (notices, acceptances and consents), once the owner has
-the lawyer's *draft* notice and terms, or **Phase 4** (the privacy rights
-workflow: access and portability exports, the request record), which Phase 3
-unblocked.
+the lawyer's *draft* notice and terms, or **Phase 5** (retention, backups,
+deletion tombstones), which needs U1 (where the backups live).
 
 **Traps from Phase 0:**
 

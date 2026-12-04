@@ -66,6 +66,10 @@ public static class ActivityActions
     public static readonly ActivityAction ErasureRequested = A("user.erasure_requested", ActivityCategories.Auth, "Asked for their account to be deleted");
     public static readonly ActivityAction ErasureCancelled = A("user.erasure_cancelled", ActivityCategories.Auth, "Cancelled their account deletion");
     public static readonly ActivityAction Erased = A("user.erased", ActivityCategories.Auth, "Account deleted");
+    public static readonly ActivityAction EmailChangeRequested = A("user.email_change_requested", ActivityCategories.Auth, "Asked to change their email");
+    public static readonly ActivityAction EmailChanged = A("user.email_changed", ActivityCategories.Auth, "Changed their email");
+    public static readonly ActivityAction PrivacyRequested = A("user.privacy_requested", ActivityCategories.Auth, "Made a privacy request");
+    public static readonly ActivityAction DataDownloaded = A("user.data_downloaded", ActivityCategories.Auth, "Downloaded their data");
 
     // ── booking ──
     public static readonly ActivityAction BookingRequested = A("booking.requested", ActivityCategories.Booking, "Booking requested");
@@ -154,6 +158,10 @@ public static class ActivityActions
     public static readonly ActivityAction AdminErrorResolve = Admin("error.resolve", "Resolved an error");
     public static readonly ActivityAction AdminErrorIgnore = Admin("error.ignore", "Ignored an error");
     public static readonly ActivityAction AdminErrorReopen = Admin("error.reopen", "Reopened an error");
+    public static readonly ActivityAction AdminPrivacyRecord = Admin("privacy.record", "Recorded a privacy request");
+    public static readonly ActivityAction AdminPrivacyView = Admin("privacy.view", "Opened a privacy request");
+    public static readonly ActivityAction AdminPrivacyUpdate = Admin("privacy.update", "Updated a privacy request");
+    public static readonly ActivityAction AdminPrivacyExport = Admin("privacy.export", "Downloaded a person's data");
 
     private static ActivityAction Admin(string auditAction, string label)
         => new($"admin.{auditAction}", ActivityCategories.Admin, label);

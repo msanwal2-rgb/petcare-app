@@ -184,6 +184,14 @@ email. Run it before the API from the same build starts: the API's account
 deletion and its erasure worker need the tables. Deploy the frontend from the
 same build too (the delete-account and cancel pages). Quick at today's size.
 
+**`011_privacy_requests`** (GDPR Phase 4) adds the `privacy_requests`
+register and three columns on `users` (`pendingEmail`, `restrictedAt`,
+`objectedTo`). Run it before the API from the same build starts, and deploy
+the frontend from the same build ("Your data", the confirm-email page, the
+Privacy tab). Then give whoever answers privacy requests the `privacy` staff
+role. Quick at any size: the `users` columns are nullable or have a constant
+default.
+
 `007` and `008` only add indexes and are quick at today's size. On a large
 database, build each index by hand first so writes carry on, then run the
 script: it skips an index that already exists. Each script's header has the

@@ -186,7 +186,13 @@ public static partial class PersonalDataMap
             .C("lastLoginAt", S.Time, export: X.Access, erasure: E.Keep, purposes: [P.P1, P.P11])
             .C("sessionsValidFrom", S.Time, export: X.None, erasure: E.Keep, purposes: [P.P1, P.P11])
             .C("stripeCustomerId", S.Id, purposes: [P.P6], processor: "Stripe",
-                note: "Kept until the erasure job has deleted the Stripe customer, then cleared (Phase 3)"),
+                note: "Kept until the erasure job has deleted the Stripe customer, then cleared (Phase 3)")
+            .C("pendingEmail", S.Value, export: X.Access, retention: "until the confirmation link is used, or replaced by another change",
+                note: "A new address waiting for its confirmation (G12, Phase 4); the current one stays in force until then")
+            .C("restrictedAt", S.Time, export: X.Access, erasure: E.Keep, purposes: [P.P16],
+                note: "Art. 18: set when staff accept a restriction request; the account is then left out of the business overview (P14) until it is lifted")
+            .C("objectedTo", S.Enum, export: X.Access, erasure: E.Keep, purposes: [P.P16],
+                note: "Art. 21: the purposes an objection was upheld for; the account is left out of them"),
 
         new TableRules("refresh_tokens", K.AccountOwner, "Identity", [P.P1, P.P11], Everyone,
                 X.None, E.Delete, "until expiry — but expired rows are never deleted today (G9)", dependsOn: [D.B6])
@@ -648,6 +654,33 @@ public static partial class PersonalDataMap
             .C("attempts", S.Number)
             .C("lastError", S.Value, structuredBecause: "A step name and an error type or SQLSTATE; never an error's message")
             .C("doneAt", S.Time),
+
+        new TableRules("privacy_requests", K.SharedOperational, "Privacy", [P.P16], [Sub.Owner, Sub.Guest, Sub.Caretaker, Sub.Vet, Sub.Shelter, Sub.Applicant, Sub.Visitor, Sub.Staff],
+                X.Access, E.Keep, "3 years after the request is answered, to show how it was answered (D15); Phase 5 deletes them",
+                dependsOn: [D.D15])
+            .C("id", S.Id)
+            .C("userId", S.Id, note: "Empty for someone without an account; points at the scrubbed users row after an erasure")
+            .C("contactEmail", S.Value, erasure: E.Scrub,
+                note: "Where to answer someone who wrote in without an account, or from another address; emptied at erasure")
+            .C("type", S.Enum)
+            .C("channel", S.Enum)
+            .C("details", S.FreeText, erasure: E.Blank, may: M.OtherPeople | M.HealthOfAPerson,
+                note: "What the person asked, in their words; emptied at erasure, the record of the request kept")
+            .C("receivedAt", S.Time)
+            .C("identityStatus", S.Enum)
+            .C("dueAt", S.Time)
+            .C("extendedAt", S.Time)
+            .C("extensionReason", S.FreeText, may: M.OtherPeople, subjects: [Sub.Staff],
+                note: "Why staff needed longer (Art. 12(3)); told to the person")
+            .C("assignedTo", S.Id, export: X.None, subjects: [Sub.Staff])
+            .C("status", S.Enum)
+            .C("respondedAt", S.Time)
+            .C("outcome", S.FreeText, may: M.OtherPeople,
+                note: "Staff's answer, or the reason for a refusal; the person is told it")
+            .C("availableUntil", S.Time)
+            .C("downloadedAt", S.Time)
+            .C("createdBy", S.Id, export: X.None, subjects: [Sub.Staff, Sub.Owner])
+            .C("createdAt", S.Time),
 
         // ── Catalogue, settings, bookkeeping ────────────────────────────
         new TableRules("plans", K.NotApplicable, "Catalogue", [P.Operations], [],

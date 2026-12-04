@@ -113,6 +113,15 @@ public static class RateLimits
         "erasure", 10, TimeSpan.FromHours(1),
         "Too many attempts. Try again later.");
 
+    /// <summary>
+    /// The privacy rights, per account: asking for a copy or changing the email
+    /// carries the password, and each download builds a file of everything held
+    /// (GDPR_PLAN.md Phase 4). Also covers the anonymous email-confirm link, per client.
+    /// </summary>
+    public static readonly RateLimitRule Privacy = new(
+        "privacy", 20, TimeSpan.FromHours(1),
+        "Too many attempts. Try again later.");
+
     public static readonly RateLimitRule Checkout = new(
         "checkout", 10, TimeSpan.FromHours(1),
         "Too many checkout attempts. Try again shortly.");

@@ -62,6 +62,10 @@ public sealed class AuditLog(
         "error.resolve" => "{actor} resolved an error",
         "error.ignore" => "{actor} ignored an error",
         "error.reopen" => "{actor} reopened an error",
+        "privacy.record" => "{actor} recorded a privacy request from {subject}",
+        "privacy.view" => "{actor} opened {subject}'s privacy request",
+        "privacy.update" => "{actor} updated {subject}'s privacy request",
+        "privacy.export" => "{actor} downloaded {subject}'s data",
         _ => "{actor}: " + ActivityText.Words(action),
     };
 

@@ -90,12 +90,12 @@ public static partial class PersonalDataMap
             note: "Products and quantities on the visitor's own device; Leash never reads it back. Strictly necessary for the service asked for"),
 
         Ext("exports", "generated access and portability exports", DC.Personal, S.Json, K.AccountOwner,
-            [P.P16], E.Delete, "7 days (Phase 4)", "Privacy",
-            note: "None exist yet — Phase 4 builds them"),
+            [P.P16], E.NotApplicable, "not stored: built each time it is downloaded, which the account can do for 7 days after asking", "Privacy",
+            note: "Generated from the database at download and sent; no copy is kept on the server (GDPR_PLAN.md Phase 4). What the person or staff do with the file afterwards is theirs"),
 
         Ext("staff-exports", "personal data taken out of the app by staff", DC.Personal, S.FreeText, K.SharedOperational,
             [P.P16], E.NotApplicable, "unknown (U9)", "Admin", dependsOn: [D.U9],
-            note: "The app has no export or download feature; anything taken out by hand (spreadsheets, email, database queries) is outside every control here"),
+            note: "The privacy register's staff download is audited (privacy.export); what happens to the file afterwards, and anything taken out by hand (spreadsheets, email, database queries), is outside every control here"),
 
         Ext("temp-files", "temporary files", DC.NotPersonal, S.Value, K.NotApplicable,
             [P.Operations], E.NotApplicable, "none", "Platform",

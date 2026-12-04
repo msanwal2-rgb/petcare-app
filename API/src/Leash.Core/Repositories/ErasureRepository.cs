@@ -228,19 +228,31 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
         // Last of the Database steps: the steps above find rows through the
         // account. The provider's customer id stays until the provider has
         // deleted the customer (ErasurePlan.StripeCustomer).
+        // Staff may have recorded a request from the person's address before
+        // linking it to the account: those are found by the address. This step
+        // runs before "account" scrubs it.
+        ["privacy-requests"] = new("privacy_requests",
+            """
+            ("userId" = @userId OR lower("contactEmail") = (SELECT lower(u.email) FROM users u WHERE u.id = @userId))
+            AND ("contactEmail" <> '' OR details <> '')
+            """,
+            """ "contactEmail" = '', details = '' """),
+
         ["account"] = new("users",
             $"""
             id = @userId
             AND (status <> 'deleted' OR name <> 'Deleted account' OR email <> {ScrubbedEmail} OR phone <> ''
               OR "avatarUrl" <> '' OR "passwordHash" IS NOT NULL OR "googleId" IS NOT NULL OR "addressCity" <> ''
               OR "addressState" <> '' OR lat <> 0 OR lng <> 0 OR "suspendedReason" <> ''
-              OR COALESCE(cardinality(roles), 0) > 0 OR COALESCE(cardinality("staffRoles"), 0) > 0 OR "isOps")
+              OR COALESCE(cardinality(roles), 0) > 0 OR COALESCE(cardinality("staffRoles"), 0) > 0 OR "isOps"
+              OR "pendingEmail" IS NOT NULL)
             """,
             $"""
             status = 'deleted', "deletedAt" = COALESCE("deletedAt", @now), "sessionsValidFrom" = @now,
             name = 'Deleted account', email = {ScrubbedEmail}, phone = '', "avatarUrl" = '',
             "passwordHash" = NULL, "googleId" = NULL, "addressCity" = '', "addressState" = '', lat = 0, lng = 0,
-            "suspendedReason" = '', roles = ARRAY[]::text[], "staffRoles" = ARRAY[]::text[], "isOps" = false
+            "suspendedReason" = '', roles = ARRAY[]::text[], "staffRoles" = ARRAY[]::text[], "isOps" = false,
+            "pendingEmail" = NULL
             """),
     };
 
@@ -488,7 +500,7 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
     public async Task<IReadOnlyList<string>> FindEmailAsync(string userId, string email, CancellationToken ct = default)
     {
         await using var conn = await db.OpenConnectionAsync(ct);
-        var found = await conn.QuerySingleAsync<(bool Users, bool Audit, bool Activity, bool Tokens, bool Shelter)>(new CommandDefinition(
+        var found = await conn.QuerySingleAsync<(bool Users, bool Audit, bool Activity, bool Tokens, bool Shelter, bool Requests)>(new CommandDefinition(
             """
             SELECT
               EXISTS (SELECT 1 FROM users WHERE id = @userId AND lower(email) = lower(@email)),
@@ -497,7 +509,8 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
                       WHERE ("actorUserId" = @userId OR "subjectUserId" = @userId)
                         AND (strpos(lower(summary), lower(@email)) > 0 OR strpos(lower(metadata::text), lower(@email)) > 0)),
               EXISTS (SELECT 1 FROM verification_tokens WHERE lower(identifier) = lower(@email)),
-              EXISTS (SELECT 1 FROM shelter_profiles WHERE "userId" = @userId AND lower(email) = lower(@email))
+              EXISTS (SELECT 1 FROM shelter_profiles WHERE "userId" = @userId AND lower(email) = lower(@email)),
+              EXISTS (SELECT 1 FROM privacy_requests WHERE lower("contactEmail") = lower(@email))
             """, new { userId, email }, cancellationToken: ct));
 
         var places = new List<string>();
@@ -506,6 +519,7 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
         if (found.Activity) places.Add("activity_events");
         if (found.Tokens) places.Add("verification_tokens.identifier");
         if (found.Shelter) places.Add("shelter_profiles.email");
+        if (found.Requests) places.Add("privacy_requests.contactEmail");
         return places;
     }
 

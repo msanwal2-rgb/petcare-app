@@ -69,25 +69,57 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     credentials: "include",
   });
 
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    let issues: { path: string; message: string }[] | undefined;
-    let details: Record<string, unknown> | undefined;
-    try {
-      const data = await res.json();
-      if (data?.error) message = data.error;
-      if (Array.isArray(data?.issues)) issues = data.issues;
-      // Anything beyond error/issues is an endpoint-specific extra.
-      const { error: _e, issues: _i, ...rest } = data ?? {};
-      if (Object.keys(rest).length > 0) details = rest;
-    } catch {
-      /* non-JSON error body */
-    }
-    throw new ApiError(message, res.status, issues, details);
-  }
+  if (!res.ok) throw await failure(res);
 
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** The error envelope of a failed response, as an ApiError. */
+async function failure(res: Response): Promise<ApiError> {
+  let message = `Request failed (${res.status})`;
+  let issues: { path: string; message: string }[] | undefined;
+  let details: Record<string, unknown> | undefined;
+  try {
+    const data = await res.json();
+    if (data?.error) message = data.error;
+    if (Array.isArray(data?.issues)) issues = data.issues;
+    // Anything beyond error/issues is an endpoint-specific extra.
+    const { error: _e, issues: _i, ...rest } = data ?? {};
+    if (Object.keys(rest).length > 0) details = rest;
+  } catch {
+    /* non-JSON error body */
+  }
+  return new ApiError(message, res.status, issues, details);
+}
+
+/**
+ * GET a file and hand it to the browser as a download, under the name the
+ * server gave it. Fetched rather than linked so a refusal (an expired
+ * download) arrives as an ApiError the page can explain.
+ */
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const res = await fetch(`${BASE}${API_PREFIX}${path}`, { cache: "no-store", credentials: "include" });
+  if (!res.ok) throw await failure(res);
+
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const name =
+    /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1] ??
+    /filename="?([^";]+)"?/i.exec(disposition)?.[1] ??
+    fallbackName;
+
+  const url = URL.createObjectURL(await res.blob());
+  try {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = decodeURIComponent(name);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    // After the click has been handled; revoking at once can cancel it in some browsers.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }
 
 /** GET returning the parsed body (whatever it is, including null). */

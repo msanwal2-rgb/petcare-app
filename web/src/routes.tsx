@@ -47,6 +47,8 @@ import {
   DeleteAccountPage,
   AccountDeletedPage,
   CancelDeletionPage,
+  YourDataPage,
+  ConfirmEmailPage,
   AdminOverviewPage,
   AdminUsersPage,
   AdminUserDetailPage,
@@ -54,6 +56,8 @@ import {
   AdminPaymentsPage,
   AdminSubscriptionsPage,
   AdminAuditPage,
+  AdminPrivacyPage,
+  AdminPrivacyRequestPage,
   AdminSettingsPage,
   AdminMonitoringPage,
   AdminRequestsPage,
@@ -297,6 +301,18 @@ export const router = createBrowserRouter([
       { path: "account/deleted", element: <AccountDeletedPage /> },
       { path: "cancel-deletion", element: <CancelDeletionPage /> },
 
+      // The privacy rights (GDPR_PLAN.md Phase 4). The emailed confirm link is
+      // unguarded: it may be opened on another device, and the token is the proof.
+      {
+        path: "account/data",
+        element: (
+          <RequireAuth>
+            <YourDataPage />
+          </RequireAuth>
+        ),
+      },
+      { path: "confirm-email", element: <ConfirmEmailPage /> },
+
       // ── Retired URLs ──
       // Earlier builds of this app used these. Each redirects to where its
       // content lives now, so no bookmark or emailed link 404s.
@@ -334,6 +350,8 @@ export const router = createBrowserRouter([
       { path: "dashboard/admin/payments", element: <RequireAuth><AdminPaymentsPage /></RequireAuth> },
       { path: "dashboard/admin/subscriptions", element: <RequireAuth><AdminSubscriptionsPage /></RequireAuth> },
       { path: "dashboard/admin/audit", element: <RequireAuth><AdminAuditPage /></RequireAuth> },
+      { path: "dashboard/admin/privacy", element: <RequireAuth><AdminPrivacyPage /></RequireAuth> },
+      { path: "dashboard/admin/privacy/:id", element: <RequireAuth><AdminPrivacyRequestPage /></RequireAuth> },
       { path: "dashboard/admin/settings", element: <RequireAuth><AdminSettingsPage /></RequireAuth> },
       { path: "dashboard/admin/monitoring", element: <RequireAuth><AdminMonitoringPage /></RequireAuth> },
       { path: "dashboard/admin/monitoring/requests", element: <RequireAuth><AdminRequestsPage /></RequireAuth> },

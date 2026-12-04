@@ -83,6 +83,7 @@ public static class DependencyInjection
         services.AddSingleton<IAdoptionRepository, AdoptionRepository>();
         services.AddSingleton<IDashboardRepository, DashboardRepository>();
         services.AddSingleton<IErasureRepository, ErasureRepository>();
+        services.AddSingleton<IPrivacyRepository, PrivacyRepository>();
 
         // ── Services ─────────────────────────────────────────────────────
         // Singletons: every one of these is stateless and holds only the data
@@ -148,6 +149,9 @@ public static class DependencyInjection
         // runner; Leash.Api/Jobs/ErasureWorker works the ones that are due.
         services.AddSingleton<IErasureRunner, ErasureRunner>();
         services.AddSingleton<IErasureService, ErasureService>();
+
+        // ── Privacy rights (GDPR_PLAN.md Phase 4) ────────────────────────
+        services.AddSingleton<IPrivacyService, PrivacyService>();
 
         // ── Adoption (M10) ───────────────────────────────────────────────
         // The transfer is the one service that moves a pet between owners.

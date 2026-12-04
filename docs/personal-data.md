@@ -20,21 +20,21 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 
 | | |
 |---|---|
-| Database tables | 39 |
-| Database columns | 497 |
-| — holding personal data | 437 |
-| — free text (may name other people or reveal health) | 45 |
+| Database tables | 40 |
+| Database columns | 519 |
+| — holding personal data | 459 |
+| — free text (may name other people or reveal health) | 48 |
 | — credentials (never exported) | 3 |
 | — possibly criminal-offence data (Art. 10) | 3 |
 | — health of a person (Art. 9) by design | 0 (only incidentally, in free text) |
 | Places outside the database | 16 |
-| Entries still provisional | 462 of 513 |
+| Entries still provisional | 484 of 535 |
 
 ## 3. Purposes and legal bases (provisional)
 
 | | Purpose | Legal basis (provisional) | Retention | Recipients | Entries |
 |---|---|---|---|---|---|
-| P1 | Account, sign-in and sessions | Art. 6(1)(b) contract *(provisional)* | account life, then erasure | host; Google if the person signs in with Google | 39 |
+| P1 | Account, sign-in and sessions | Art. 6(1)(b) contract *(provisional)* | account life, then erasure | host; Google if the person signs in with Google | 40 |
 | P2 | Bookings and vet visits | Art. 6(1)(b) contract *(provisional)* | GDPR_PLAN.md C3 | the provider booked | 68 |
 | P3 | Messaging between owner and provider | Art. 6(1)(b) contract *(provisional)* | GDPR_PLAN.md C3 | the other party | 7 |
 | P4 | Pet profiles and health records | Art. 6(1)(b) contract *(provisional)* | account life; vet-authored records per U6 | vets the owner books | 34 |
@@ -49,7 +49,7 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 | P13 | Business activity log and staff audit | Art. 6(1)(f) legitimate interest; accountability (Art. 5(2)) *(provisional)* | GDPR_PLAN.md B6 | host | 25 |
 | P14 | Admin business overview (leaderboards) | Art. 6(1)(f) internal analysis; the right to object applies *(provisional)* | computed, not stored | staff (admin) | 27 |
 | P15 | Location search | Art. 6(1)(b) contract *(provisional)* | account life | none | 48 |
-| P16 | Privacy requests and support | Art. 6(1)(c) legal obligation *(provisional)* | D15 | host | 25 |
+| P16 | Privacy requests and support | Art. 6(1)(c) legal obligation *(provisional)* | D15 | host | 46 |
 | P17 | Marketing email (not active) | Art. 6(1)(a) consent *(provisional)* | until withdrawn | Resend | 0 |
 | P18 | Optional non-essential cookies or analytics (not active) | Art. 6(1)(a) consent (ePrivacy) *(provisional)* | per tool | the tool | 0 |
 | OPS | Running the platform (no personal data) | not applicable | as needed | none | 51 |
@@ -70,8 +70,8 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 | google | Google sign-in | P1 | Google | Google's, as an independent controller | — | Google sends name, email and Google id when the person chooses; the profile picture is not used (G6). The leash.oauth and correlation cookies live for the sign-in only. Not configured yet |
 | browser | the leash.session cookie | P1 | Leash | 30 days, or until sign-out | — | HttpOnly; strictly necessary, so no consent needed |
 | browser | the cart in localStorage (leash-cart) | P5 | Leash | until the visitor clears it or checks out | — | Products and quantities on the visitor's own device; Leash never reads it back. Strictly necessary for the service asked for |
-| exports | generated access and portability exports | P16 | Leash | 7 days (Phase 4) | deleted | None exist yet — Phase 4 builds them |
-| staff-exports | personal data taken out of the app by staff | P16 | Leash | unknown (U9) | — | The app has no export or download feature; anything taken out by hand (spreadsheets, email, database queries) is outside every control here *(waits on U9)* |
+| exports | generated access and portability exports | P16 | Leash | not stored: built each time it is downloaded, which the account can do for 7 days after asking | — | Generated from the database at download and sent; no copy is kept on the server (GDPR_PLAN.md Phase 4). What the person or staff do with the file afterwards is theirs |
+| staff-exports | personal data taken out of the app by staff | P16 | Leash | unknown (U9) | — | The privacy register's staff download is audited (privacy.export); what happens to the file afterwards, and anything taken out by hand (spreadsheets, email, database queries), is outside every control here *(waits on U9)* |
 | temp-files | temporary files | OPS | Leash | none | — | None: no code writes temporary files (checked 2026-12-03) |
 | uploads | uploads and object storage | OPS | Leash | none | — | None: there is no upload endpoint and no object store. Pictures are Leash's own photos, chosen from a fixed set (G6) |
 | cache | in-memory or distributed cache | OPS | Leash | none | — | None: no IMemoryCache or distributed cache in the API |
@@ -233,7 +233,7 @@ the other labels.
 ### `users`
 
 - **Kind of record:** the person's own data
-- **Purposes:** P1 Account, sign-in and sessions; P15 Location search; P11 Security, abuse prevention and rate limits; P6 Payments, refunds and Leash Plus
+- **Purposes:** P1 Account, sign-in and sessions; P15 Location search; P11 Security, abuse prevention and rate limits; P6 Payments, refunds and Leash Plus; P16 Privacy requests and support
 - **Whose data:** pet owners, guests (booking without an account), caretakers, vets, shelter staff, adoption applicants, Leash staff, website visitors
 - **Kept:** account life; at deletion the row is scrubbed and kept, because its id is referenced by retained records (A3.1)
 - **Also held by:** Google, Stripe
@@ -265,6 +265,9 @@ the other labels.
 | `lastLoginAt` | personal | date/time | A | kept with its record | Purpose: P1, P11 |
 | `sessionsValidFrom` | personal | date/time | — | kept with its record | Purpose: P1, P11 |
 | `stripeCustomerId` | personal | reference | — | overwritten | Kept until the erasure job has deleted the Stripe customer, then cleared (Phase 3). Purpose: P6 |
+| `pendingEmail` | personal | short value | A | overwritten | A new address waiting for its confirmation (G12, Phase 4); the current one stays in force until then. Kept: until the confirmation link is used, or replaced by another change |
+| `restrictedAt` | personal | date/time | A | kept with its record | Art. 18: set when staff accept a restriction request; the account is then left out of the business overview (P14) until it is lifted. Purpose: P16 |
+| `objectedTo` | personal | fixed choice | A | kept with its record | Art. 21: the purposes an objection was upheld for; the account is left out of them. Purpose: P16 |
 
 ### `refresh_tokens`
 
@@ -954,6 +957,37 @@ the other labels.
 | `lastError` | personal | short value | — | kept with its record |  |
 | `doneAt` | personal | date/time | — | kept with its record |  |
 
+### `privacy_requests`
+
+- **Kind of record:** shared record (the other party needs it)
+- **Purposes:** P16 Privacy requests and support
+- **Whose data:** pet owners, guests (booking without an account), caretakers, vets, shelter staff, adoption applicants, website visitors, Leash staff
+- **Kept:** 3 years after the request is answered, to show how it was answered (D15); Phase 5 deletes them
+- **Waits on:** D15
+- **Responsible:** Privacy
+
+| Column | Data | Kind of value | Export | On deletion | Notes |
+|---|---|---|---|---|---|
+| `id` | personal | reference | — | kept with its record |  |
+| `userId` | personal | reference | — | kept with its record | Empty for someone without an account; points at the scrubbed users row after an erasure |
+| `contactEmail` | personal | short value | A | overwritten | Where to answer someone who wrote in without an account, or from another address; emptied at erasure |
+| `type` | personal | fixed choice | A | kept with its record |  |
+| `channel` | personal | fixed choice | A | kept with its record |  |
+| `details` ✎ | personal | free text | A | text removed | What the person asked, in their words; emptied at erasure, the record of the request kept. May contain: other people, a person's health |
+| `receivedAt` | personal | date/time | A | kept with its record |  |
+| `identityStatus` | personal | fixed choice | A | kept with its record |  |
+| `dueAt` | personal | date/time | A | kept with its record |  |
+| `extendedAt` | personal | date/time | A | kept with its record |  |
+| `extensionReason` ✎ | personal | free text | A | kept with its record | Why staff needed longer (Art. 12(3)); told to the person. May contain: other people |
+| `assignedTo` | personal | reference | — | kept with its record |  |
+| `status` | personal | fixed choice | A | kept with its record |  |
+| `respondedAt` | personal | date/time | A | kept with its record |  |
+| `outcome` ✎ | personal | free text | A | kept with its record | Staff's answer, or the reason for a refusal; the person is told it. May contain: other people |
+| `availableUntil` | personal | date/time | A | kept with its record |  |
+| `downloadedAt` | personal | date/time | A | kept with its record |  |
+| `createdBy` | personal | reference | — | kept with its record |  |
+| `createdAt` | personal | date/time | A | kept with its record |  |
+
 ### `plans`
 
 - **Kind of record:** not about a person
@@ -1046,21 +1080,21 @@ Entries depending on an open item use the recommended default until it is decide
 |---|---|---|---|---|
 | B1-vets | Vets: independent controllers of clinical records with Leash as processor, or Leash controller | recommended: Leash is the controller of the pet's health record and deletes it with the owner's pets; a vet keeps the record the law requires in their own system, and the terms say Leash is not it | lawyer | 32 |
 | B1-shelters | Shelters: independent controllers of adoption decisions, or Leash processor | recommended: independent controllers of their own records; Leash controls the application while it is on the platform | lawyer | 70 |
-| D1 | Deletion timing | the person chooses now or 7 days; restricted at once; finished within one month | client (decided) | 67 |
+| D1 | Deletion timing | the person chooses now or 7 days; restricted at once; finished within one month | client (decided) | 70 |
 | D2 | What blocks self-service deletion | live bookings, undelivered orders, active Leash Plus, open applications, refunds in progress | client (decided) | 0 |
 | D3 | Financial records of a deleted account | recommended: invoice and payment data only, finance staff only, for each country's minimum, set per country and document type (Germany 8 years for invoices, 10 for ledgers) | accountant | 118 |
 | D4 | A deleted account's messages | bodies become "Message deleted"; the other party keeps the thread | client (decided) | 6 |
 | D5 | A deleted account's reviews | comment deleted, star rating kept without author | client (decided) | 8 |
 | D6 | Adoption applications | answers erased 6 months after the decision and at deletion; outcome kept per U7 | client (decided) | 24 |
 | D7 | Activity log retention | per-category periods (B6) instead of forever | client | 14 |
-| D8 | Inactive accounts | warning after 3 years without sign-in, erased 30 days later | client | 23 |
-| D9 | Unclaimed guest accounts | erased 90 days after their last booking or visit ends | client | 23 |
+| D8 | Inactive accounts | warning after 3 years without sign-in, erased 30 days later | client | 26 |
+| D9 | Unclaimed guest accounts | erased 90 days after their last booking or visit ends | client | 26 |
 | D10 | Notifications | deleted after 12 months | client | 19 |
 | D11 | Export format | access: HTML + JSON; portability: JSON | client | 0 |
 | D12 | Processors and regions | all in the EU/EEA where available | client | 1 |
 | D13 | Marketing email | none for now | client | 0 |
 | D14 | Backups | encrypted, EU/EEA, 35 days, deletions replayed on restore | client | 1 |
-| D15 | Privacy request records | kept 3 years after closing | lawyer | 0 |
+| D15 | Privacy request records | kept 3 years after closing | lawyer | 19 |
 | D16 | Minimum age | 18, confirmed by a checkbox | lawyer | 0 |
 | D17 | Owner coordinates | rounded to about 1 km | client | 2 |
 | B6 | Retention by log category | security 12 months, activity 24 months, admin 6 years, requests 30 days, errors 90 days, webhooks 30 days | client | 67 |

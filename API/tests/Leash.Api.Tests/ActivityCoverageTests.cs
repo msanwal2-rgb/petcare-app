@@ -34,6 +34,11 @@ public sealed class ActivityCoverageTests
         ["POST /api/v1/me/erasure"] = [A.ErasureRequested, A.Erased],
         ["POST /api/v1/auth/erasure/cancel"] = [A.ErasureCancelled],
 
+        // the privacy rights (GDPR_PLAN.md Phase 4)
+        ["POST /api/v1/me/privacy-requests"] = [A.PrivacyRequested],
+        ["POST /api/v1/me/email"] = [A.EmailChangeRequested],
+        ["POST /api/v1/auth/email/confirm"] = [A.EmailChanged],
+
         // bookings, messages, reviews
         ["POST /api/v1/bookings"] = [A.BookingRequested],
         ["PATCH /api/v1/bookings/{id}/status"] =
@@ -93,6 +98,9 @@ public sealed class ActivityCoverageTests
              A.AdminUserSignOut, A.AdminUserRolesChange, A.AdminUserStaffRolesChange],
         ["DELETE /api/v1/admin/users/{id}"] = [A.AdminUserDelete, A.Erased],
         ["POST /api/v1/admin/users/{id}/erasure/cancel"] = [A.AdminUserErasureCancel],
+        ["POST /api/v1/admin/privacy-requests"] = [A.AdminPrivacyRecord],
+        // completing an erasure request runs the erasure job, as DELETE /admin/users/{id} does
+        ["PATCH /api/v1/admin/privacy-requests/{id}"] = [A.AdminPrivacyUpdate, A.AdminUserDelete, A.Erased],
         ["PATCH /api/v1/admin/professionals/{id}"] = [A.AdminBackgroundCheck],
         ["POST /api/v1/admin/adoptions/{id}/reverse"] = [A.AdminAdoptionReverse],
         ["POST /api/v1/admin/payments/{id}/refund"] = [A.AdminPaymentRefund],
@@ -118,12 +126,19 @@ public sealed class ActivityCoverageTests
         ["POST /api/v1/membership/portal"] = "Opens the provider's billing page; nothing changes here.",
         ["POST /api/v1/webhooks/stripe"] =
             "Not an action itself: the reconcilers it calls record what they apply, as system (membership.*, order.paid, adoption.fee_paid).",
+        ["POST /api/v1/me/privacy-requests/{id}/withdraw"] =
+            "The request row is the record: it says withdrawn, and when. Staff see it in the register.",
+        ["DELETE /api/v1/me/email/pending"] =
+            "Drops an address that was never confirmed; the account's email is unchanged.",
     };
 
     /// <summary>Actions recorded somewhere no mutating endpoint reaches: a GET redirect, a job, the webhook.</summary>
     private static readonly Dictionary<ActivityAction, string> RecordedElsewhere = new()
     {
         [A.GoogleLinked] = "GET /auth/google/complete — the OAuth redirect, which links a password-less account to Google.",
+        [A.DataDownloaded] = "GET /me/privacy-requests/{id}/download — the file is built and handed over by a GET.",
+        [A.AdminPrivacyView] = "GET /admin/privacy-requests/{id} — opening a request is audited (GDPR_PLAN.md Phase 4).",
+        [A.AdminPrivacyExport] = "GET /admin/privacy-requests/{id}/export — downloading a person's data is audited.",
     };
 
     private static readonly Type[] Verbs =

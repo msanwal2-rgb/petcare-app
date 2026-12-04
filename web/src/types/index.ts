@@ -11,7 +11,7 @@ export type UserRole = "owner" | "caretaker" | "vet" | "shelter";
  * the marketplace, these say what they may do to it. "admin" satisfies every
  * check.
  */
-export type StaffRole = "ops" | "support" | "finance" | "admin";
+export type StaffRole = "ops" | "support" | "finance" | "privacy" | "admin";
 
 /** `restricted_for_erasure`: deletion requested; signed out and hidden until it is done or cancelled. */
 export type AccountStatus = "active" | "suspended" | "restricted_for_erasure" | "deleted";

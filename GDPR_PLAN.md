@@ -63,7 +63,7 @@ do what those documents promise.
 | G1 | ~~No **self-service deletion**; only an admin can delete an account~~ **Closed in Phase 3**: `POST /me/erasure` with re-authentication, blockers and a 7-day window; the "Delete your account" page | `AdminController` `DELETE /admin/users/{id}` | Right to erasure (Art. 17) without asking |
 | G2 | ~~Deletion scrubs **only the `users` row**.~~ **Closed in Phase 3**: an erasure job works every location the map says erasure changes (`ErasurePlan`, 24 database steps, Stripe, a verification step), and a test fails if a rule has no step. Pets (behaviour and feeding notes, vet name and phone), messages, reviews, booking and visit notes, order shipping details, adoption applications (household answers), notifications, refresh-token user agents, and caretaker/vet/shelter profiles (bios, licence, contact details) stay | `AdminRepository.SoftDeleteAsync` | Erasure must reach all of a person's data except what the law requires keeping, or another person legitimately needs |
 | G3 | ~~**Audit summaries embed emails**~~ **Closed in Phase 3**: summaries name the account by id ("Suspended account u7"); `010_erasure.sql` rewrote the existing rows. — "Deleted the account formerly at {email}", "Suspended {email}", "Reactivated {email}", role and staff-role changes — in a log kept forever | `AdminServices.cs` (`user.delete`, `user.suspend`, `user.reactivate`, `user.verify`, roles) | A permanent log must not keep the identity of an erased person |
-| G4 | No **access or portability export** | — | Art. 15 and Art. 20 |
+| G4 | ~~No **access or portability export**~~ **Closed in Phase 4**: "Your data" downloads a copy (HTML and JSON) or a portable file (JSON), built from the map at download time; staff answer the same through the privacy register | — | Art. 15 and Art. 20 |
 | G5 | ~~**Google Fonts** and **Unsplash** images loaded from third-party hosts on every page~~ **Closed in Phase 1**: fonts bundled from Fontsource (`web/src/fonts.ts`), photos committed under `web/public/photos`, seed rewritten, CSP refuses other hosts | `web/index.html`, `web/src/lib/photos.ts` | Each page view sends the visitor's IP address to a third party. In 2022 a Munich court (LG München I) awarded a visitor damages against a site for exactly this with Google Fonts |
 | G6 | ~~**Pet photos and avatars are free web addresses** a user types (up to 2,048 characters), shown to other users~~ **Closed in Phase 1** (client chose option 1): only Leash's own photos (`OwnImages`), Google's profile picture no longer used, existing rows rewritten by `009_own_images.sql` | `PetValidators.cs` (`PhotoUrl`), `UpdateUserRequest.AvatarUrl` | Any image host a user names learns the IP of everyone who views the profile — a tracking-pixel channel |
 | G7 | No record of **which terms or privacy notice** a person was shown or accepted | `users` has no such columns | Accountability (Art. 5(2)); consent proof where consent is used (Art. 7(1)) |
@@ -71,7 +71,7 @@ do what those documents promise.
 | G9 | **Expired refresh tokens and old notifications** are never deleted | `refresh_tokens`, `notifications` | Storage limitation |
 | G10 | **Unclaimed guest accounts** never expire | guest booking (STATUS §3-G) | Storage limitation |
 | G11 | ~~The development mailer **logs whole emails**, reset and verification links included, and nothing stops it running in production when no Resend key is set~~ **Closed in Phase 1**: `LogMailer` logs recipient and subject only; outside Development the API refuses to start without a key unless `Email:Provider=none` (`EmailSetup`) | `Email/Mailers.cs` `LogMailer` | A reset link in a log is a working sign-in; email bodies are personal data |
-| G12 | People **cannot change their own email address** | `UpdateUserRequest` has no email | Right to rectification (Art. 16) |
+| G12 | ~~People **cannot change their own email address**~~ **Closed in Phase 4**: `POST /me/email` with re-authentication; the new address is confirmed by a link sent to it, and the old address is told | `UpdateUserRequest` has no email | Right to rectification (Art. 16) |
 | G13 | **Staff reads are not audited** — opening a person's admin page, payments or memberships leaves no record | `AdminController` GETs; `AdminServices.GetAsync` writes no audit | Accountability for access to personal data (Art. 5(2), 32) |
 | G14 | **No age check** at signup or guest booking | auth and guest flows | Children's data (Art. 8) and contract capacity |
 | G15 | **Caretaker background checks** have a status column and an audited admin action; whatever check sits behind it may involve criminal-record data | `caretaker_profiles.backgroundCheckStatus`, `professional.background_check` | Art. 10 data needs a specific legal basis. **[Assumption]** who runs the checks and what is kept is unknown |
@@ -319,7 +319,7 @@ Erasure treats a record differently depending on whose it is:
 | **Stripe** | customer (name, email, user id), payments | Stripe dashboard/API | delete customer when D3 allows (Phase 3 outbox) | Stripe's own duties |
 | **Google** | sign-in events | Google | not Leash's to erase | — |
 | **Browser storage** | cart (`localStorage`), session cookie | `store/cart.ts`, `AuthSetup.cs` | cleared on sign-out (cookie); cart local only | cookie 30 days |
-| **Generated exports** (Phase 4) | full copy of a person's data | export store | deleted after 7 days | 7 days |
+| **Generated exports** (Phase 4) | full copy of a person's data | **not stored**: built from the database each time it is downloaded | nothing to delete | the download link: 7 days |
 | **Temporary files** | none today [Confirmed: no temp-file code] | Phase 0 check for new ones | — | — |
 | **Uploads / object storage** | none [Confirmed]. Client chose **option 1** (Phase 1): pictures are Leash's own photos only, until an upload service is decided | `OwnImages` + CSP | — | — |
 | **Staff exports outside the app** | **U9** | staff policy (Phase 6) | — | — |
@@ -876,7 +876,135 @@ no endpoint, nothing the running app reads.
     no false "complete".
 11. **Dependencies.** Phase 0; D1–D6; B1 for vets and shelters; U6, U7.
 
-### Phase 4 — privacy rights workflow · L
+### Phase 4 — privacy rights workflow · L · ✅ done 2026-12-04
+
+**What landed** (the plan as written follows this block):
+
+- **Database** — `db/changes/011_privacy_requests.sql`:
+  - `privacy_requests`, the register: every request, whatever the channel,
+    with its type, identity status, due date, extension, assignee, status,
+    outcome and download window. No foreign key onto `users`, like the
+    logs: the record outlives the account.
+  - `users` gains `pendingEmail`, `restrictedAt` and `objectedTo`.
+  - `petapp.sql` updated; `verify.sh` identical.
+- **The copy and the portable file** — `ExportPlan` and `ExportDocument`:
+  - 33 sections say which rows are the person's, in each capacity (the
+    bookings they made, the bookings they took as a caretaker…). The
+    columns come from the map's `Export` rule; credentials never.
+  - **Art. 15(4)**: rows about the person written by someone else return
+    only the person's part (`Only`). A booking they took says when and
+    what, not the owner's note; a review of them keeps the stars and
+    words, not who wrote it. Activity lines read "Another person
+    accepted your booking", never a name.
+  - **Access**: HTML (self-contained, loads nothing) and JSON, each
+    section with its purposes, legal basis, recipients and retention,
+    and an `elsewhere` list (backups, email, logs, Stripe, Google).
+  - **Portability**: JSON of `AccessAndPortability` columns, only in
+    sections the person provided.
+  - Read in one repeatable-read snapshot. `ExportPlanCoverageTests` fails
+    the build if the map exports a column no section returns.
+- **Self-service** — `PrivacyService`, `PrivacyController`, the "Your data"
+  page (`/account/data`, linked from the dashboard):
+  - Access and portability: the password (or a sign-in in the last 10
+    minutes) and the download is ready at once, for 7 days. Asking again
+    replaces the previous link. Each download is in the activity log.
+  - Rectification, restriction and objection go to the register, one
+    open request of a kind at a time; the person can withdraw one.
+  - **Email change (G12)**: re-authentication; the new address is held
+    as pending until the link sent to it is used (24 hours, a newer
+    request replaces it); the old address is then told, without the new
+    one. `/confirm-email` works signed out.
+- **The register** — staff role **`privacy`** (admin holds it), the
+  "Privacy" tab:
+  - Open requests first, the most overdue at the top, with open and
+    overdue counts. Staff record requests that came by email, phone, post
+    or in person; the clock runs from receipt.
+  - Actions: verify identity (or mark it failed), take it, **extend once
+    with a reason** (to three months from receipt; the person is
+    emailed), complete, refuse with a reason (emailed, with the right to
+    complain), lift a restriction.
+  - **Completing** needs a verified identity, then does the right:
+    - access and portability: the download appears in the person's
+      account;
+    - erasure: runs the Phase 3 job; blockers come back until staff give
+      a reason, which goes to the `user.delete` audit row as "Privacy
+      request {id}: …";
+    - restriction: sets `restrictedAt`;
+    - objection: upholds it for one of P11–P14;
+    - rectification: records what was corrected.
+  - Staff can download a person's data to send it themselves.
+  - Every view, action and download is audited (`privacy.*`).
+- **Restriction and objection have an effect** — the admin leaderboards
+  (P14) leave out a restricted person and anyone whose objection to P14
+  was upheld; the totals are unchanged.
+- **Erasure** — a new step empties `privacy_requests.contactEmail` and
+  `details`, matched by account or by the person's address; the record of
+  what was asked stays (D15). The account step clears `pendingEmail`, and
+  verification also searches `privacy_requests`.
+- **Map** — `privacy_requests` and the three `users` columns; the
+  "exports" location is now "not stored". `docs/personal-data.md`
+  regenerated.
+- **Tests** (+28):
+  - `PrivacyTests` on the everything account: every section it has rows
+    in, each row exactly the map's columns. No password hash, token,
+    other person's name, address, IP or private note. Portability only
+    provided columns. The HTML loads nothing.
+  - Re-authentication, the 7-day window, a new download replacing the
+    old, someone else's download not found.
+  - The register: order and counts, the due date from receipt, one
+    extension with a reason, identity before completion, each right's
+    effect, an erasure request through the job and its blockers, the
+    role and the audit of every view.
+  - Email change: the link, the replaced link, cancel, an address taken
+    meanwhile, the old address told.
+  - Over HTTP: 201/202/403/404/409/410, `Cache-Control: no-store`, the
+    attachment, the register's 403.
+  - `ExportPlanCoverageTests` (3); the leaderboard exclusion; the erasure
+    test now covers privacy requests and `pendingEmail`.
+- **Walk** — headless Edge, on `petapp_dev`:
+  1. A new account downloads its copy from "Your data": the page has its
+     pet and name and loads nothing; the JSON downloads again from the
+     list.
+  2. It asks for a correction: open in the register.
+  3. It changes its email: the old address stays until the link is
+     used; the link uses the fragment, which is wiped; the new address
+     works.
+  4. Priya (admin) opens the Privacy tab: the open count, the request
+     (audited), completes it with what was corrected.
+  5. She records a restriction that came by email, verifies, completes:
+     the account is restricted; she lifts it.
+  6. The person signs in with the new address and sees both answers.
+
+  The walk's rows were removed afterwards.
+
+**Revised assumptions and departures from the plan:**
+
+- **No `privacy_exports` table, and no files**: the copy is built from
+  the database each time it is downloaded and never stored. A stored copy
+  of everything about a person is the most valuable thing to steal, and
+  nothing needs it. "Encrypted at rest, 7-day expiry, one link per
+  person" becomes: nothing at rest, a 7-day window on the request, and a
+  new request closing the previous one.
+- **`refusalOrExtensionReason` and `notes` are `extensionReason` and
+  `outcome`**: the outcome is what the person is told, whether the
+  answer is yes or no.
+- **Routes**: `GET /me/privacy` (the page), `POST /me/privacy-requests`,
+  `POST /me/privacy-requests/{id}/withdraw`,
+  `GET /me/privacy-requests/{id}/download?format=json|html`,
+  `POST /me/email` + `DELETE /me/email/pending` + `POST /auth/email/confirm`
+  (anonymous: the link may be opened on another device), and
+  `/admin/privacy-requests` (list, record, view, act, export).
+- **Restriction "freezes the data under dispute"** is done by staff not
+  changing it while the request is open; the app-wide effect today is the
+  P14 leaderboards, the only processing not needed to serve the person
+  that reads people one by one. P11–P13 (security, errors, the activity
+  log) are needed to run the service and keep it safe; an objection to
+  them is recorded, and staff weigh it case by case (Art. 21(1)).
+- **Identity** for self-service is the signed-in session plus
+  re-authentication for a download or an email change; for other
+  channels staff record it. The lawyer's identity-check rules are open.
+- The Art. 15(4) limits (`Only` per section) are the recommended answer
+  and stay open for the lawyer.
 
 1. **Objective.** Handle every data-subject right through one tracked
    workflow, with self-service where safe.
@@ -1081,14 +1209,14 @@ Production sign-off requires every line true:
 - [ ] Terms acceptance, privacy-notice acknowledgement and consent are separate records; consent can be withdrawn as easily as given.
 - [x] No public page contacts a third-party host except Stripe on checkout; user-supplied image links cannot reach foreign hosts. *(Phase 1)*
 - [x] Development mail logging cannot run in production and never logs links. *(Phase 1)*
-- [ ] The access package contains all of the person's data and nothing private about anyone else; portability contains only provided data.
+- [x] The access package contains all of the person's data and nothing private about anyone else; portability contains only provided data. *(Phase 4; the Art. 15(4) limits await the lawyer)*
 - [x] Erasure covers every applicable location, survives interruption, is idempotent, and is reported complete only after verification and external steps. *(Phase 3)*
 - [x] Shared records stay correct for the other party, with the erased person pseudonymized and their free text removed. *(Phase 3)*
 - [x] Audit and activity logs keep no email or name of an erased person. *(Phase 3; names are resolved when read, emails and typed words rewritten)*
 - [ ] A restored backup cannot bring back an erased account; the restore drill has been run on staging.
 - [ ] Every retention rule runs on schedule, in bounded batches, is idempotent, and is tested on both sides of its cut-off.
 - [ ] Every indefinite retention has a written justification (none proposed).
-- [ ] Privacy requests are tracked with due dates; overdue requests are visible; responses and refusals are recorded.
+- [x] Privacy requests are tracked with due dates; overdue requests are visible; responses and refusals are recorded. *(Phase 4)*
 - [ ] Staff access to personal data is authorized by role and audited, reads included.
 - [ ] International transfers are documented with mechanism and, where needed, a transfer impact assessment.
 - [ ] The breach runbook and register exist and the tabletop drill has been run.

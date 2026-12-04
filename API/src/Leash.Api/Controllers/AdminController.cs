@@ -33,6 +33,7 @@ public sealed class AdminController(
     IAuditLog audit,
     IAdoptionTransferService adoptions,
     IErasureService erasure,
+    IPrivacyService privacy,
     IRateLimitService rateLimits) : ControllerBase
 {
     // ── Overview — any staff ─────────────────────────────────────────────
@@ -146,6 +147,48 @@ public sealed class AdminController(
         if (await ThrottleAsync(ct) is { } limited) return limited;
         var refusal = await finance.ApplySubscriptionActionAsync(Actor(), id, request, ct);
         return refusal is null ? Ok(new { ok = true }) : Refused(refusal);
+    }
+
+    // ── Privacy requests — privacy (GDPR_PLAN.md Phase 4) ────────────────
+
+    /// <summary>GET /admin/privacy-requests → the register, open requests first, the most overdue at the top.</summary>
+    [HttpGet("privacy-requests")]
+    public async Task<IActionResult> SearchPrivacyRequests([FromQuery] AdminPrivacyQuery query, CancellationToken ct)
+        => Respond(await privacy.SearchAsync(User.RequireUserId(), query, ct));
+
+    /// <summary>GET /admin/privacy-requests/{id} → one request. Every view is audited.</summary>
+    [HttpGet("privacy-requests/{id}")]
+    public async Task<IActionResult> GetPrivacyRequest(string id, CancellationToken ct)
+        => Respond(await privacy.GetAsync(Actor(), id, ct));
+
+    /// <summary>POST /admin/privacy-requests → a request that came by email, phone, post or in person. 201.</summary>
+    [HttpPost("privacy-requests")]
+    public async Task<IActionResult> RecordPrivacyRequest(AdminCreatePrivacyRequest request, CancellationToken ct)
+    {
+        if (await ThrottleAsync(ct) is { } limited) return limited;
+        var (created, refusal) = await privacy.RecordAsync(Actor(), request, ct);
+        return refusal is null ? StatusCode(StatusCodes.Status201Created, created) : Refused(refusal);
+    }
+
+    /// <summary>PATCH /admin/privacy-requests/{id} <c>{ action, reason?, outcome?, purpose? }</c> → the request.</summary>
+    [HttpPatch("privacy-requests/{id}")]
+    public async Task<IActionResult> ActOnPrivacyRequest(string id, AdminPrivacyActionRequest action, CancellationToken ct)
+    {
+        if (await ThrottleAsync(ct) is { } limited) return limited;
+        return Respond(await privacy.ApplyAsync(Actor(), id, action, ct));
+    }
+
+    /// <summary>
+    /// GET /admin/privacy-requests/{id}/export?format=json|html → the person's
+    /// data, for staff to send to someone who asked by another channel.
+    /// Identity must be verified first. Audited; never cached.
+    /// </summary>
+    [HttpGet("privacy-requests/{id}/export")]
+    public async Task<IActionResult> ExportPrivacyRequest(string id, [FromQuery] string format = "json", CancellationToken ct = default)
+    {
+        if (await ThrottleAsync(ct) is { } limited) return limited;
+        var (file, refusal) = await privacy.ExportAsync(Actor(), id, format, ct);
+        return refusal is null ? Files.NoStore(this, file!) : Refused(refusal);
     }
 
     // ── Audit and settings — admin ───────────────────────────────────────

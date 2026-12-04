@@ -2,7 +2,7 @@
 -- petapp.sql — THE MASTER SCHEMA
 --
 -- Running this on an empty database produces a complete, current Leash
--- schema: 39 tables (activity_events and api_requests partitioned, each with
+-- schema: 40 tables (activity_events and api_requests partitioned, each with
 -- its DEFAULT partition), all indexes and foreign keys, and the
 -- schema_version journal recording the bootstrap scripts already baked in.
 --
@@ -785,6 +785,33 @@ CREATE TABLE public.pricing_entries (
 
 
 --
+-- Name: privacy_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.privacy_requests (
+    id text NOT NULL,
+    "userId" text,
+    "contactEmail" text DEFAULT ''::text NOT NULL,
+    type text NOT NULL,
+    channel text NOT NULL,
+    details text DEFAULT ''::text NOT NULL,
+    "receivedAt" timestamp with time zone NOT NULL,
+    "identityStatus" text DEFAULT 'unverified'::text NOT NULL,
+    "dueAt" timestamp with time zone NOT NULL,
+    "extendedAt" timestamp with time zone,
+    "extensionReason" text DEFAULT ''::text NOT NULL,
+    "assignedTo" text,
+    status text DEFAULT 'open'::text NOT NULL,
+    "respondedAt" timestamp with time zone,
+    outcome text DEFAULT ''::text NOT NULL,
+    "availableUntil" timestamp with time zone,
+    "downloadedAt" timestamp with time zone,
+    "createdBy" text NOT NULL,
+    "createdAt" timestamp with time zone NOT NULL
+);
+
+
+--
 -- Name: products; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -977,7 +1004,10 @@ CREATE TABLE public.users (
     "deletedAt" timestamp with time zone,
     "lastLoginAt" timestamp with time zone,
     "sessionsValidFrom" timestamp with time zone,
-    "stripeCustomerId" text
+    "stripeCustomerId" text,
+    "pendingEmail" text,
+    "restrictedAt" timestamp with time zone,
+    "objectedTo" text[] DEFAULT '{}'::text[] NOT NULL
 );
 
 
@@ -1308,6 +1338,14 @@ ALTER TABLE ONLY public.plans
 
 ALTER TABLE ONLY public.pricing_entries
     ADD CONSTRAINT pricing_entries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: privacy_requests privacy_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.privacy_requests
+    ADD CONSTRAINT privacy_requests_pkey PRIMARY KEY (id);
 
 
 --
@@ -1935,6 +1973,20 @@ CREATE INDEX "pricing_entries_caretakerId_idx" ON public.pricing_entries USING b
 
 
 --
+-- Name: privacy_requests_open_dueAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "privacy_requests_open_dueAt_idx" ON public.privacy_requests USING btree ("dueAt") WHERE (status = 'open'::text);
+
+
+--
+-- Name: privacy_requests_userId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "privacy_requests_userId_idx" ON public.privacy_requests USING btree ("userId", "receivedAt" DESC);
+
+
+--
 -- Name: products_active_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2497,5 +2549,6 @@ INSERT INTO public.schema_version (script) VALUES
   ('007_created_at_indexes'),
   ('008_monitoring_filter_indexes'),
   ('009_own_images'),
-  ('010_erasure')
+  ('010_erasure'),
+  ('011_privacy_requests')
 ON CONFLICT (script) DO NOTHING;

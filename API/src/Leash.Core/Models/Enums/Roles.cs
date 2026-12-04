@@ -35,10 +35,17 @@ public static class StaffRoles
     public const string Support = "support";
     public const string Finance = "finance";
 
+    /// <summary>
+    /// The privacy request register (GDPR_PLAN.md Phase 4): sees and answers
+    /// people's requests for their data, and downloads it for them. Every
+    /// view is audited.
+    /// </summary>
+    public const string Privacy = "privacy";
+
     /// <summary>Satisfies every staff check. See IAccessService.</summary>
     public const string Admin = "admin";
 
-    public static readonly string[] All = [Ops, Support, Finance, Admin];
+    public static readonly string[] All = [Ops, Support, Finance, Privacy, Admin];
 
     public static bool IsValid(string role) => All.Contains(role);
 }
@@ -99,6 +106,9 @@ public static class TokenTypes
 
     /// <summary>Cancels an account deletion inside its 7-day window (GDPR_PLAN.md Phase 3). The account cannot sign in meanwhile, so the link is the way back.</summary>
     public const string CancelErasure = "cancel_erasure";
+
+    /// <summary>Confirms a new email address (G12). Sent to the new address; the identifier is the account's id, the address is <c>users."pendingEmail"</c>.</summary>
+    public const string ChangeEmail = "change_email";
 }
 
 /// <summary>

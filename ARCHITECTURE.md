@@ -172,6 +172,21 @@ Two more rules:
   its wording without them in `ErasureRepository.LiteralFreeSummaries`; a
   test reads the source and fails otherwise.
 
+**…and a place in the copy of their data** (GDPR_PLAN.md Phase 4). If its
+map rule exports it (`Access` or `AccessAndPortability`),
+`ExportPlanCoverageTests` fails until a section of `Privacy/ExportPlan.cs`
+returns it. A new table usually needs a section:
+
+- `Where`: which rows are the person's, over the alias `t` with `@userId`.
+  One section per capacity (the bookings they made, the bookings they took).
+- `Provided`: whether the person wrote these rows. Only provided sections go
+  in the portable file.
+- `Only`: for rows someone else wrote about the person, the columns that are
+  the person's to see. The other party's words, contact details and
+  addresses stay out (Art. 15(4)).
+
+The files are built at download from one snapshot and never stored.
+
 ### Step 2 — Entity and DTOs
 
 `Leash.Core/Models/Entities/<Name>Entity.cs` — a **mutable class with a
@@ -498,7 +513,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1446 tests, ~10–20m
+cd API && dotnet test          # 1474 tests, ~10–20m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL
