@@ -1,10 +1,48 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, and on **2026-12-05** when Phases 5 and 2 were done (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, and on **2026-12-05** when Phases 5, 2 and 6 were done (§0).
 
 ---
 
-## 0. The 2026-12-03/04/05 sessions — GDPR Phases 0–5 — read this first
+## 0. The 2026-12-03/04/05 sessions — GDPR Phases 0–6 — read this first
+
+### Phase 6 — security, transfers and breach readiness (built)
+
+Phase 6 is the commit after Phase 2's, on the same `gdpr` branch. The code
+part is done; the rest is documents that wait on people — the owner's
+answers (U1–U3, U5, U8, U9, the runbook's contacts), the lawyer, and a
+tabletop breach drill with the client (`docs/breach-runbook.md` §8).
+
+**What changed:** `014_staff_access.sql` (`staff_access_log`, append-only
+by trigger); `IStaffAccessLog` / `StaffAccessLog`, called by seventeen
+staff reads (`StaffAccessKinds`); `GET /admin/access-log`; the retention
+rule `staff-access` (6 years); `StaffAccessPanel` on the admin user page;
+the adoption form's children hint. Documents: `docs/processors.md`,
+`docs/breach-runbook.md`, `docs/staff-data-policy.md`, `deploy/README.md`
+§6–7, ARCHITECTURE's privacy-by-design checklist, lawyer questions 13–16.
+**1557 tests** now (+31: `StaffAccessTests.cs`).
+
+**Traps from Phase 6:**
+
+- **A new admin read that shows people must call `IStaffAccessLog.RecordAsync`**
+  after its role check (ARCHITECTURE §2 Step 1b), with a new
+  `StaffAccessKinds` value and label. Filters: enum values and ids only;
+  a text box through `StaffAccessLog.Typed`.
+- **Tests that count rows after an admin GET** now see an extra
+  `staff_access_log` row — it is not in `admin_audit_log` or the activity
+  log, so existing counts there are unchanged.
+- **`staff_access_log` refuses `UPDATE` and any `DELETE` younger than 6
+  years**, even for you. Respawn's TRUNCATE is unaffected. To clean a dev
+  database: `ALTER TABLE staff_access_log DISABLE TRIGGER
+  staff_access_log_append_only`, delete, enable it again.
+- **`Privacy:Retention:StaffAccessYears` cannot go below 6**: the trigger
+  is the floor. Shortening it is a schema change.
+- `OrderService` takes `IStaffAccessLog` as `staffAccess` — `access` there
+  is `IAccessService`.
+
+**Before the next review-server deploy (owner):** run `014_staff_access.sql`
+on `leash_review` (after `013`) **before** starting the API from this
+build.
 
 ### Phase 2 — notices, acceptances and consents (done)
 

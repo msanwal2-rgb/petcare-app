@@ -64,7 +64,8 @@ public sealed class MonitoringService(
     IUnitOfWork unitOfWork,
     IAuditLog audit,
     IActivityRepository activity,
-    IBusinessRepository business) : IMonitoringService
+    IBusinessRepository business,
+    IStaffAccessLog access) : IMonitoringService
 {
     private const int CountCap = 10_000;
     private const int RouteTake = 50;
@@ -79,9 +80,10 @@ public sealed class MonitoringService(
         var limit = Math.Clamp(query.Limit ?? 50, 1, 100);
 
         var (rows, next, total) = await repository.ListRequestsAsync(query, from, to, limit, CountCap, ct);
+        var requests = rows.Select(r => r.ToDto()).ToArray();
+        await access.RecordAsync(callerId, StaffAccessKinds.Requests, requests.Select(r => r.User?.Id), filters: Filters(query), rowCount: requests.Length, ct: ct);
 
-        return (new ApiRequestPage(
-            [.. rows.Select(r => r.ToDto())], next, Math.Min(total, CountCap), total > CountCap), null);
+        return (new ApiRequestPage(requests, next, Math.Min(total, CountCap), total > CountCap), null);
     }
 
     public async Task<(ApiSeriesDto? Series, AdminRefusal? Refusal)> ApiSeriesAsync(
@@ -152,8 +154,11 @@ public sealed class MonitoringService(
         var limit = Math.Clamp(query.Limit ?? 20, 1, 100);
         var (events, next) = await repository.ListErrorEventsAsync(fingerprint, query.Cursor, limit, ct);
         var users = await repository.UsersAffectedAsync(fingerprint, ct);
+        ErrorEventDto[] shown = [.. events.Select(e => e.ToDto())];
+        await access.RecordAsync(callerId, StaffAccessKinds.ErrorEvents, shown.Select(e => e.User?.Id), fingerprint,
+            new Dictionary<string, object?> { ["page"] = query.Cursor is null ? null : "next" }, shown.Length, ct);
 
-        return (new ErrorGroupDetailDto(group.ToDto(), users, [.. events.Select(e => e.ToDto())], next), null);
+        return (new ErrorGroupDetailDto(group.ToDto(), users, shown, next), null);
     }
 
     public async Task<(ErrorGroupDto? Group, AdminRefusal? Refusal)> SetErrorStatusAsync(
@@ -200,9 +205,11 @@ public sealed class MonitoringService(
         var limit = Math.Clamp(query.Limit ?? 50, 1, 100);
 
         var (rows, next, total) = await activity.ListAsync(query, from, to, limit, CountCap, ct);
+        ActivityEventDto[] shown = [.. rows.Select(r => r.ToDto())];
+        await access.RecordAsync(callerId, StaffAccessKinds.Activity, shown.SelectMany(e => new[] { e.Actor?.Id, e.Subject?.Id }),
+            filters: Filters(query), rowCount: shown.Length, ct: ct);
 
-        return (new ActivityPage(
-            [.. rows.Select(r => r.ToDto())], next, Math.Min(total, CountCap), total > CountCap), null);
+        return (new ActivityPage(shown, next, Math.Min(total, CountCap), total > CountCap), null);
     }
 
     // ── The business section (Phase 4) ───────────────────────────────────
@@ -220,6 +227,12 @@ public sealed class MonitoringService(
 
         static BusinessTilesDto Tiles(TilesRow t) => new(t.Bookings, t.Visits, t.CompletedCareCents, t.LeashTakingsCents);
         static LeaderDto[] Board(IReadOnlyList<LeaderRow> r) => [.. r.Select(l => new LeaderDto(l.UserId, l.Name, l.ProfileId, l.Value))];
+
+        // The leaderboards name people and what they spent or earned.
+        IEnumerable<LeaderRow> boards = [.. rows.OwnersBooking, .. rows.VetsBooked, .. rows.CaretakersBooked, .. rows.VetsEarning, .. rows.CaretakersEarning];
+        await access.RecordAsync(callerId, StaffAccessKinds.Business,
+            [.. boards.Select(l => l.UserId), .. rows.OwnersSpending.Select(s => s.UserId)],
+            filters: new Dictionary<string, object?> { ["includeCancelled"] = all ? true : null }, ct: ct);
 
         return (new BusinessOverviewDto(
             from, to, all, Tiles(rows.Tiles), Tiles(rows.Previous),
@@ -248,6 +261,20 @@ public sealed class MonitoringService(
         => span <= TimeSpan.FromHours(6) ? ("5m", TimeSpan.FromMinutes(5), true)
          : span <= TimeSpan.FromDays(8) ? ("1h", TimeSpan.FromHours(1), false)
          : ("1d", TimeSpan.FromDays(1), false);
+
+    /// <summary>The request log's filters, as a staff access record keeps them: an IP filter is recorded as used, not its value.</summary>
+    private static Dictionary<string, object?> Filters(ApiRequestQuery q) => new()
+    {
+        ["status"] = q.Status, ["statusClass"] = q.StatusClass, ["failed"] = q.Failed, ["method"] = q.Method, ["route"] = q.Route,
+        ["userId"] = q.UserId, ["ip"] = StaffAccessLog.Typed(q.Ip), ["source"] = q.Source, ["minDurationMs"] = q.MinDurationMs,
+        ["page"] = q.Cursor is null ? null : "next",
+    };
+
+    private static Dictionary<string, object?> Filters(ActivityQuery q) => new()
+    {
+        ["userId"] = q.UserId, ["role"] = q.Role, ["category"] = q.Category, ["action"] = q.Action, ["targetType"] = q.TargetType,
+        ["targetId"] = q.TargetId, ["source"] = q.Source, ["page"] = q.Cursor is null ? null : "next",
+    };
 
     private static (DateTimeOffset From, DateTimeOffset To) Window(
         DateTimeOffset? from, DateTimeOffset? to, DateTimeOffset now)

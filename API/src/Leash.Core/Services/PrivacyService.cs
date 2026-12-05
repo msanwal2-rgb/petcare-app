@@ -19,6 +19,7 @@ public sealed class PrivacyService(
     IErasureService erasure,
     IActivityLog activity,
     IAuditLog audit,
+    IStaffAccessLog access,
     StaffGate gate,
     IUnitOfWork unitOfWork,
     IMailer mailer,
@@ -249,7 +250,12 @@ public sealed class PrivacyService(
         string callerId, AdminPrivacyQuery query, CancellationToken ct = default)
     {
         if (await gate.RequireAsync(callerId, StaffRoles.Privacy, ct) is { } refusal) return (null, refusal);
-        return (await privacy.SearchAsync(query, Ids.Now(), ct), null);
+        var page = await privacy.SearchAsync(query, Ids.Now(), ct);
+        await access.RecordAsync(callerId, StaffAccessKinds.PrivacyRequests, page.Items.Select(r => r.UserId), filters: new Dictionary<string, object?>
+        {
+            ["status"] = query.Status, ["type"] = query.Type, ["userId"] = query.UserId, ["page"] = query.Page > 1 ? query.Page : null,
+        }, rowCount: page.Items.Count, ct: ct);
+        return (page, null);
     }
 
     public async Task<(AdminPrivacyRequestDto? Request, AdminRefusal? Refusal)> GetAsync(
@@ -265,6 +271,7 @@ public sealed class PrivacyService(
             new { requestId = row.Id, type = row.Type }, scope, ct, subjectUserId: row.UserId,
             activitySummary: row.UserId is null ? "{actor} opened a privacy request" : null);
         await scope.CommitAsync(ct);
+        await access.RecordAsync(actor.UserId, StaffAccessKinds.PrivacyRequest, [row.UserId], row.Id, ct: ct);
         return (row.ToAdminDto(Ids.Now()), null);
     }
 
@@ -449,6 +456,8 @@ public sealed class PrivacyService(
         await audit.RecordAsync(actor, "privacy.export", "privacy_request", row.Id, $"Downloaded the data for privacy request {row.Id}",
             new { requestId = row.Id, type = row.Type, format }, scope, ct, subjectUserId: row.UserId);
         await scope.CommitAsync(ct);
+        await access.RecordAsync(actor.UserId, StaffAccessKinds.PrivacyExport, [row.UserId], row.Id,
+            new Dictionary<string, object?> { ["format"] = format }, ct: ct);
         return (file, null);
     }
 

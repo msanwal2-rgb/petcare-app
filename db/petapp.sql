@@ -117,6 +117,27 @@ END
 $$;
 
 
+--
+-- Name: leash_staff_access_log_append_only(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.leash_staff_access_log_append_only() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    RAISE EXCEPTION 'staff access records cannot be changed'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF OLD."createdAt" > now() - interval '6 years' THEN
+    RAISE EXCEPTION 'staff access record % is inside its retention period and cannot be deleted', OLD.id
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN OLD;
+END
+$$;
+
+
 SET default_tablespace = '';
 
 --
@@ -1035,6 +1056,37 @@ CREATE TABLE public.shelter_profiles (
 
 
 --
+-- Name: staff_access_log; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.staff_access_log (
+    id text NOT NULL,
+    "actorUserId" text NOT NULL,
+    what text NOT NULL,
+    "subjectUserIds" text[] DEFAULT '{}'::text[] NOT NULL,
+    "targetId" text DEFAULT ''::text NOT NULL,
+    filters jsonb,
+    "rowCount" integer DEFAULT 0 NOT NULL,
+    "createdAt" timestamp with time zone NOT NULL,
+    seq bigint NOT NULL
+);
+
+
+--
+-- Name: staff_access_log_seq_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.staff_access_log ALTER COLUMN seq ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.staff_access_log_seq_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: subscriptions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1560,6 +1612,14 @@ ALTER TABLE ONLY public.schema_version
 
 ALTER TABLE ONLY public.shelter_profiles
     ADD CONSTRAINT shelter_profiles_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: staff_access_log staff_access_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.staff_access_log
+    ADD CONSTRAINT staff_access_log_pkey PRIMARY KEY (id);
 
 
 --
@@ -2301,6 +2361,27 @@ CREATE UNIQUE INDEX "shelter_profiles_userId_key" ON public.shelter_profiles USI
 
 
 --
+-- Name: staff_access_log_actorUserId_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "staff_access_log_actorUserId_createdAt_idx" ON public.staff_access_log USING btree ("actorUserId", "createdAt" DESC);
+
+
+--
+-- Name: staff_access_log_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "staff_access_log_createdAt_idx" ON public.staff_access_log USING btree ("createdAt");
+
+
+--
+-- Name: staff_access_log_subjectUserIds_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "staff_access_log_subjectUserIds_idx" ON public.staff_access_log USING gin ("subjectUserIds");
+
+
+--
 -- Name: subscriptions_providerRef_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2557,6 +2638,13 @@ ALTER INDEX public."api_requests_userId_occurredAt_idx" ATTACH PARTITION public.
 --
 
 CREATE TRIGGER legal_documents_frozen BEFORE DELETE OR UPDATE ON public.legal_documents FOR EACH ROW EXECUTE FUNCTION public.leash_legal_documents_frozen();
+
+
+--
+-- Name: staff_access_log staff_access_log_append_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER staff_access_log_append_only BEFORE DELETE OR UPDATE ON public.staff_access_log FOR EACH ROW EXECUTE FUNCTION public.leash_staff_access_log_append_only();
 
 
 --
@@ -2843,5 +2931,6 @@ INSERT INTO public.schema_version (script) VALUES
   ('010_erasure'),
   ('011_privacy_requests'),
   ('012_retention'),
-  ('013_legal')
+  ('013_legal'),
+  ('014_staff_access')
 ON CONFLICT (script) DO NOTHING;

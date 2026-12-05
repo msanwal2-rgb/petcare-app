@@ -27,6 +27,9 @@ public static class RetentionRules
     public static readonly RetentionRule AuditLog = new("audit-log",
         "Staff actions in the audit log are deleted", "6 years", Decisions.B6);
 
+    public static readonly RetentionRule StaffAccess = new("staff-access",
+        "Records of staff opening personal data are deleted, as for the audit log", "6 years", Decisions.B6);
+
     public static readonly RetentionRule ErasureRecords = new("erasure-records",
         "Finished account-deletion jobs are deleted, as for the audit log", "6 years", Decisions.B6);
 
@@ -69,7 +72,7 @@ public static class RetentionRules
 
     public static readonly IReadOnlyList<RetentionRule> All =
     [
-        SecurityActivity, ActivityIp, GeneralActivity, AuditLog, ErasureRecords, PrivacyRequests,
+        SecurityActivity, ActivityIp, GeneralActivity, AuditLog, StaffAccess, ErasureRecords, PrivacyRequests,
         RefreshTokens, VerificationTokens, Notifications, AdoptionAnswers, WebhookPayloads,
         GuestAccounts, InactiveWarned, InactiveAccounts, DeletionRegister, RetentionRuns,
     ];

@@ -136,6 +136,44 @@ export function getAuditLog(filters: AuditFilters = {}): Promise<AuditPage> {
   return getJson<AuditPage>(`/admin/audit${qs({ ...filters })}`);
 }
 
+/* ── Staff access records (GDPR_PLAN.md Phase 6) ──────────────── */
+
+/** One time a member of staff opened a screen showing people's data. */
+export interface StaffAccessEntry {
+  id: string;
+  actorUserId: string;
+  actorName: string;
+  /** The screen (StaffAccessKinds); `label` says it in words. */
+  what: string;
+  label: string;
+  /** Every account the screen showed. */
+  subjectUserIds: string[];
+  targetId: string;
+  /** Enum values and ids; a search box reads `q: true`, never what was typed. */
+  filters: Record<string, unknown> | null;
+  rowCount: number;
+  createdAt: string;
+}
+
+export interface StaffAccessFilters {
+  subjectUserId?: string;
+  actorUserId?: string;
+  what?: string;
+  limit?: number;
+  cursor?: string | null;
+}
+
+export interface StaffAccessPage {
+  items: StaffAccessEntry[];
+  nextCursor: string | null;
+  total: number;
+}
+
+/** GET /admin/access-log -> StaffAccessPage — admin only. Reading it is not itself recorded. */
+export function getStaffAccessLog(filters: StaffAccessFilters = {}): Promise<StaffAccessPage> {
+  return getJson<StaffAccessPage>(`/admin/access-log${qs({ ...filters })}`);
+}
+
 /** GET /admin/settings -> SystemSettings — admin only. */
 export function getAdminSettings(): Promise<SystemSettings> {
   return getJson<SystemSettings>("/admin/settings");

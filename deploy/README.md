@@ -141,6 +141,92 @@ until then the plan shows as not for sale and checkout answers 503.
   how often it looks. Keep it on somewhere: deletions with a 7-day window
   are carried out by this worker.
 
+## 6. EU hosting checklist — before any real person's data
+
+The review server on this PC is for demo data only. Before Leash holds a
+real person's data, every line below is true on the production host, and
+the host's row in `docs/processors.md` is filled in (GDPR_PLAN.md Phase 6,
+U1). Tick each with the date and who checked.
+
+**Where the data is**
+- [ ] The database, the deleted-accounts register database, backups and
+      point-in-time logs, server logs and the API are all in the EU/EEA —
+      the provider's region and data-centre country recorded in
+      `docs/processors.md`.
+- [ ] Backups: encrypted, kept 35 days (D14), in the EU/EEA; the restore
+      drill ("Restoring a backup", below) done once on the real backup
+      system and its date recorded.
+- [ ] The provider's DPA accepted and filed; its subprocessor list checked
+      and subscribed to.
+- [ ] The Resend sending domain added in `eu-west-1` (U2), if email is on.
+
+**The connection**
+- [ ] HTTPS only, on a domain of your own. No quick tunnels
+      (`trycloudflare.com`) — they have no DPA (`docs/processors.md` row 5).
+- [ ] HSTS on both sites (`Strict-Transport-Security: max-age=31536000`),
+      set in IIS or the proxy once HTTPS works everywhere. Not before: a
+      browser that has seen it refuses plain HTTP for a year.
+- [ ] `Auth:CrossSiteCookie` off (one domain, `app.` and `api.`), so the
+      session cookie stays `SameSite=Lax`.
+
+**Secrets**
+- [ ] Every secret — the connection strings, `Auth:Secret`, Stripe keys,
+      the webhook secret, the Resend key, the Google client secret — in
+      environment variables or the host's secret store, not in a file in
+      the deployed folder or in git. `appsettings.Production.json` holds
+      only what is not secret.
+- [ ] None of them is a value used on the review server or in development.
+- [ ] The database login the API uses is not a superuser and owns only the
+      Leash databases.
+
+**Who can get in**
+- [ ] PostgreSQL is not reachable from the internet: bound to the private
+      network or localhost, port 5432 closed at the firewall, and
+      `pg_hba.conf` accepting only the API host and named administrators.
+- [ ] Every person with server or database access has a **named** account
+      — no shared logins — listed in `docs/staff-data-policy.md` §5 (U9),
+      and their country in `docs/processors.md` row 7 (U5).
+- [ ] Staff roles in the console given per `docs/staff-data-policy.md` §2;
+      at most two admins.
+- [ ] Server logs set as below.
+
+## 7. Server logs (U8)
+
+The API writes no log files (`stdoutLogEnabled="false"`); its errors go to
+the scrubbed error log in the database. What does write files:
+
+**IIS access logs (W3C).** On by default, and **IIS never deletes them**.
+They hold each visitor's IP address, the URL and the user agent. Set, for
+both sites (IIS Manager → the site → Logging → Select Fields):
+- **Untick "URI Query"** (`cs-uri-query`). Since GDPR Phase 1 emailed links
+  carry their token after `#`, which no server receives; dropping the query
+  string keeps search terms and anything else in a query out of the log too.
+- Leave "Cookie" unticked (the default): it would log the session cookie.
+- Daily files ("Schedule: Daily").
+- **Delete files older than 30 days** with a daily scheduled task. In a
+  Command Prompt (not PowerShell) run as administrator:
+
+  ```bat
+  schtasks /Create /TN "Leash IIS log cleanup" /SC DAILY /ST 03:30 /RU SYSTEM /TR "forfiles /p C:\inetpub\logs\LogFiles /s /m *.log /d -30 /c \"cmd /c del @path\""
+  ```
+
+  Check the folder (`C:\inetpub\logs\LogFiles` by default, or the site's
+  Logging → Directory) the next day.
+
+**PostgreSQL's own log.** Keep `log_statement = 'none'` (the default):
+statements carry people's data in their parameters. Keep a week, rotating
+over itself: `logging_collector = on`, `log_filename = 'postgresql-%a.log'`,
+`log_rotation_age = 1d`, `log_truncate_on_rotation = on`. Connection logging
+(`log_connections`, `log_disconnections`) is useful evidence after a breach
+and holds only addresses and user names: turn it on in production.
+
+**`cloudflared`** writes nothing to disk unless started with `--logfile`.
+Don't add it.
+
+**The host's own logs** (load balancer, firewall, provider console): record
+what each keeps and for how long in `docs/processors.md` row 1. Proposed:
+30 days.
+
 ## Making it public with Cloudflare Tunnel
 
 The client's browser has to reach **both** sites, so start one tunnel for
@@ -254,6 +340,16 @@ Settings (`appsettings.Production.json`, all optional): `Legal:MinimumAge`
 (18), `Legal:MinimumAgeByCountry:{CC}`, `Legal:Language` (`en`),
 `Legal:Consents:MarketingEmail` and `Legal:Consents:OptionalCookies`
 (false — keep them off until the lawyer and the client say otherwise).
+
+**`014_staff_access`** (GDPR Phase 6) adds `staff_access_log`: one row each
+time a member of staff opens a screen showing people's data. New table
+only, quick at any size. Run it **before** the API from the same build
+starts: every admin screen that shows a person writes to it, and answers
+500 without it. Its trigger refuses any change, and any deletion of a row
+younger than 6 years; the retention job deletes older ones
+(`Privacy:Retention:StaffAccessYears`, 6, not lower — shortening it is a
+schema change). Deploy the frontend from the same build: admins get "Who
+opened this person's data" on each user page.
 
 `007` and `008` only add indexes and are quick at today's size. On a large
 database, build each index by hand first so writes carry on, then run the

@@ -21,6 +21,7 @@ public sealed class ErasureService(
     IErasureRunner runner,
     IActivityLog activity,
     IAuditLog audit,
+    IStaffAccessLog access,
     StaffGate gate,
     IUnitOfWork unitOfWork,
     IMailer mailer,
@@ -199,9 +200,10 @@ public sealed class ErasureService(
         if (await gate.RequireAsync(callerId, StaffRoles.Support, ct) is { } refusal) return (null, refusal);
 
         var job = await erasures.GetLatestJobAsync(userId, ct);
-        return job is null
-            ? (null, new AdminRefusal(AdminFailure.NotFound, "This account has never been asked to be deleted"))
-            : (job.ToDto(await erasures.ListStepsAsync(job.Id, ct)), null);
+        if (job is null) return (null, new AdminRefusal(AdminFailure.NotFound, "This account has never been asked to be deleted"));
+
+        await access.RecordAsync(callerId, StaffAccessKinds.UserErasure, [userId], job.Id, ct: ct);
+        return (job.ToDto(await erasures.ListStepsAsync(job.Id, ct)), null);
     }
 
     public async Task<(ErasureJobDto? Job, AdminRefusal? Refusal)> CancelAsStaffAsync(

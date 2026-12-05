@@ -20,15 +20,15 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 
 | | |
 |---|---|
-| Database tables | 45 |
-| Database columns | 566 |
-| — holding personal data | 486 |
-| — free text (may name other people or reveal health) | 49 |
+| Database tables | 46 |
+| Database columns | 575 |
+| — holding personal data | 495 |
+| — free text (may name other people or reveal health) | 50 |
 | — credentials (never exported) | 3 |
 | — possibly criminal-offence data (Art. 10) | 3 |
 | — health of a person (Art. 9) by design | 0 (only incidentally, in free text) |
 | Places outside the database | 17 |
-| Entries still provisional | 512 of 583 |
+| Entries still provisional | 521 of 592 |
 
 ## 3. Purposes and legal bases (provisional)
 
@@ -46,7 +46,7 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 | P10 | Notifications and service email | Art. 6(1)(b) contract *(provisional)* | D10 | Resend | 20 |
 | P11 | Security, abuse prevention and rate limits | Art. 6(1)(f) legitimate interest *(provisional)* | GDPR_PLAN.md B6 | host | 47 |
 | P12 | Error monitoring and reliability | Art. 6(1)(f) legitimate interest *(provisional)* | 90 days (B6) | host | 48 |
-| P13 | Business activity log and staff audit | Art. 6(1)(f) legitimate interest; accountability (Art. 5(2)) *(provisional)* | GDPR_PLAN.md B6 | host | 27 |
+| P13 | Business activity log and staff audit | Art. 6(1)(f) legitimate interest; accountability (Art. 5(2)) *(provisional)* | GDPR_PLAN.md B6 | host | 36 |
 | P14 | Admin business overview (leaderboards) | Art. 6(1)(f) internal analysis; the right to object applies *(provisional)* | computed, not stored | staff (admin) | 27 |
 | P15 | Location search | Art. 6(1)(b) contract *(provisional)* | account life | none | 48 |
 | P16 | Privacy requests and support | Art. 6(1)(c) legal obligation *(provisional)* | D15 | host | 47 |
@@ -65,7 +65,7 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 | resend | emails sent | P10, P1 | Resend | Resend's own log retention (U2); sent mail cannot be recalled | expires on its own | Recipient address and message text, which names the other party. The sending region is set on the Resend domain, not in code: EU (eu-west-1) to be confirmed by the owner (U2). No key: outside Development the API refuses to start unless Email:Provider=none (see app-logs) *(waits on U2, D12)* |
 | email | reset, verification and set-password links | P1 | Leash | until the token is used or expires | expires on its own | A working sign-in until it expires. Stored hashed (verification_tokens). Since Phase 1 the link carries it in the URL fragment (#token=), which no server receives, and the page wipes it from the address bar (G21). DevMode returns it in the response, in Development only |
 | app-logs | application log (stdout, ILogger) | P12 | Leash | not set — IIS has stdoutLogEnabled="false"; host retention per U8, ≤ 30 days proposed | expires on its own | The stand-in mailer (LogMailer) logs recipient and subject only, never the body or its links, and runs only in Development or with Email:Provider=none (G11, closed in Phase 1). Errors are also captured to error_events, scrubbed *(waits on U8)* |
-| infrastructure-logs | web server access logs (IIS W3C) | P11 | Leash | IIS default: on, and never deleted (U8); ≤ 30 days proposed | expires on its own | Client IP, URL with query string, user agent, for both sites. Emailed links no longer put their token in the query string (G21, Phase 1); links sent before then still do until they expire *(waits on U8)* |
+| infrastructure-logs | web server access logs (IIS W3C) | P11 | Leash | IIS default: on, and never deleted; deploy/README.md §7 sets 30 days and no query string, to apply on each host (U8) | expires on its own | Client IP, URL with query string, user agent, for both sites. Emailed links no longer put their token in the query string (G21, Phase 1); links sent before then still do until they expire *(waits on U8)* |
 | infrastructure-logs | Cloudflare tunnel | P11 | Cloudflare | Cloudflare's (U8) | expires on its own | Used to make the review server public (deploy/README.md). Sees every request; a quick tunnel is not for real users *(waits on U8, U1)* |
 | stripe | customer and payments | P6 | Stripe | the customer: deleted by the erasure job (Phase 3); charges and invoices: Stripe's own legal duties | kept by law, then erased | Name, email and user id on the customer (StripeProviders.cs); card details are Stripe's alone. Erasure deletes the customer once everything in Leash is done; an outage leaves the job pending_external and retried, never reported complete. Not live yet: payments run in demo mode *(waits on U3, D3)* |
 | stripe | Stripe.js in the browser | P6 | Stripe | Stripe's | — | Loads from js.stripe.com and sends the visitor's address and device signals to Stripe for fraud checks. Loaded only when the card step is shown (the /pure entry, Phase 1); with the demo provider it never loads *(waits on U3)* |
@@ -73,7 +73,7 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 | browser | the leash.session cookie | P1 | Leash | 30 days, or until sign-out | — | HttpOnly; strictly necessary, so no consent needed |
 | browser | the cart in localStorage (leash-cart) | P5 | Leash | until the visitor clears it or checks out | — | Products and quantities on the visitor's own device; Leash never reads it back. Strictly necessary for the service asked for |
 | exports | generated access and portability exports | P16 | Leash | not stored: built each time it is downloaded, which the account can do for 7 days after asking | — | Generated from the database at download and sent; no copy is kept on the server (GDPR_PLAN.md Phase 4). What the person or staff do with the file afterwards is theirs |
-| staff-exports | personal data taken out of the app by staff | P16 | Leash | unknown (U9) | — | The privacy register's staff download is audited (privacy.export); what happens to the file afterwards, and anything taken out by hand (spreadsheets, email, database queries), is outside every control here *(waits on U9)* |
+| staff-exports | personal data taken out of the app by staff | P16 | Leash | unknown (U9) | — | Every admin screen that shows a person is recorded in staff_access_log (Phase 6), and the privacy register's staff download is also audited (privacy.export). What happens to the file afterwards, and anything taken out by hand (spreadsheets, email, database queries), is outside every control here: docs/staff-data-policy.md sets the rules *(waits on U9)* |
 | temp-files | temporary files | OPS | Leash | none | — | None: no code writes temporary files (checked 2026-12-03) |
 | uploads | uploads and object storage | OPS | Leash | none | — | None: there is no upload endpoint and no object store. Pictures are Leash's own photos, chosen from a fixed set (G6) |
 | cache | in-memory or distributed cache | OPS | Leash | none | — | None: no IMemoryCache or distributed cache in the API |
@@ -129,6 +129,27 @@ the other labels.
 | `summary` ✎ | personal | free text | — | overwritten | Names the account by id, never by email (G3, closed in Phase 3: 010_erasure.sql rewrote the old rows). An adoption reversal's summary names the pet; erasure rewrites it. May contain: other people |
 | `metadata` ✎ | personal | document (free) | — | overwritten | Staff notes and reasons. The background-check action stores the staff member's free-text note here, so Art. 10 data could land in it (G15, U4). Erasure removes note and reason from the rows about the person written before the request; an admin's reason for the deletion itself stays. May contain: other people, a person's health, criminal-offence data |
 | `ip` | personal | short value | — | kept with its record | The staff member's address, not the subject's |
+| `createdAt` | personal | date/time | — | kept with its record |  |
+| `seq` | personal | number | — | kept with its record |  |
+
+### `staff_access_log`
+
+- **Kind of record:** shared record (the other party needs it)
+- **Purposes:** P13 Business activity log and staff audit
+- **Whose data:** Leash staff, pet owners, guests (booking without an account), caretakers, vets, shelter staff, adoption applicants
+- **Kept:** 6 years (B6, as the audit log; the lawyer to confirm); deleted by the retention job. The table refuses any change and any deletion before then (Phase 6)
+- **Waits on:** B6
+- **Responsible:** Admin
+
+| Column | Data | Kind of value | Export | On deletion | Notes |
+|---|---|---|---|---|---|
+| `id` | personal | reference | — | kept with its record |  |
+| `actorUserId` | personal | reference | — | kept with its record | The member of staff who opened the screen |
+| `what` | personal | fixed choice | — | kept with its record | Which screen (StaffAccessKinds) |
+| `subjectUserIds` | personal | reference | — | kept with its record | Every account the screen showed. Kept after an erasure: the ids then point at the scrubbed "Deleted account" row. Whether a person's access request should include when and why staff consulted their data is for the lawyer (lawyer-review-checklist.md) |
+| `targetId` | personal | reference | — | kept with its record | The record opened: an account, a privacy request, an erasure job, an error fingerprint |
+| `filters` ✎ | personal | document (free) | — | kept with its record | The filters used: enum values, ids and page markers only. A search box or an IP filter is recorded as true, never what was typed (StaffAccessLog.Typed) |
+| `rowCount` | personal | number | — | kept with its record |  |
 | `createdAt` | personal | date/time | — | kept with its record |  |
 | `seq` | personal | number | — | kept with its record |  |
 
@@ -1205,7 +1226,7 @@ Entries depending on an open item use the recommended default until it is decide
 | D16 | Minimum age | 18, confirmed by a checkbox | lawyer | 1 |
 | D17 | Owner coordinates | rounded to about 1 km | client (decided) | 2 |
 | D18 | Acceptance and consent records after an account is deleted | recommended: deleted with the account; the lawyer may keep terms acceptances as evidence for the limitation period | lawyer | 23 |
-| B6 | Retention by log category | security 12 months, activity 24 months, admin 6 years, requests 30 days, errors 90 days, webhooks 30 days | client | 67 |
+| B6 | Retention by log category | security 12 months, activity 24 months, admin 6 years, requests 30 days, errors 90 days, webhooks 30 days | client | 76 |
 | U1 | Production host, database, backups and their regions | not chosen yet | to investigate | 3 |
 | U2 | Resend sending region and subprocessors | EU region to be set (Phase 1) | to investigate | 1 |
 | U3 | Stripe contracting entity and role per purpose | processor for payments, controller for its own fraud and legal duties | to investigate | 23 |

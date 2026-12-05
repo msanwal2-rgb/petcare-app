@@ -37,6 +37,7 @@ public sealed class OrderService(
     ISubscriptionRepository customers,
     IOrderLifecycle lifecycle,
     IActivityLog activity,
+    IStaffAccessLog staffAccess,
     IUnitOfWork unitOfWork) : IOrderService
 {
     /// <summary>The demo provider and the seeded ledger are both USD.</summary>
@@ -220,8 +221,12 @@ public sealed class OrderService(
         // The customer, or store operations. Anyone else gets the same answer
         // as for an order that does not exist — ids are sequential.
         if (order is null) return (null, OrderFailure.NotFound);
-        if (order.UserId != callerId && !await IsOpsAsync(callerId, ct))
-            return (null, OrderFailure.NotFound);
+        if (order.UserId != callerId)
+        {
+            if (!await IsOpsAsync(callerId, ct)) return (null, OrderFailure.NotFound);
+            // Store operations opening someone else's order: a staff read (Phase 6).
+            await staffAccess.RecordAsync(callerId, StaffAccessKinds.Order, [order.UserId], orderId, ct: ct);
+        }
 
         return (await lifecycle.LoadAsync(orderId, ct: ct), null);
     }
@@ -265,7 +270,10 @@ public sealed class OrderService(
         if (!await IsOpsAsync(callerId, ct)) return null;
 
         var (rows, next) = await orders.ListForFulfilmentAsync(cursor, limit, ct: ct);
-        return new OrderPage(await lifecycle.LoadManyAsync(rows, ct), next);
+        var page = new OrderPage(await lifecycle.LoadManyAsync(rows, ct), next);
+        await staffAccess.RecordAsync(callerId, StaffAccessKinds.Fulfilment, page.Items.Select(o => o.UserId),
+            filters: new Dictionary<string, object?> { ["page"] = cursor is null ? null : "next" }, rowCount: page.Items.Length, ct: ct);
+        return page;
     }
 
     public async Task<(PlacedOrderDto? Placed, OrderFailure? Failure)> SyncPaymentAsync(

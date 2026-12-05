@@ -29,6 +29,7 @@ public sealed class LegalService(
     IUnitOfWork unitOfWork,
     IActivityLog activity,
     IAuditLog audit,
+    IStaffAccessLog access,
     StaffGate gate,
     LegalPolicy policy) : ILegalService
 {
@@ -431,6 +432,10 @@ public sealed class LegalService(
 
         var required = requirement.Required.Version!.Value;
         var rows = await legal.ListOutstandingAsync(kind, policy.Language, required, Math.Max(0, offset), Math.Clamp(limit, 1, 100), ct);
+        await access.RecordAsync(callerId, StaffAccessKinds.LegalOutstanding, rows.Select(r => r.UserId), filters: new Dictionary<string, object?>
+        {
+            ["kind"] = kind, ["offset"] = offset > 0 ? offset : null,
+        }, ct: ct);
         return (new AdminLegalOutstandingPage(kind, required,
             await legal.CountOutstandingAsync(kind, policy.Language, required, ct),
             [.. rows.Select(r => new AdminLegalOutstandingRow(r.UserId, r.Name, r.CreatedAt, r.LastLoginAt))]), null);
@@ -441,6 +446,7 @@ public sealed class LegalService(
     {
         if (await gate.RequireAsync(actor.UserId, StaffRoles.Privacy, ct) is { } refusal) return (null, refusal);
         var consents = await legal.ListConsentsAsync(userId, ct);
+        await access.RecordAsync(actor.UserId, StaffAccessKinds.UserLegal, [userId], userId, ct: ct);
         return (new AdminUserLegalDto(
             [.. (await legal.ListAcceptancesAsync(userId, ct)).Select(ToDto)],
             [.. (await legal.ListAcknowledgementsAsync(userId, ct)).Select(ToDto)],

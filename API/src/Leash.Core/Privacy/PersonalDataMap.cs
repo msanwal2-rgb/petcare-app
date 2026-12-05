@@ -87,6 +87,22 @@ public static partial class PersonalDataMap
             .C("createdAt", S.Time)
             .C("seq", S.Number),
 
+        new TableRules("staff_access_log", K.SharedOperational, "Admin", [P.P13], [Sub.Staff, Sub.Owner, Sub.Guest, Sub.Caretaker, Sub.Vet, Sub.Shelter, Sub.Applicant],
+                X.None, E.Keep, "6 years (B6, as the audit log; the lawyer to confirm); deleted by the retention job. The table refuses any change and any deletion before then (Phase 6)",
+                dependsOn: [D.B6])
+            .C("id", S.Id)
+            .C("actorUserId", S.Id, subjects: [Sub.Staff], note: "The member of staff who opened the screen")
+            .C("what", S.Enum, note: "Which screen (StaffAccessKinds)")
+            .C("subjectUserIds", S.Id,
+                note: "Every account the screen showed. Kept after an erasure: the ids then point at the scrubbed \"Deleted account\" row. " +
+                      "Whether a person's access request should include when and why staff consulted their data is for the lawyer (lawyer-review-checklist.md)")
+            .C("targetId", S.Id, note: "The record opened: an account, a privacy request, an erasure job, an error fingerprint")
+            .C("filters", S.Json, erasure: E.Keep, may: M.Nothing,
+                note: "The filters used: enum values, ids and page markers only. A search box or an IP filter is recorded as true, never what was typed (StaffAccessLog.Typed)")
+            .C("rowCount", S.Number)
+            .C("createdAt", S.Time)
+            .C("seq", S.Number),
+
         new TableRules("api_requests", K.SharedOperational, "Monitoring", [P.P11, P.P12], Everyone,
                 X.Access, E.ExpireOnly, "30 days (the day partition is dropped)")
             .C("id", S.Id)

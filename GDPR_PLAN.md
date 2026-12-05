@@ -72,13 +72,13 @@ do what those documents promise.
 | G10 | ~~**Unclaimed guest accounts** never expire~~ **Closed in Phase 5** (D9): erased through the Phase 3 job 90 days after their last booking or visit ends | guest booking (STATUS §3-G) | Storage limitation |
 | G11 | ~~The development mailer **logs whole emails**, reset and verification links included, and nothing stops it running in production when no Resend key is set~~ **Closed in Phase 1**: `LogMailer` logs recipient and subject only; outside Development the API refuses to start without a key unless `Email:Provider=none` (`EmailSetup`) | `Email/Mailers.cs` `LogMailer` | A reset link in a log is a working sign-in; email bodies are personal data |
 | G12 | ~~People **cannot change their own email address**~~ **Closed in Phase 4**: `POST /me/email` with re-authentication; the new address is confirmed by a link sent to it, and the old address is told | `UpdateUserRequest` has no email | Right to rectification (Art. 16) |
-| G13 | **Staff reads are not audited** — opening a person's admin page, payments or memberships leaves no record | `AdminController` GETs; `AdminServices.GetAsync` writes no audit | Accountability for access to personal data (Art. 5(2), 32) |
+| G13 | ~~**Staff reads are not audited**~~ **Closed in Phase 6**: every admin read that shows identifiable people — a person's page, lists, searches, a privacy request and its download, monitoring, an order opened by store operations — writes one staff access record (`staff_access_log`: who, which screen, every account shown, when); append-only in the database, 6 years, admins only | `AdminController` GETs; `AdminServices.GetAsync` writes no audit | Accountability for access to personal data (Art. 5(2), 32) |
 | G14 | ~~**No age check** at signup or guest booking~~ **Closed in Phase 2**: an age box at signup, Google sign-up and guest booking, the age configurable (`Legal:MinimumAge`, per country, never below 13); the final age per country waits on the lawyer (D16) | auth and guest flows | Children's data (Art. 8) and contract capacity |
 | G15 | **Caretaker background checks** have a status column and an audited admin action; whatever check sits behind it may involve criminal-record data | `caretaker_profiles.backgroundCheckStatus`, `professional.background_check` | Art. 10 data needs a specific legal basis. **[Assumption]** who runs the checks and what is kept is unknown |
 | G16 | ~~**Webhook payloads** (email, address, card last four) are only purged where the fulfilment job runs, and kept 90 days~~ **Closed in Phase 5**: the retention job deletes them at 30 days in every deployment; the fulfilment job's purge is gone | `FulfilmentWorker` | Purge must run in every deployment; 90 days to be justified |
 | G17 | **No backup or restore procedure** in the repository; the review server is IIS on a Windows PC. **Partly closed in Phase 5**: the deleted-accounts register, the restore gate and the runbook (`deploy/README.md`) are built and drilled locally; the backup system itself and the staging drill wait on **U1** | `deploy/` | Backups, their region, encryption, expiry and restore behaviour after deletion are undefined |
-| G18 | No list of **processors**, their regions or subprocessors; the **Resend** region is not set in code | `appsettings`, `deploy/README.md` | International transfers (Art. 44+); Art. 28 contracts |
-| G19 | No **breach procedure** or breach register | — | Art. 33–34 |
+| G18 | ~~No list of **processors**, their regions or subprocessors~~ **Closed in Phase 6** as a document: `docs/processors.md` lists every recipient the code sends data to, what it sends, and for each the role, region, DPA, transfer mechanism and TIA — most cells still **[open]** for the owner (U1–U3, U5) and the lawyer. The Resend region is a dashboard setting (U2) | `appsettings`, `deploy/README.md` | International transfers (Art. 44+); Art. 28 contracts |
+| G19 | ~~No **breach procedure** or breach register~~ **Closed in Phase 6** as a document: `docs/breach-runbook.md` — the clock, containment in Leash, investigation from the logs and staff access records, a risk-assessment template, a register template (kept outside the repository) and a tabletop drill. The drill itself waits for the client | — | Art. 33–34 |
 | G20 | ~~Nothing stops a **new column, integration or file store** from going unhandled by export, erasure and retention~~ **Closed in Phase 0**: `PersonalDataMap` + `PersonalDataCoverageTests` fail the build on an unmapped column, integration, cookie, browser store or web package | `Leash.Core/Privacy/` | The root cause of G2, G3, G8–G10 |
 | G21 | ~~**Sign-in tokens travel in URL query strings.**~~ Reset, verification and set-password links are `/reset-password?token=…` (and the other two). The frontend site's web-server access log (IIS W3C logs `cs-uri-query` by default), browser history and any proxy or tunnel record the raw token; an unexpired reset token in a log is a working sign-in. *Found in Phase 0.* **Closed in Phase 1**: links carry `#token=…`; the page reads it and wipes it from the address bar (`useLinkToken`); links already sent with `?token=` keep working until they expire | `EmailFlowService.cs` `TokenFragment`, `web/src/lib/linkToken.ts` | Security of processing (Art. 32); logs become credentials. The fragment was chosen over a token exchange: no server ever receives it. Access-log retention (U8) is still to set, for the links sent before |
 | G22 | The **background-check action keeps a free-text staff note forever**: `SetVerificationAsync` writes `note` into `admin_audit_log.metadata`, and its summary embeds the email (G3). If checks involve criminal records (U4), this note is where Art. 10 data would land, with no retention and no Art. 10 basis. *Found in Phase 0, not fixed* | `AdminServices.cs` `SetVerificationAsync` | Art. 10; storage limitation. **Proposed**: once U4 is answered, drop the note for this action or limit it to a fixed list of outcomes (Phase 6), and apply B6 retention to it |
@@ -1347,7 +1347,124 @@ LEGAL REVIEW**, and the open questions are in
 11. **Dependencies.** Phase 3; U1 (backup system, point-in-time recovery);
     D6–D10, D14, B6 approved.
 
-### Phase 6 — security, transfers and breach readiness · M
+### Phase 6 — security, transfers and breach readiness · M · ✅ built 2026-12-05 — the drill and the owner's answers pending
+
+**What landed** (the plan as written follows this block):
+
+- **Database** — `db/changes/014_staff_access.sql`: `staff_access_log` —
+  who (`actorUserId`), which screen (`what`), every account the screen
+  showed (`subjectUserIds`, GIN-indexed), the record opened (`targetId`),
+  the filters used (`filters`: enum values and ids; a search box or an IP
+  filter is `true`, never its text), how many rows, when. **Append-only**:
+  a trigger refuses every `UPDATE` and any `DELETE` of a row younger than 6
+  years. No foreign key — the record outlives anything that happens to an
+  account. `petapp.sql` updated; `verify.sh` identical; applied to
+  `petapp_dev`.
+- **Decided in the phase: a table of its own, not `admin_audit_log` rows.**
+  Volume: a read is written on every admin page view, several per page
+  (the user page writes up to four), against a handful of audit rows a day;
+  every audit row is also mirrored into the activity log; and erasure
+  rewrites audit rows, whereas an access record is never rewritten.
+- **API** — `IStaffAccessLog.RecordAsync`, called once by each read after
+  its role check passes and before it answers; a refused or not-found read
+  records nothing, and a record that cannot be written fails the read.
+  Seventeen screens (`StaffAccessKinds`): a person's page, their deletion
+  status, their terms and consents; the user search; professionals;
+  payments; memberships; the privacy register, a request and its download;
+  who has not accepted the terms; the activity log, the request log, an
+  error's events, the business leaderboards; and, outside the console,
+  store operations opening someone else's order and the fulfilment queue.
+  The privacy view and download keep their Phase 4 audit rows too.
+  `GET /api/v1/admin/access-log?subjectUserId=|actorUserId=|what=` (admin;
+  reading it is not itself recorded).
+- **Retention** — rule `staff-access`, 6 years (B6), deleted by the
+  retention job (`Privacy:Retention:StaffAccessYears`, not below 6: the
+  trigger's floor).
+- **Map** — `staff_access_log` (P13, kept at erasure: the ids then point at
+  the scrubbed account; not exported — lawyer question 13); the
+  `staff-exports` and IIS-log notes updated; `docs/personal-data.md`
+  regenerated.
+- **Frontend** — on the admin user page, admins see **"Who opened this
+  person's data"**, and for a staff account **"What this staff member
+  opened"**, with Show more. The adoption form says the children field is a
+  number only and asks applicants not to name the people they live with
+  (D16).
+- **Documents**:
+  - `docs/processors.md` — the processor and transfer register (B5): what
+    the code sends to the host, Resend, Stripe (server and Stripe.js),
+    Google, Cloudflare's quick tunnel and the team; each with role,
+    region, subprocessors, DPA, transfer mechanism and TIA, most **[open]**.
+  - `docs/breach-runbook.md` — contacts to fill in; the Art. 33/34 clock;
+    contain, investigate (with the SQL over the access records), assess,
+    notify, tell, close; risk assessment and register templates; a message
+    to people; a tabletop scenario with target times.
+  - `docs/staff-data-policy.md` — named accounts, least role, no data out
+    of the console, direct database access as the exception, what is
+    recorded, reporting; a confirmation to sign (U9).
+  - `deploy/README.md` — §6 EU hosting checklist (region, backups, DPAs,
+    HTTPS and HSTS, secrets, PostgreSQL closed to the internet, named
+    accounts); §7 server logs (IIS: no query string, 30 days by scheduled
+    task; PostgreSQL log settings; `cloudflared`) for U8; the `014` notes.
+  - `ARCHITECTURE.md` §2 Step 1b — the privacy-by-design checklist (nine
+    questions, where each answer goes, which test enforces it) and the rule
+    that a staff screen records the look.
+  - `docs/legal/lawyer-review-checklist.md` — questions 13–16: access
+    records (retention; Art. 15 content, *Pankki S* C-579/21), recording
+    staff (notice, employee representation), breach notification (the
+    authority, the template), a second factor for staff.
+  - `docs/legal/privacy-notice.md` — the staff access records in the
+    retention table and §12; §5 points to the register (D002 regenerated).
+  - `docs/dpia-screening.md` — §4.3 and the controls table brought up to
+    date (Phases 3, 5, 6 done).
+- **Tests** — `StaffAccessTests` (+31): each read writes exactly one
+  record (a Theory over eleven screens), a list records every account it
+  showed and its row count, a privacy request's view and download, the
+  deletion status, store operations opening an order (and the owner
+  opening theirs does not), a search box's text not kept, refused and
+  not-found reads record nothing, the records by subject and by actor and
+  their cursor, admin-only (403 for support, ops and a customer; 401
+  signed out), the database refusing an update and an early delete, the
+  retention job at 6 years, and records surviving the person's erasure.
+  Full suite 1557 passing (21 min); build, lint and `verify.sh` clean.
+- **Walk (headless Edge, `petapp_dev`, production build)** — 17 checks:
+  Tom (support + finance) opens Maya's page and the payments; one record
+  each, none for the panels he cannot see; he gets 403 on the records and
+  sees no panel. Priya (admin) sees "Tom Okafor · Account page" on Maya's
+  page and Tom's looks on his; the API filters by staff member and screen;
+  her own looks are recorded and reading the records is not; no sideways
+  scroll at 390 px. Maya sees the adoption form's new hints. Against the
+  dev server every view recorded twice: React's StrictMode runs effects
+  twice in development, so two requests really were made — a production
+  build makes one. The walk's records were removed afterwards.
+- **Not done — needs people:**
+  - **The tabletop drill** (`docs/breach-runbook.md` §8) — with the client.
+  - **The owner's answers**: U1 (host), U2 (Resend region), U3 (Stripe
+    entity), U5 (where the team works from), U8 (log settings on the real
+    host), U9 (who holds database credentials; data kept outside the app);
+    the names in the runbook's §0.
+  - **The lawyer**: every row of the register, the runbook, questions
+    13–16.
+
+**Revised assumptions and departures from the plan:**
+
+- **Access records are their own table** (task 4's choice), for the
+  reasons above.
+- **Every screen that shows people is recorded, not only the five the plan
+  named** (person page, payments, memberships, privacy request, export):
+  lists and searches showed the same people, and monitoring shows user ids
+  and IPs. Lists record the accounts on the page they returned.
+- **The search text is not kept** — only that a search box was used and
+  which accounts it returned. Keeping it would put names and emails typed
+  by staff into a 6-year log that erasure does not rewrite.
+- **Reading the access records is not recorded**: they show staff activity,
+  and the people in them only by id.
+- **The breach register and the drill record live outside the repository**
+  — they are incident records, not code. The runbook holds the templates.
+- **Monitoring of staff** is itself processing of staff data; the policy
+  tells them, and lawyer question 14 asks what more is needed.
+- **G22 (the background-check note)** is not changed: it waits on U4, as
+  the plan said.
+- **No second factor for staff** was built; it is lawyer question 16.
 
 1. **Objective.** Document and control who processes data where, audit
    staff access to personal data, and be ready for a breach.

@@ -35,6 +35,7 @@ public sealed class AdminController(
     IErasureService erasure,
     IPrivacyService privacy,
     IPrivacyRetention retention,
+    IStaffAccessLog accessLog,
     IRateLimitService rateLimits) : ControllerBase
 {
     // ── Overview — any staff ─────────────────────────────────────────────
@@ -206,6 +207,16 @@ public sealed class AdminController(
     [HttpGet("audit")]
     public async Task<IActionResult> Audit([FromQuery] AdminAuditQuery query, CancellationToken ct)
         => Respond(await audit.ListAsync(User.RequireUserId(), query, ct));
+
+    /// <summary>
+    /// GET /admin/access-log?subjectUserId=&amp;actorUserId=&amp;what= → who
+    /// opened whose personal data in this console, newest first (GDPR_PLAN.md
+    /// Phase 6). Admin. Reading it is not itself recorded: it shows staff
+    /// activity, and the people in it only by id.
+    /// </summary>
+    [HttpGet("access-log")]
+    public async Task<IActionResult> AccessLog([FromQuery] StaffAccessQuery query, CancellationToken ct)
+        => Respond(await accessLog.ListAsync(User.RequireUserId(), query, ct));
 
     [HttpGet("settings")]
     public async Task<IActionResult> GetSettings(CancellationToken ct)

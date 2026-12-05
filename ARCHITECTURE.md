@@ -104,6 +104,35 @@ while both look correct.
 
 ### Step 1b — Privacy by design: the map rule, in the same commit
 
+**The checklist** (GDPR_PLAN.md Phase 6). Answer every line for each new
+column, table, integration, cookie, browser store, log, job or screen that
+touches a person's data, in the pull request. A "don't know" goes to the
+owner before it ships, not after.
+
+| # | Question | Where the answer goes | Enforced by |
+|---|---|---|---|
+| 1 | What is it, and whose (owner, provider, guest, applicant, staff, someone named in text)? | `PersonalDataMap` rule: shape, class, subjects | `PersonalDataCoverageTests` |
+| 2 | Why — which purpose (P1–P19), and its legal basis? Is it needed at all, or at this precision? | the rule's purposes; GDPR_PLAN.md B2 | review |
+| 3 | How long is it kept, and what deletes it? | the rule's retention; a `RetentionRule` if it is a period | `RetentionTests` (review that the rule exists) |
+| 4 | What does an access request return; is it portable? | the rule's export; an `ExportPlan` section | `ExportPlanCoverageTests` |
+| 5 | What does account deletion do to it? | the rule's erasure; an `ErasurePlan` step | `ErasurePlanCoverageTests` |
+| 6 | Does it leave Leash — a provider, an SDK, a host the browser calls? Which region, which contract? | an external rule in the map; a row in `docs/processors.md` | `PersonalDataCoverageTests`, `WebSecurityPolicyTests` |
+| 7 | Can staff see it? Through which screen, and which role? | the service's `StaffGate` role; a staff access record (below) | review; `StaffAccessTests` for the existing screens |
+| 8 | Does it change what the privacy notice says? | `docs/legal/privacy-notice.md`, then a new version (Admin → Legal) | review |
+| 9 | Does it raise the risk enough to revisit the DPIA screening? (new kind of data, a new kind of person, large scale, location, Art. 9 or 10) | `docs/dpia-screening.md` | review |
+
+**A screen that shows staff people's data records the look** (GDPR_PLAN.md
+Phase 6, G13). Every admin read that returns identifiable people — a
+person's page, a list, a search, a download — calls
+`IStaffAccessLog.RecordAsync` once, after the role check passed and before
+it answers: who, which screen (a `StaffAccessKinds` value with a label),
+every account it showed, the record opened, and the filters used. Filters
+are enum values and ids only: a search box or an IP filter goes through
+`StaffAccessLog.Typed`, which keeps that it was used, never what was typed.
+A refused or not-found read records nothing. The records are append-only in
+the database (`014_staff_access.sql`), admin-only to read, and kept 6 years
+(B6). The overview's counts and charts show nobody and are not recorded.
+
 **Every new column, integration, cookie, browser store, web package or
 feature that holds personal data adds its rule to `PersonalDataMap`
 (`Leash.Core/Privacy/`) in the same commit** (GDPR_PLAN.md Part E; STATUS
@@ -536,7 +565,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1526 tests, ~10–20m
+cd API && dotnet test          # 1557 tests, ~10–20m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL

@@ -90,6 +90,8 @@ public sealed class PrivacyRetention(
             () => DropActivityAsync(now.AddMonths(-s.ActivityMonths), ct));
         await Apply(RetentionRules.AuditLog,
             () => TrimAsync(RetainedRows.AuditLog, now.AddYears(-s.AuditYears), ct));
+        await Apply(RetentionRules.StaffAccess,
+            () => TrimAsync(RetainedRows.StaffAccess, now.AddYears(-s.StaffAccessYears), ct));
         await Apply(RetentionRules.ErasureRecords,
             () => TrimAsync(RetainedRows.ErasureRecords, now.AddYears(-s.AuditYears), ct));
         await Apply(RetentionRules.PrivacyRequests,
@@ -292,6 +294,7 @@ public sealed class PrivacyRetention(
         int ActivityIpDays,
         int ActivityMonths,
         int AuditYears,
+        int StaffAccessYears,
         int PrivacyRequestYears,
         int RefreshTokenGraceDays,
         int NotificationMonths,
@@ -312,6 +315,9 @@ public sealed class PrivacyRetention(
                 ActivityIpDays: Get("ActivityIpDays", 90, 1),
                 ActivityMonths: Get("ActivityMonths", 24, 1),
                 AuditYears: Get("AuditYears", 6, 1),
+                // Not below 6: the table refuses to delete a younger record
+                // (014_staff_access.sql). Shortening it is a schema change.
+                StaffAccessYears: Get("StaffAccessYears", 6, 6),
                 PrivacyRequestYears: Get("PrivacyRequestYears", 3, 1),
                 RefreshTokenGraceDays: Get("RefreshTokenGraceDays", 7, 0),
                 NotificationMonths: Get("NotificationMonths", 12, 1),

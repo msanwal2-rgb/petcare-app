@@ -18,6 +18,9 @@ public enum RetainedRows
     /// <summary><c>admin_audit_log</c>, by <c>"createdAt"</c>.</summary>
     AuditLog,
 
+    /// <summary><c>staff_access_log</c>, by <c>"createdAt"</c>. The table refuses to lose a row younger than 6 years (014_staff_access.sql).</summary>
+    StaffAccess,
+
     /// <summary>Finished <c>erasure_jobs</c> (completed or cancelled), with their steps.</summary>
     ErasureRecords,
 

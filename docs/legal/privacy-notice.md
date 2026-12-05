@@ -106,7 +106,8 @@ We do not sell your personal data.
 Our intention is to keep data in the EU/EEA. Where a provider processes data outside it, we rely on
 **[an adequacy decision / the EU Standard Contractual Clauses with a transfer impact assessment — TO BE
 COMPLETED PER PROVIDER]**. [The provider list, regions and transfer mechanisms are recorded in the
-processor register (Phase 6) and are not complete yet.]
+processor register (docs/processors.md); the hosting provider, the Stripe entity and the transfer
+mechanisms are not settled yet — U1, U3, lawyer.]
 
 ## 6. How long we keep it
 
@@ -118,6 +119,7 @@ processor register (Phase 6) and are not complete yet.]
 | Addresses (IP) in the activity log | 90 days |
 | Other activity in the service | 24 months |
 | Staff actions in the audit log | 6 years [LAWYER TO CONFIRM] |
+| Records of which staff member opened your data, and when | 6 years [LAWYER TO CONFIRM] |
 | Notifications | 12 months |
 | Adoption application answers | 6 months after the decision; the outcome is kept |
 | Payment provider events | 30 days |
@@ -179,8 +181,8 @@ how many children live in a household, never their names or ages.
 ## 12. Security
 
 Passwords are hashed; sessions use secure, HttpOnly cookies; access to your records is checked on every
-request; staff access is limited by role and recorded. [Hosting, encryption at rest and backup details —
-U1.]
+request; staff access is limited by role, and every time a member of staff opens your data in our admin
+tools it is recorded — who, what and when. [Hosting, encryption at rest and backup details — U1.]
 
 ## 13. Changes to this notice
 

@@ -27,6 +27,7 @@ import { ToggleChips, toggleValue } from "@/components/ui/ToggleChips";
 import { EmptyState } from "@/components/EmptyState";
 import { UserActivity } from "@/components/admin/monitoring/UserActivity";
 import { UserLegalRecords } from "@/components/admin/legal/UserLegalRecords";
+import { StaffAccessPanel } from "@/components/admin/StaffAccessPanel";
 import { BLUR_DATA_URL } from "@/lib/photos";
 import {
   ACCOUNT_STATUS_LABELS,
@@ -463,6 +464,10 @@ export default function AdminUserDetailPage() {
 
           {/* Admin only, like the rest of monitoring; the API re-checks. */}
           {canAdmin && <UserActivity userId={id} />}
+
+          {/* Staff access records (GDPR_PLAN.md Phase 6): admin only; the API re-checks. */}
+          {canAdmin && <StaffAccessPanel subjectUserId={id} />}
+          {canAdmin && user.staffRoles.length > 0 && <StaffAccessPanel actorUserId={id} />}
         </div>
       )}
     </AdminShell>

@@ -71,11 +71,17 @@ removed or constrained (a Phase 1 or Phase 6 change).
 
 - Request log: every call, with user id, IP, user agent, path and redacted query — 30 days.
 - Error log: scrubbed messages, user id, IP — 90 days.
-- Activity log: every business action, actor and subject, IP — **kept indefinitely** (owner's decision,
-  2026-11-28; D7 proposes 12–24 months).
-- Audit log: every staff change — kept indefinitely, and its summaries embed email addresses (G3).
-- Staff **reads** of personal data are not logged (G13).
-- Infrastructure access logs (IIS) are on by default and never deleted **[open]** U8. Since Phase 1 emailed links no longer put their token in the URL, so new logs hold no working sign-in links.
+- Activity log: every business action, actor and subject, IP — **12 months for sign-in events, 24 months
+  for the rest, IP cleared at 90 days** (D7, approved 2026-12-05; enforced by the retention job since
+  Phase 5).
+- Audit log: every staff change — 6 years (B6, lawyer to confirm); summaries name accounts by id, not
+  email (G3, closed in Phase 3).
+- Staff **reads** of personal data: since Phase 6 every admin screen that shows a person writes a staff
+  access record (who, which screen, which accounts, when) — 6 years, append-only, admins only (G13).
+  This is itself monitoring of staff (lawyer-review-checklist.md, question 14).
+- Infrastructure access logs (IIS) are on by default and never deleted; deploy/README.md §7 now sets them
+  to 30 days without query strings — to be applied on the real host **[open]** U8. Since Phase 1 emailed
+  links no longer put their token in the URL, so new logs hold no working sign-in links.
 
 **Screening view:** the strongest single factor. An indefinite activity log with IP addresses is hard to
 justify as proportionate; the retention periods in GDPR_PLAN.md B6 are the main mitigation.
@@ -95,13 +101,14 @@ The planned controls that would most reduce the risk, if the lawyer prefers to r
 
 | Risk | Control | Phase |
 |---|---|---|
-| Indefinite activity and audit logs | Per-category retention (B6, D7); no emails in audit summaries (G3) | 3, 5 |
+| Indefinite activity and audit logs | Per-category retention (B6, D7); no emails in audit summaries (G3) | 3, 5 — **done** |
 | Third-party hosts learning visitors' IPs | Fonts and images served by Leash; only Leash's own photos accepted; CSP (G5, G6) | 1 — **done** |
-| Reset tokens in access logs | Tokens out of URL query strings (G21, **done** in Phase 1); access-log retention ≤ 30 days (U8) | 1, 6 |
+| Reset tokens in access logs | Tokens out of URL query strings (G21, **done** in Phase 1); access-log retention 30 days, no query strings (deploy/README.md §7; applied per host, U8) | 1, 6 — **documented** |
 | Possible Art. 10 data | Settle U4; remove or constrain the free-text check note | 0 (U4), 6 |
-| Exact owner location | Round coordinates (D17) | 5 |
-| Unaudited staff reads | Staff read auditing (G13) | 6 |
-| Erasure incomplete | Map-driven, verified erasure (G1, G2) | 3 |
+| Exact owner location | Round coordinates (D17) | 5 — **done** |
+| Unaudited staff reads | Staff access records (G13) | 6 — **done** |
+| A breach handled late or badly | Breach runbook, register and drill (G19, `docs/breach-runbook.md`) | 6 — **written; drill pending** |
+| Erasure incomplete | Map-driven, verified erasure (G1, G2) | 3 — **done** |
 
 ## 6. Open items this screening depends on
 

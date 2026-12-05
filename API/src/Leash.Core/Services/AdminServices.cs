@@ -126,6 +126,7 @@ public sealed class AdminUserService(
     IRefreshTokenRepository refreshTokens,
     IAuditLog audit,
     IErasureService erasure,
+    IStaffAccessLog access,
     StaffGate gate,
     IUnitOfWork unitOfWork) : IAdminUserService
 {
@@ -135,6 +136,11 @@ public sealed class AdminUserService(
         if (await gate.RequireAsync(callerId, StaffRoles.Support, ct) is { } refusal) return (null, refusal);
 
         var (rows, next, total) = await admin.SearchUsersAsync(query, Math.Clamp(query.Limit ?? 25, 1, 100), ct);
+        await access.RecordAsync(callerId, StaffAccessKinds.Users, rows.Select(r => r.Id), filters: new Dictionary<string, object?>
+        {
+            ["q"] = StaffAccessLog.Typed(query.Q), ["role"] = query.Role, ["staffRole"] = query.StaffRole, ["status"] = query.Status,
+            ["verified"] = query.Verified, ["authMethod"] = query.AuthMethod, ["page"] = query.Cursor is null ? null : "next",
+        }, ct: ct);
         return (new AdminUserPage([.. rows.Select(Summary)], next, total), null);
     }
 
@@ -151,6 +157,7 @@ public sealed class AdminUserService(
         var caretaker = await admin.CaretakerProfileForAsync(userId, ct);
         var vet = await admin.VetProfileForAsync(userId, ct);
 
+        await access.RecordAsync(callerId, StaffAccessKinds.User, [row.Id], row.Id, ct: ct);
         return (new AdminUserDetailDto(
             row.Id, row.Name, row.Email, row.AvatarUrl, row.Roles, row.StaffRoles, row.Status, row.Verified,
             row.CreatedAt, row.LastLoginAt, row.AddressCity, row.AddressState, row.AuthMethods,
@@ -299,6 +306,7 @@ public sealed class AdminProfessionalService(
     IAdminRepository admin,
     IAuditLog audit,
     INotifier notifier,
+    IStaffAccessLog access,
     StaffGate gate,
     IUnitOfWork unitOfWork) : IAdminProfessionalService
 {
@@ -308,6 +316,11 @@ public sealed class AdminProfessionalService(
         if (await gate.RequireAsync(callerId, StaffRoles.Support, ct) is { } refusal) return (null, refusal);
 
         var (rows, next, total, awaiting) = await admin.SearchProfessionalsAsync(query, Math.Clamp(query.Limit ?? 25, 1, 100), ct);
+        await access.RecordAsync(callerId, StaffAccessKinds.Professionals, rows.Select(r => r.UserId), filters: new Dictionary<string, object?>
+        {
+            ["q"] = StaffAccessLog.Typed(query.Q), ["kind"] = query.Kind, ["status"] = query.Status,
+            ["page"] = query.Cursor is null ? null : "next",
+        }, rowCount: rows.Count, ct: ct);
 
         return (new AdminProfessionalPage([.. rows.Select(r => new AdminProfessionalRowDto(
             r.Id, r.Kind, r.UserId, r.UserName, r.UserEmail, r.AvatarUrl, r.Status, r.Rating, r.ReviewCount,
@@ -375,6 +388,7 @@ public sealed class AdminFinanceService(
     ISubscriptionProvider subscriptionProvider,
     IAuditLog audit,
     INotifier notifier,
+    IStaffAccessLog access,
     StaffGate gate,
     IUnitOfWork unitOfWork) : IAdminFinanceService
 {
@@ -385,6 +399,11 @@ public sealed class AdminFinanceService(
 
         var (rows, next, total, captured, refunded) = await admin.SearchPaymentsAsync(query, Math.Clamp(query.Limit ?? 25, 1, 100), ct);
         var refunds = (await admin.RefundsForAsync([.. rows.Select(r => r.Id)], ct)).ToLookup(r => r.PaymentId);
+        await access.RecordAsync(callerId, StaffAccessKinds.Payments, rows.Select(r => r.UserId), filters: new Dictionary<string, object?>
+        {
+            ["q"] = StaffAccessLog.Typed(query.Q), ["status"] = query.Status, ["kind"] = query.Kind, ["userId"] = query.UserId,
+            ["page"] = query.Cursor is null ? null : "next",
+        }, rowCount: rows.Count, ct: ct);
 
         return (new AdminPaymentPage([.. rows.Select(p => new AdminPaymentRowDto(
             p.Id, p.UserId, p.UserName, p.UserEmail, p.Kind, p.OrderId, p.Provider, p.ProviderRef, p.Status,
@@ -459,6 +478,10 @@ public sealed class AdminFinanceService(
         if (await gate.RequireAsync(callerId, StaffRoles.Finance, ct) is { } refusal) return (null, refusal);
 
         var (rows, next, total, active, mrr) = await admin.SearchSubscriptionsAsync(query, Math.Clamp(query.Limit ?? 25, 1, 100), ct);
+        await access.RecordAsync(callerId, StaffAccessKinds.Subscriptions, rows.Select(r => r.UserId), filters: new Dictionary<string, object?>
+        {
+            ["q"] = StaffAccessLog.Typed(query.Q), ["status"] = query.Status, ["page"] = query.Cursor is null ? null : "next",
+        }, rowCount: rows.Count, ct: ct);
 
         return (new AdminSubscriptionPage([.. rows.Select(s => new AdminSubscriptionRowDto(
             s.Id, s.UserId, s.UserName, s.UserEmail, s.PlanName, s.PriceCents, s.Status, s.ProviderRef,

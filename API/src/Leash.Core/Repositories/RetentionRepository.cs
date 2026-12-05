@@ -90,6 +90,11 @@ public sealed class RetentionRepository(NpgsqlDataSource db) : IRetentionReposit
                 DELETE FROM admin_audit_log WHERE id IN (
                   SELECT id FROM admin_audit_log WHERE "createdAt" < @cutoff LIMIT @limit)
                 """,
+            RetainedRows.StaffAccess =>
+                """
+                DELETE FROM staff_access_log WHERE id IN (
+                  SELECT id FROM staff_access_log WHERE "createdAt" < @cutoff LIMIT @limit)
+                """,
             RetainedRows.ErasureRecords =>
                 """
                 DELETE FROM erasure_jobs WHERE id IN (

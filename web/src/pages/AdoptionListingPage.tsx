@@ -231,7 +231,8 @@ export default function AdoptionListingPage() {
                   onChange={(e) => setHouseholdAdults(e.target.value.replace(/\D/g, ""))}
                 />
               </Field>
-              <Field label="Children" htmlFor="children">
+              {/* Counts only (GDPR_PLAN.md D16, Phase 6): nobody in the household is named. */}
+              <Field label="Children" htmlFor="children" hint="How many. No names or ages needed.">
                 <Input
                   id="children"
                   inputMode="numeric"
@@ -291,7 +292,11 @@ export default function AdoptionListingPage() {
               </Field>
             )}
 
-            <Field label="Your experience with animals" htmlFor="experience" className="mt-4">
+            <p className="mt-4 text-xs text-charcoal/55">
+              In the boxes below, there is no need to name the people you live with, children especially.
+            </p>
+
+            <Field label="Your experience with animals" htmlFor="experience" className="mt-2">
               <Textarea id="experience" rows={3} value={experience} onChange={(e) => setExperience(e.target.value)} />
             </Field>
 

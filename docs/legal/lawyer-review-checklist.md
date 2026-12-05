@@ -2,10 +2,14 @@
 > what the software does today and the assumptions it was built on. None of the assumptions is legal
 > advice, and none has been approved.
 
-# Lawyer review checklist — GDPR Phase 2
+# Lawyer review checklist — GDPR Phases 2 and 6
 
 **For:** the lawyer reviewing Leash before launch, and the client who answers the business questions.
-**Prepared:** 2026-12-05.
+**Prepared:** 2026-12-05 (questions 1–12, Phase 2; 13–16, Phase 6).
+
+Also for review (Phase 6): `docs/processors.md` (processors and transfers), `docs/breach-runbook.md`
+(breach procedure, risk assessment and register templates, drill), `docs/staff-data-policy.md` (staff
+rules), and `docs/dpia-screening.md`.
 
 ## How to use this
 
@@ -93,8 +97,10 @@ controller.
 the EEA under their own safeguards. Those safeguards are not confirmed.
 
 **Technical evidence.**
-- `GDPR_PLAN.md` Part B5 (transfers table, mostly unknown) and D12, D14.
-- `privacy-notice.md` §7 (placeholders).
+- `docs/processors.md` — the processor and transfer register (Phase 6): what the code sends to each
+  recipient, and what is still unknown for each (role, region, DPA, mechanism, TIA).
+- `GDPR_PLAN.md` Part B5 and D12, D14.
+- `privacy-notice.md` §4 and §5 (placeholders).
 - Third parties in the code: Stripe (payments, Stripe.js on the card step), Resend (email), Google
   (optional sign-in). No analytics or advertising code. `ThirdPartyLeakTests` keeps it that way.
 
@@ -332,6 +338,64 @@ and a minimum age per country.
   - veterinary and animal-rehoming rules;
   - tax-record periods (with the accountant, D3).
 
+## 13. Staff access records: retention, and what an access request includes
+
+**Current assumption.** Every admin screen that shows a person's data records who opened it, which
+screen, every account it showed and when (`staff_access_log`). Kept **6 years**, the same as the audit
+log (B6, proposed); nobody can change or delete a record before then. Admins read them. **They are not
+included in a person's copy of their data** (Art. 15) today.
+
+**Technical evidence.**
+- `db/changes/014_staff_access.sql`; `StaffAccessLog.cs`; `PersonalDataMap` (`staff_access_log`).
+- What is not recorded: what was typed in a search box (only that one was used, and the accounts it
+  returned); direct database access (`docs/staff-data-policy.md` §5).
+
+**Decision required.**
+- Lawyer: the retention period (6 years proposed; the table refuses shorter without a schema change).
+- Lawyer: whether an access request must include when and why staff consulted the person's data, and
+  whether the staff member's identity is included. The Court of Justice addressed access-log data under
+  Art. 15 in *Pankki S* (C-579/21, 2023); the lawyer to confirm what it requires here. The software can
+  add the dates and screens to the export without the staff names.
+
+## 14. Recording staff: notice to staff and employee representation
+
+**Current assumption.** Staff are told in `docs/staff-data-policy.md` that their console reads are
+recorded and reviewed by admins. No separate employee privacy notice exists.
+
+**Technical evidence.** `docs/staff-data-policy.md` §4; `GET /admin/access-log`.
+
+**Decision required.**
+- Lawyer: whether recording and reviewing staff reads needs an employee privacy notice, a legitimate-
+  interest assessment, and — in some countries — the agreement of employee representatives before it
+  starts.
+- Client: how often admins review the records, and who.
+
+## 15. Breach notification: the authority, thresholds and messages
+
+**Current assumption.** `docs/breach-runbook.md` follows Art. 33–34: notify the supervisory authority
+within 72 hours of awareness unless the breach is unlikely to result in a risk; tell the people affected
+without undue delay when the risk is high, unless an Art. 34(3) exception applies; record every breach.
+
+**Technical evidence.** `docs/breach-runbook.md` (§2 clock, §6 risk assessment, §7 register, §5 message
+to people); the investigation sources in Step 3.
+
+**Decision required.**
+- Lawyer: the lead supervisory authority (depends on where Leash is established, question 1) and its
+  notification form.
+- Lawyer: review the risk assessment template and the message to people.
+- Lawyer: whether booking data revealing when a home is empty is weighed as a physical risk (§6).
+- Client: the names in §0; a tabletop exercise before launch (§8).
+
+## 16. Security of staff access
+
+**Current assumption.** Staff sign in with a password; the console has **no second factor**. Each
+person has a named account and the narrowest role (`docs/staff-data-policy.md` §2).
+
+**Decision required.**
+- Lawyer and client: whether Art. 32 requires a second factor for staff accounts before launch (they see
+  everyone's data), or whether requiring staff to sign in with a Google account that enforces one is
+  enough.
+
 ---
 
 ## Summary of blockers
@@ -350,6 +414,10 @@ and a minimum age per country.
 | 10 | Liability and platform-role sections written | Lawyer |
 | 11 | Consumer rules written; commercial policies decided | Client, lawyer |
 | 12 | Country list and per-country requirements | Client, lawyer |
+| 13 | Staff access retention; Art. 15 content decided | Lawyer |
+| 14 | Staff notice and any employee-representation steps | Lawyer, client |
+| 15 | Supervisory authority named; runbook reviewed; drill done | Lawyer, client |
+| 16 | Second factor for staff decided | Lawyer, client |
 
 When the lawyer approves a document, an admin publishes the approved text from **Admin → Legal**: a new
 draft, the approved text, **Approved by a lawyer**, and a reference to the approval.

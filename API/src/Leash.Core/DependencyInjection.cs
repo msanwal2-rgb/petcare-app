@@ -140,6 +140,9 @@ public static class DependencyInjection
         // StaffGate, and writes its audit row through IAuditLog (D3).
         services.AddSingleton<StaffGate>();
         services.AddSingleton<IAuditLog, AuditLog>();
+        // Staff reads of personal data (GDPR_PLAN.md Phase 6, G13).
+        services.AddSingleton<IStaffAccessRepository, StaffAccessRepository>();
+        services.AddSingleton<IStaffAccessLog, StaffAccessLog>();
         services.AddSingleton<IAdminUserService, AdminUserService>();
         services.AddSingleton<IAdminProfessionalService, AdminProfessionalService>();
         services.AddSingleton<IAdminFinanceService, AdminFinanceService>();

@@ -60,7 +60,7 @@ public static partial class PersonalDataMap
                   "Email:Provider=none (G11, closed in Phase 1). Errors are also captured to error_events, scrubbed"),
 
         Ext("infrastructure-logs", "web server access logs (IIS W3C)", DC.Personal, S.Value, K.SharedOperational,
-            [P.P11], E.ExpireOnly, "IIS default: on, and never deleted (U8); ≤ 30 days proposed", "Hosting",
+            [P.P11], E.ExpireOnly, "IIS default: on, and never deleted; deploy/README.md §7 sets 30 days and no query string, to apply on each host (U8)", "Hosting",
             dependsOn: [D.U8],
             note: "Client IP, URL with query string, user agent, for both sites. Emailed links no longer put their token in the query string (G21, Phase 1); " +
                   "links sent before then still do until they expire"),
@@ -104,7 +104,8 @@ public static partial class PersonalDataMap
 
         Ext("staff-exports", "personal data taken out of the app by staff", DC.Personal, S.FreeText, K.SharedOperational,
             [P.P16], E.NotApplicable, "unknown (U9)", "Admin", dependsOn: [D.U9],
-            note: "The privacy register's staff download is audited (privacy.export); what happens to the file afterwards, and anything taken out by hand (spreadsheets, email, database queries), is outside every control here"),
+            note: "Every admin screen that shows a person is recorded in staff_access_log (Phase 6), and the privacy register's staff download is also audited (privacy.export). " +
+                  "What happens to the file afterwards, and anything taken out by hand (spreadsheets, email, database queries), is outside every control here: docs/staff-data-policy.md sets the rules"),
 
         Ext("temp-files", "temporary files", DC.NotPersonal, S.Value, K.NotApplicable,
             [P.Operations], E.NotApplicable, "none", "Platform",
