@@ -1,7 +1,8 @@
 namespace Leash.Core.Models.Dtos;
 
+/// <param name="Agreement">The terms and notice versions the form showed, and the age confirmation (GDPR_PLAN.md Phase 2). Checked by ILegalService.</param>
 public sealed record SignupRequest(
-    string Name, string Email, string Password, string? Phone, string[]? Roles);
+    string Name, string Email, string Password, string? Phone, string[]? Roles, LegalAgreementRequest? Agreement = null);
 
 public sealed record LoginRequest(string Email, string Password);
 
@@ -76,6 +77,14 @@ public enum OAuthFailure
     /// Not linked: they finish setting up from the emailed link.
     /// </summary>
     FinishSetup,
+
+    /// <summary>
+    /// A new account, but the sign-up form's terms and age boxes were not
+    /// ticked (Google was started from the sign-in page, or the documents
+    /// changed on the way). No account is created; the person goes to the
+    /// sign-up form (GDPR_PLAN.md Phase 2).
+    /// </summary>
+    AgreementNeeded,
 }
 
 public sealed record OAuthResult(UserDto? User, bool Created, OAuthFailure? Failure);

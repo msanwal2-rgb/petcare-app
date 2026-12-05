@@ -59,6 +59,7 @@ public sealed class AuthEndpointTests(DatabaseFixture db) : IAsyncLifetime
             name = "Ada Lovelace",
             email = "ada@example.com",
             password = "analytical1",
+            agreement = TestAgreement.Body,
         });
 
         Assert.Equal(HttpStatusCode.Created, signup.StatusCode);
@@ -365,6 +366,7 @@ public sealed class AuthEndpointTests(DatabaseFixture db) : IAsyncLifetime
             name = "Dup",
             email = MayaEmail,
             password = "hunter2!",
+            agreement = TestAgreement.Body,
         });
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -386,6 +388,7 @@ public sealed class AuthEndpointTests(DatabaseFixture db) : IAsyncLifetime
             name = "Too Late",
             email = "toolate@example.com",
             password = "hunter2!",
+            agreement = TestAgreement.Body,
         });
 
         // 503, not 403: the feature is switched off on this deployment rather

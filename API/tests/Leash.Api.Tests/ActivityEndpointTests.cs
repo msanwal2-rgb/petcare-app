@@ -192,7 +192,7 @@ public sealed class ActivityEndpointTests(DatabaseFixture db) : IAsyncLifetime
     {
         var client = _app.CreateSessionClient();
         var signup = await client.PostAsJsonAsync("/api/v1/auth/signup",
-            new { name = "Ada Lovelace", email = "ada@example.com", password = "analytical1" });
+            new { name = "Ada Lovelace", email = "ada@example.com", password = "analytical1", agreement = TestAgreement.Body });
         Assert.Equal(HttpStatusCode.Created, signup.StatusCode);
         var body = await JsonOf(signup);
         var ada = body.GetProperty("user").GetProperty("id").GetString()!;
@@ -240,6 +240,7 @@ public sealed class ActivityEndpointTests(DatabaseFixture db) : IAsyncLifetime
                 notes = "", utcOffsetMinutes = 0,
             },
             saveAccount = true,
+            agreement = TestAgreement.Body,
         });
         Assert.Equal(HttpStatusCode.Created, booked.StatusCode);
         var link = (await JsonOf(booked)).GetProperty("devLink").GetString()!;

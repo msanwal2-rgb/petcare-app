@@ -32,4 +32,14 @@
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.15.0" />
   </ItemGroup>
 
+  <!--
+    The draft legal texts (docs/legal/, GDPR_PLAN.md Phase 2), so an admin can
+    start a draft from them on any server (LegalTemplates).
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\docs\legal\terms-of-service.md" LogicalName="Leash.Core.Legal.Templates.terms-of-service.md" Link="Legal\Templates\terms-of-service.md" />
+    <EmbeddedResource Include="..\..\..\docs\legal\privacy-notice.md" LogicalName="Leash.Core.Legal.Templates.privacy-notice.md" Link="Legal\Templates\privacy-notice.md" />
+    <EmbeddedResource Include="..\..\..\docs\legal\cookie-policy.md" LogicalName="Leash.Core.Legal.Templates.cookie-policy.md" Link="Legal\Templates\cookie-policy.md" />
+  </ItemGroup>
+
 </Project>

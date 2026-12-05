@@ -7,6 +7,7 @@ import { MaintenanceBanner } from "./components/MaintenanceBanner";
 import { SiteFooter } from "./components/SiteFooter";
 import { PageTransition } from "./components/PageTransition";
 import { ToastProvider } from "./components/ToastProvider";
+import { LegalUpdatePrompt } from "./components/legal/LegalUpdatePrompt";
 
 /**
  * The app shell — what `app/layout.tsx` was.
@@ -41,6 +42,7 @@ export function AppShell() {
       </main>
 
       <SiteFooter />
+      <LegalUpdatePrompt />
       <ToastProvider />
     </div>
   );

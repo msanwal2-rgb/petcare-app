@@ -48,6 +48,9 @@ import {
   AccountDeletedPage,
   CancelDeletionPage,
   YourDataPage,
+  LegalDocumentPage,
+  AdminLegalPage,
+  AdminLegalDocumentPage,
   ConfirmEmailPage,
   AdminOverviewPage,
   AdminUsersPage,
@@ -314,6 +317,11 @@ export const router = createBrowserRouter([
       },
       { path: "confirm-email", element: <ConfirmEmailPage /> },
 
+      // The published terms, privacy notice and cookie policy (GDPR_PLAN.md
+      // Phase 2): /legal/terms, /legal/privacy, /legal/cookies, ?version= for
+      // an earlier one. Public, like the documents themselves.
+      { path: "legal/:doc", element: <LegalDocumentPage /> },
+
       // ── Retired URLs ──
       // Earlier builds of this app used these. Each redirects to where its
       // content lives now, so no bookmark or emailed link 404s.
@@ -354,6 +362,8 @@ export const router = createBrowserRouter([
       { path: "dashboard/admin/privacy", element: <RequireAuth><AdminPrivacyPage /></RequireAuth> },
       { path: "dashboard/admin/privacy/:id", element: <RequireAuth><AdminPrivacyRequestPage /></RequireAuth> },
       { path: "dashboard/admin/retention", element: <RequireAuth><AdminRetentionPage /></RequireAuth> },
+      { path: "dashboard/admin/legal", element: <RequireAuth><AdminLegalPage /></RequireAuth> },
+      { path: "dashboard/admin/legal/:id", element: <RequireAuth><AdminLegalDocumentPage /></RequireAuth> },
       { path: "dashboard/admin/settings", element: <RequireAuth><AdminSettingsPage /></RequireAuth> },
       { path: "dashboard/admin/monitoring", element: <RequireAuth><AdminMonitoringPage /></RequireAuth> },
       { path: "dashboard/admin/monitoring/requests", element: <RequireAuth><AdminRequestsPage /></RequireAuth> },

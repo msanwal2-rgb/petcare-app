@@ -40,9 +40,9 @@ public sealed record GuestAppointmentOutcome(
 /// </summary>
 public interface IGuestBookingService
 {
-    Task<GuestBookingOutcome> BookCaretakerAsync(GuestBookingRequest request, CancellationToken ct = default);
+    Task<GuestBookingOutcome> BookCaretakerAsync(GuestBookingRequest request, ValidatedAgreement? agreement = null, CancellationToken ct = default);
 
-    Task<GuestAppointmentOutcome> BookVetAsync(GuestAppointmentRequest request, CancellationToken ct = default);
+    Task<GuestAppointmentOutcome> BookVetAsync(GuestAppointmentRequest request, ValidatedAgreement? agreement = null, CancellationToken ct = default);
 }
 
 /// <summary>

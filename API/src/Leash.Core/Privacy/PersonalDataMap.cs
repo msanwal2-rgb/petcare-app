@@ -684,6 +684,62 @@ public static partial class PersonalDataMap
             .C("createdBy", S.Id, export: X.None, subjects: [Sub.Staff, Sub.Owner])
             .C("createdAt", S.Time),
 
+        // ── Notices, acceptances and consents (Phase 2) ─────────────────
+        new TableRules("legal_documents", K.NotApplicable, "Legal", [P.Operations], [],
+                X.None, E.NotApplicable, "forever: every version acceptances point at stays (a published one cannot be changed or deleted)",
+                @class: DC.NotPersonal)
+            .C("id", S.Id)
+            .C("kind", S.Enum)
+            .C("language", S.Enum)
+            .C("version", S.Number)
+            .C("title", S.FreeText, may: M.Nothing, note: "Written by staff")
+            .C("body", S.FreeText, may: M.Nothing, note: "The document's text, written by Leash")
+            .C("status", S.Enum)
+            .C("legalReview", S.Enum)
+            .C("approvalReference", S.FreeText, @class: DC.Personal, erasure: E.Keep, purposes: [P.P19], subjects: [Sub.ThirdParty],
+                may: M.OtherPeople, note: "Who approved the text and where that is recorded; may name the lawyer")
+            .C("materialChange", S.Flag)
+            .C("changeSummary", S.FreeText, may: M.Nothing, note: "What a version changed, written by staff")
+            .C("effectiveAt", S.Time)
+            .C("createdAt", S.Time)
+            .C("createdBy", S.Id, @class: DC.Personal, erasure: E.Keep, purposes: [P.P13], subjects: [Sub.Staff])
+            .C("updatedAt", S.Time)
+            .C("publishedAt", S.Time)
+            .C("publishedBy", S.Id, @class: DC.Personal, erasure: E.Keep, purposes: [P.P13], subjects: [Sub.Staff]),
+
+        new TableRules("terms_acceptances", K.AccountOwner, "Legal", [P.P19], [Sub.Owner, Sub.Guest, Sub.Caretaker, Sub.Vet, Sub.Shelter, Sub.Staff],
+                X.Access, E.Delete, "account life; deleted with the account (D18)", dependsOn: [D.D18])
+            .C("id", S.Id)
+            .C("userId", S.Id)
+            .C("documentId", S.Id)
+            .C("version", S.Number)
+            .C("acceptedAt", S.Time)
+            .C("source", S.Enum, note: "signup, guest_booking, google_signup or update_prompt; no IP address or device is kept")
+            .C("confirmedMinimumAge", S.Number, dependsOn: [D.D16], note: "The age the person confirmed being over; no date of birth is asked"),
+
+        new TableRules("notice_acknowledgements", K.AccountOwner, "Legal", [P.P19], [Sub.Owner, Sub.Guest, Sub.Caretaker, Sub.Vet, Sub.Shelter, Sub.Staff],
+                X.Access, E.Delete, "account life; deleted with the account (D18)", dependsOn: [D.D18])
+            .C("id", S.Id)
+            .C("userId", S.Id)
+            .C("documentId", S.Id)
+            .C("version", S.Number)
+            .C("shownAt", S.Time)
+            .C("acknowledgedAt", S.Time, note: "Acknowledging the notice is not consent")
+            .C("source", S.Enum),
+
+        new TableRules("consents", K.AccountOwner, "Legal", [P.P19], [Sub.Owner, Sub.Caretaker, Sub.Vet, Sub.Shelter, Sub.Staff],
+                X.Access, E.Delete, "account life, the withdrawn ones included as proof (Art. 7(1)); deleted with the account (D18)",
+                dependsOn: [D.D18, D.D13])
+            .C("id", S.Id)
+            .C("userId", S.Id)
+            .C("purpose", S.Enum, note: "marketing_email (P17) or optional_cookies (P18); neither is offered (D13)")
+            .C("noticeDocumentId", S.Id)
+            .C("noticeVersion", S.Number, note: "The privacy notice in effect when the consent was given")
+            .C("grantedAt", S.Time)
+            .C("source", S.Enum)
+            .C("withdrawnAt", S.Time)
+            .C("withdrawalSource", S.Enum),
+
         // ── Catalogue, settings, bookkeeping ────────────────────────────
         new TableRules("plans", K.NotApplicable, "Catalogue", [P.Operations], [],
                 X.None, E.NotApplicable, "as long as offered", @class: DC.NotPersonal)

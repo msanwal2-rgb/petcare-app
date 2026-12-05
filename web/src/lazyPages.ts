@@ -46,6 +46,7 @@ export const DeleteAccountPage = lazy(() => import("./pages/DeleteAccountPage"))
 export const AccountDeletedPage = lazy(() => import("./pages/AccountDeletedPage"));
 export const CancelDeletionPage = lazy(() => import("./pages/CancelDeletionPage"));
 export const YourDataPage = lazy(() => import("./pages/YourDataPage"));
+export const LegalDocumentPage = lazy(() => import("./pages/LegalDocumentPage"));
 export const ConfirmEmailPage = lazy(() => import("./pages/ConfirmEmailPage"));
 export const AdminOverviewPage = lazy(() => import("./pages/admin/AdminOverviewPage"));
 export const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
@@ -57,6 +58,8 @@ export const AdminAuditPage = lazy(() => import("./pages/admin/AdminAuditPage"))
 export const AdminPrivacyPage = lazy(() => import("./pages/admin/AdminPrivacyPage"));
 export const AdminPrivacyRequestPage = lazy(() => import("./pages/admin/AdminPrivacyRequestPage"));
 export const AdminRetentionPage = lazy(() => import("./pages/admin/AdminRetentionPage"));
+export const AdminLegalPage = lazy(() => import("./pages/admin/AdminLegalPage"));
+export const AdminLegalDocumentPage = lazy(() => import("./pages/admin/AdminLegalDocumentPage"));
 export const AdminSettingsPage = lazy(() => import("./pages/admin/AdminSettingsPage"));
 // Its own chunk with Recharts — the only page that loads the chart library.
 export const AdminMonitoringPage = lazy(() => import("./pages/admin/AdminMonitoringPage"));

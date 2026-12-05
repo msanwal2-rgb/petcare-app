@@ -90,6 +90,12 @@ async function failure(res: Response): Promise<ApiError> {
   } catch {
     /* non-JSON error body */
   }
+  // New terms not accepted yet (GDPR_PLAN.md Phase 2): the update prompt
+  // (LegalUpdatePrompt) opens wherever the person is, and the page still gets
+  // its error to show.
+  if (res.status === 409 && details?.code === "terms_required") {
+    window.dispatchEvent(new Event("leash:terms-required"));
+  }
   return new ApiError(message, res.status, issues, details);
 }
 
@@ -143,6 +149,10 @@ export function postJson<T>(path: string, body: unknown): Promise<T> {
 
 export function patchJson<T>(path: string, body: unknown): Promise<T> {
   return request<T>("PATCH", path, body);
+}
+
+export function putJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>("PUT", path, body);
 }
 
 /** DELETE, for endpoints that answer 204 (or whose answer the caller ignores). */

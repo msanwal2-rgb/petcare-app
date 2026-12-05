@@ -47,11 +47,15 @@ public sealed record GuestAppointmentDetails(
 /// "Save my details and create an account": the guest is made <c>pending</c>
 /// and emailed a set-password link.
 /// </param>
+/// <param name="Agreement">The terms and notice versions the form showed, and the age box (GDPR_PLAN.md Phase 2).</param>
 public sealed record GuestBookingRequest(
-    GuestContactRequest Guest, GuestPetRequest Pet, GuestBookingDetails Booking, bool SaveAccount = false);
+    GuestContactRequest Guest, GuestPetRequest Pet, GuestBookingDetails Booking, bool SaveAccount = false,
+    LegalAgreementRequest? Agreement = null);
 
+/// <param name="Agreement">As for <see cref="GuestBookingRequest"/>.</param>
 public sealed record GuestAppointmentRequest(
-    GuestContactRequest Guest, GuestPetRequest Pet, GuestAppointmentDetails Appointment, bool SaveAccount = false);
+    GuestContactRequest Guest, GuestPetRequest Pet, GuestAppointmentDetails Appointment, bool SaveAccount = false,
+    LegalAgreementRequest? Agreement = null);
 
 /// <summary>A guest choosing their first password from the emailed link.</summary>
 public sealed record SetPasswordRequest(string Token, string Password);

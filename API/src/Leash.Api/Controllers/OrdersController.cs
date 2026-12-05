@@ -48,6 +48,7 @@ public sealed class OrdersController(IOrderService orders, IRateLimitService rat
         => Ok(await orders.ListMineAsync(User.RequireUserId(), cursor, limit ?? 20, ct));
 
     [HttpPost("orders")]
+    [RequiresCurrentTerms]
     public async Task<IActionResult> Create([FromBody] CreateOrderRequest input, CancellationToken ct)
     {
         var outcome = await orders.CreateAsync(User.RequireUserId(), input, ct);

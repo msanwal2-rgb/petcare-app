@@ -2,7 +2,7 @@
 -- petapp.sql — THE MASTER SCHEMA
 --
 -- Running this on an empty database produces a complete, current Leash
--- schema: 41 tables (activity_events and api_requests partitioned, each with
+-- schema: 45 tables (activity_events and api_requests partitioned, each with
 -- its DEFAULT partition), all indexes and foreign keys, and the
 -- schema_version journal recording the bootstrap scripts already baked in.
 --
@@ -34,7 +34,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict ale6LoO6xlynaYT3eb3wxstExJVjqEXaM2wWrc5m4lYDJwAF8efslYfWukUWABY
+\restrict nKxY0cIQJblonCd0rfzke6SWg26JzZx8rO0CDgPWaLPnQ2R9yk6h2rKV2oXMqp2
 
 -- Dumped from database version 19.0
 -- Dumped by pg_dump version 19.0
@@ -97,6 +97,24 @@ BEGIN
   RETURN true;
 END
 $_$;
+
+
+--
+-- Name: leash_legal_documents_frozen(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.leash_legal_documents_frozen() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF OLD.status = 'published' THEN
+    RAISE EXCEPTION 'legal document % is published and cannot be changed or deleted', OLD.id
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END
+$$;
 
 
 SET default_tablespace = '';
@@ -431,6 +449,23 @@ CREATE TABLE public.caretaker_profiles (
 
 
 --
+-- Name: consents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.consents (
+    id text NOT NULL,
+    "userId" text NOT NULL,
+    purpose text NOT NULL,
+    "noticeDocumentId" text,
+    "noticeVersion" integer,
+    "grantedAt" timestamp with time zone NOT NULL,
+    source text NOT NULL,
+    "withdrawnAt" timestamp with time zone,
+    "withdrawalSource" text
+);
+
+
+--
 -- Name: erasure_jobs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -544,6 +579,36 @@ COMMENT ON COLUMN public.error_groups.status IS 'open | resolved | ignored';
 
 
 --
+-- Name: legal_documents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.legal_documents (
+    id text NOT NULL,
+    kind text NOT NULL,
+    language text DEFAULT 'en'::text NOT NULL,
+    version integer,
+    title text NOT NULL,
+    body text NOT NULL,
+    status text DEFAULT 'draft'::text NOT NULL,
+    "legalReview" text DEFAULT 'pending'::text NOT NULL,
+    "approvalReference" text DEFAULT ''::text NOT NULL,
+    "materialChange" boolean DEFAULT true NOT NULL,
+    "changeSummary" text DEFAULT ''::text NOT NULL,
+    "effectiveAt" timestamp with time zone,
+    "createdAt" timestamp with time zone NOT NULL,
+    "createdBy" text,
+    "updatedAt" timestamp with time zone NOT NULL,
+    "publishedAt" timestamp with time zone,
+    "publishedBy" text,
+    CONSTRAINT legal_documents_approved_check CHECK ((("legalReview" = 'pending'::text) OR ("approvalReference" <> ''::text))),
+    CONSTRAINT legal_documents_kind_check CHECK ((kind = ANY (ARRAY['terms'::text, 'privacy_notice'::text, 'cookie_policy'::text]))),
+    CONSTRAINT "legal_documents_legalReview_check" CHECK (("legalReview" = ANY (ARRAY['pending'::text, 'approved'::text]))),
+    CONSTRAINT legal_documents_published_check CHECK (((status = 'draft'::text) OR ((version IS NOT NULL) AND ("publishedAt" IS NOT NULL) AND ("effectiveAt" IS NOT NULL)))),
+    CONSTRAINT legal_documents_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text])))
+);
+
+
+--
 -- Name: medical_records; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -578,6 +643,21 @@ CREATE TABLE public.messages (
     body text NOT NULL,
     "createdAt" timestamp with time zone NOT NULL,
     "readAt" timestamp with time zone
+);
+
+
+--
+-- Name: notice_acknowledgements; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.notice_acknowledgements (
+    id text NOT NULL,
+    "userId" text NOT NULL,
+    "documentId" text NOT NULL,
+    version integer NOT NULL,
+    "shownAt" timestamp with time zone NOT NULL,
+    "acknowledgedAt" timestamp with time zone NOT NULL,
+    source text NOT NULL
 );
 
 
@@ -992,6 +1072,21 @@ CREATE TABLE public.system_settings (
 
 
 --
+-- Name: terms_acceptances; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.terms_acceptances (
+    id text NOT NULL,
+    "userId" text NOT NULL,
+    "documentId" text NOT NULL,
+    version integer NOT NULL,
+    "acceptedAt" timestamp with time zone NOT NULL,
+    source text NOT NULL,
+    "confirmedMinimumAge" smallint
+);
+
+
+--
 -- Name: users; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1228,6 +1323,14 @@ ALTER TABLE ONLY public.caretaker_profiles
 
 
 --
+-- Name: consents consents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.consents
+    ADD CONSTRAINT consents_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: erasure_jobs erasure_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1260,6 +1363,22 @@ ALTER TABLE ONLY public.error_groups
 
 
 --
+-- Name: legal_documents legal_documents_kind_language_version_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.legal_documents
+    ADD CONSTRAINT legal_documents_kind_language_version_key UNIQUE (kind, language, version);
+
+
+--
+-- Name: legal_documents legal_documents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.legal_documents
+    ADD CONSTRAINT legal_documents_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: medical_records medical_records_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1273,6 +1392,22 @@ ALTER TABLE ONLY public.medical_records
 
 ALTER TABLE ONLY public.messages
     ADD CONSTRAINT messages_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: notice_acknowledgements notice_acknowledgements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notice_acknowledgements
+    ADD CONSTRAINT notice_acknowledgements_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: notice_acknowledgements notice_acknowledgements_userId_documentId_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notice_acknowledgements
+    ADD CONSTRAINT "notice_acknowledgements_userId_documentId_key" UNIQUE ("userId", "documentId");
 
 
 --
@@ -1441,6 +1576,22 @@ ALTER TABLE ONLY public.subscriptions
 
 ALTER TABLE ONLY public.system_settings
     ADD CONSTRAINT system_settings_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: terms_acceptances terms_acceptances_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.terms_acceptances
+    ADD CONSTRAINT terms_acceptances_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: terms_acceptances terms_acceptances_userId_documentId_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.terms_acceptances
+    ADD CONSTRAINT "terms_acceptances_userId_documentId_key" UNIQUE ("userId", "documentId");
 
 
 --
@@ -1800,6 +1951,20 @@ CREATE UNIQUE INDEX "caretaker_profiles_userId_key" ON public.caretaker_profiles
 
 
 --
+-- Name: consents_userId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "consents_userId_idx" ON public.consents USING btree ("userId", "grantedAt" DESC);
+
+
+--
+-- Name: consents_userId_purpose_open_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "consents_userId_purpose_open_key" ON public.consents USING btree ("userId", purpose) WHERE ("withdrawnAt" IS NULL);
+
+
+--
 -- Name: erasure_jobs_due_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1856,6 +2021,13 @@ CREATE INDEX "error_groups_status_lastSeenAt_idx" ON public.error_groups USING b
 
 
 --
+-- Name: legal_documents_published_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX legal_documents_published_idx ON public.legal_documents USING btree (kind, language, version DESC) WHERE (status = 'published'::text);
+
+
+--
 -- Name: medical_records_appointmentId_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1874,6 +2046,13 @@ CREATE INDEX "medical_records_petId_idx" ON public.medical_records USING btree (
 --
 
 CREATE INDEX "messages_bookingId_idx" ON public.messages USING btree ("bookingId");
+
+
+--
+-- Name: notice_acknowledgements_documentId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "notice_acknowledgements_documentId_idx" ON public.notice_acknowledgements USING btree ("documentId");
 
 
 --
@@ -2143,6 +2322,13 @@ CREATE INDEX "subscriptions_userId_status_idx" ON public.subscriptions USING btr
 
 
 --
+-- Name: terms_acceptances_documentId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "terms_acceptances_documentId_idx" ON public.terms_acceptances USING btree ("documentId");
+
+
+--
 -- Name: users_email_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2367,6 +2553,13 @@ ALTER INDEX public."api_requests_userId_occurredAt_idx" ATTACH PARTITION public.
 
 
 --
+-- Name: legal_documents legal_documents_frozen; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER legal_documents_frozen BEFORE DELETE OR UPDATE ON public.legal_documents FOR EACH ROW EXECUTE FUNCTION public.leash_legal_documents_frozen();
+
+
+--
 -- Name: admin_audit_log admin_audit_log_actorUserId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2407,6 +2600,14 @@ ALTER TABLE ONLY public.caretaker_profiles
 
 
 --
+-- Name: consents consents_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.consents
+    ADD CONSTRAINT "consents_userId_fkey" FOREIGN KEY ("userId") REFERENCES public.users(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
 -- Name: erasure_steps erasure_steps_jobId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2436,6 +2637,22 @@ ALTER TABLE ONLY public.medical_records
 
 ALTER TABLE ONLY public.messages
     ADD CONSTRAINT "messages_bookingId_fkey" FOREIGN KEY ("bookingId") REFERENCES public.bookings(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: notice_acknowledgements notice_acknowledgements_documentId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notice_acknowledgements
+    ADD CONSTRAINT "notice_acknowledgements_documentId_fkey" FOREIGN KEY ("documentId") REFERENCES public.legal_documents(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: notice_acknowledgements notice_acknowledgements_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notice_acknowledgements
+    ADD CONSTRAINT "notice_acknowledgements_userId_fkey" FOREIGN KEY ("userId") REFERENCES public.users(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 
 --
@@ -2551,6 +2768,22 @@ ALTER TABLE ONLY public.subscriptions
 
 
 --
+-- Name: terms_acceptances terms_acceptances_documentId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.terms_acceptances
+    ADD CONSTRAINT "terms_acceptances_documentId_fkey" FOREIGN KEY ("documentId") REFERENCES public.legal_documents(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: terms_acceptances terms_acceptances_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.terms_acceptances
+    ADD CONSTRAINT "terms_acceptances_userId_fkey" FOREIGN KEY ("userId") REFERENCES public.users(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
 -- Name: vet_appointments vet_appointments_petId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2586,7 +2819,7 @@ ALTER TABLE ONLY public.vet_profiles
 -- PostgreSQL database dump complete
 --
 
-\unrestrict ale6LoO6xlynaYT3eb3wxstExJVjqEXaM2wWrc5m4lYDJwAF8efslYfWukUWABY
+\unrestrict nKxY0cIQJblonCd0rfzke6SWg26JzZx8rO0CDgPWaLPnQ2R9yk6h2rKV2oXMqp2
 
 
 
@@ -2609,5 +2842,6 @@ INSERT INTO public.schema_version (script) VALUES
   ('009_own_images'),
   ('010_erasure'),
   ('011_privacy_requests'),
-  ('012_retention')
+  ('012_retention'),
+  ('013_legal')
 ON CONFLICT (script) DO NOTHING;

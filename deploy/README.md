@@ -219,6 +219,42 @@ turns it off). Its first run on an old database deletes everything past its
 period at once — the activity log older than 24 months included — in
 batches of 5,000, so expect it to take a while there.
 
+**`013_legal`** (GDPR Phase 2) adds `legal_documents` (with a trigger that
+refuses to change or delete a published version), `terms_acceptances`,
+`notice_acknowledgements` and `consents`. Quick at any size: new tables
+only. Run it before the API from the same build starts, and deploy the
+frontend from the same build (the signup and guest-booking boxes, the
+update prompt, `/legal/*`, Admin → Legal). A database built fresh with
+`load-db.sh` also gets `db/devseed/D002_legal_documents.sql`: version 1 of
+each document, published as pending legal review and accepted by every
+demo account. **An existing database has no documents** until an admin
+publishes them; until then signup asks only for the age box, and nobody is
+held by the terms gate.
+
+**Publishing the legal documents (admin workflow).** Admin → Legal, as a
+staff member with the `admin` role (`privacy` staff can read, not publish):
+
+1. **New draft** (blank) or **From repository text** (`docs/legal/`).
+   Edit the title, the text (Markdown, with Preview) and "What changed";
+   **Save**. A draft is never shown outside the console and can be deleted.
+2. **Publish**: choose the legal review — **Pending legal review** (shown
+   to everyone with "DRAFT — PENDING LEGAL REVIEW") or **Approved by a
+   lawyer**, which needs a reference to the approval (who, and where it is
+   recorded). There is no default. Untick **Material change** only for a
+   correction, and say what changed; leave **In effect from** empty for
+   now, or schedule it. Tick that a published version cannot change.
+3. Published: the version number is assigned; it is audited
+   (`legal.publish`). A material terms version is asked of everyone once,
+   and holds new bookings and orders until accepted; a material notice is
+   shown once. The **still owed** counts and **Who?** list show who has not
+   answered. A mistake is fixed by publishing a new version — never in the
+   database (the trigger refuses).
+
+Settings (`appsettings.Production.json`, all optional): `Legal:MinimumAge`
+(18), `Legal:MinimumAgeByCountry:{CC}`, `Legal:Language` (`en`),
+`Legal:Consents:MarketingEmail` and `Legal:Consents:OptionalCookies`
+(false — keep them off until the lawyer and the client say otherwise).
+
 `007` and `008` only add indexes and are quick at today's size. On a large
 database, build each index by hand first so writes carry on, then run the
 script: it skips an index that already exists. Each script's header has the

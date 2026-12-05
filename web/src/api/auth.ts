@@ -1,5 +1,6 @@
 import type { User } from "@/types";
-import { BASE, postJson } from "./_client";
+import { BASE, postJson, qs } from "./_client";
+import type { LegalAgreement } from "./legal";
 
 /**
  * Auth domain — API client.
@@ -37,6 +38,8 @@ export function signup(input: {
   password: string;
   phone?: string;
   roles?: string[];
+  /** The terms and notice versions the form showed, and the age box (GDPR_PLAN.md Phase 2). */
+  agreement?: LegalAgreement;
 }): Promise<AuthResponse> {
   return postJson<AuthResponse>("/auth/signup", input);
 }
@@ -80,7 +83,15 @@ export function setPassword(token: string, password: string): Promise<AuthRespon
  * A full navigation, not a fetch: OAuth is a redirect flow, and the response to
  * this is a 302 to Google's consent screen that only the browser can follow.
  */
-export function googleSignInUrl(callbackUrl?: string): string {
-  const query = callbackUrl ? `?callbackUrl=${encodeURIComponent(callbackUrl)}` : "";
+export function googleSignInUrl(callbackUrl?: string, agreement?: LegalAgreement): string {
+  // A new account needs the agreement the sign-up form collected; it rides
+  // the round trip to Google and back (GDPR_PLAN.md Phase 2). Signing in to an
+  // existing account ignores it.
+  const query = qs({
+    callbackUrl,
+    terms: agreement?.termsId ?? undefined,
+    notice: agreement?.noticeId ?? undefined,
+    age: agreement?.ageConfirmed ? "true" : undefined,
+  });
   return `${BASE}/api/v1/auth/google${query}`;
 }

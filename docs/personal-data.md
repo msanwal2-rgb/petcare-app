@@ -20,15 +20,15 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 
 | | |
 |---|---|
-| Database tables | 41 |
-| Database columns | 526 |
-| — holding personal data | 460 |
-| — free text (may name other people or reveal health) | 48 |
+| Database tables | 45 |
+| Database columns | 566 |
+| — holding personal data | 486 |
+| — free text (may name other people or reveal health) | 49 |
 | — credentials (never exported) | 3 |
 | — possibly criminal-offence data (Art. 10) | 3 |
 | — health of a person (Art. 9) by design | 0 (only incidentally, in free text) |
 | Places outside the database | 17 |
-| Entries still provisional | 486 of 543 |
+| Entries still provisional | 512 of 583 |
 
 ## 3. Purposes and legal bases (provisional)
 
@@ -46,13 +46,14 @@ notice. It is not legal advice; section 6 lists what still has to be decided.
 | P10 | Notifications and service email | Art. 6(1)(b) contract *(provisional)* | D10 | Resend | 20 |
 | P11 | Security, abuse prevention and rate limits | Art. 6(1)(f) legitimate interest *(provisional)* | GDPR_PLAN.md B6 | host | 47 |
 | P12 | Error monitoring and reliability | Art. 6(1)(f) legitimate interest *(provisional)* | 90 days (B6) | host | 48 |
-| P13 | Business activity log and staff audit | Art. 6(1)(f) legitimate interest; accountability (Art. 5(2)) *(provisional)* | GDPR_PLAN.md B6 | host | 25 |
+| P13 | Business activity log and staff audit | Art. 6(1)(f) legitimate interest; accountability (Art. 5(2)) *(provisional)* | GDPR_PLAN.md B6 | host | 27 |
 | P14 | Admin business overview (leaderboards) | Art. 6(1)(f) internal analysis; the right to object applies *(provisional)* | computed, not stored | staff (admin) | 27 |
 | P15 | Location search | Art. 6(1)(b) contract *(provisional)* | account life | none | 48 |
 | P16 | Privacy requests and support | Art. 6(1)(c) legal obligation *(provisional)* | D15 | host | 47 |
 | P17 | Marketing email (not active) | Art. 6(1)(a) consent *(provisional)* | until withdrawn | Resend | 0 |
 | P18 | Optional non-essential cookies or analytics (not active) | Art. 6(1)(a) consent (ePrivacy) *(provisional)* | per tool | the tool | 0 |
-| OPS | Running the platform (no personal data) | not applicable | as needed | none | 57 |
+| P19 | Terms, notice and consent records | Art. 6(1)(b) contract (the terms accepted); Art. 6(1)(c) with Art. 5(2) and 7(1) accountability (the notice shown, consents) *(provisional)* | account life, then erasure (D18) | host | 24 |
+| OPS | Running the platform (no personal data) | not applicable | as needed | none | 71 |
 | NONE | No purpose needs this (to be removed) | none — to be removed *(provisional)* | not applicable | the third-party host | 0 |
 
 ## 4. Outside the database
@@ -990,6 +991,93 @@ the other labels.
 | `createdBy` | personal | reference | — | kept with its record |  |
 | `createdAt` | personal | date/time | A | kept with its record |  |
 
+### `legal_documents`
+
+- **Kind of record:** not about a person
+- **Purposes:** OPS Running the platform (no personal data); P19 Terms, notice and consent records; P13 Business activity log and staff audit
+- **Whose data:** people who are not users (named by a user), Leash staff
+- **Kept:** forever: every version acceptances point at stays (a published one cannot be changed or deleted)
+- **Responsible:** Legal
+
+| Column | Data | Kind of value | Export | On deletion | Notes |
+|---|---|---|---|---|---|
+| `id` | not personal | reference | — | — |  |
+| `kind` | not personal | fixed choice | — | — |  |
+| `language` | not personal | fixed choice | — | — |  |
+| `version` | not personal | number | — | — |  |
+| `title` ✎ | not personal | free text | — | — | Written by staff |
+| `body` ✎ | not personal | free text | — | — | The document's text, written by Leash |
+| `status` | not personal | fixed choice | — | — |  |
+| `legalReview` | not personal | fixed choice | — | — |  |
+| `approvalReference` ✎ | personal | free text | — | kept with its record | Who approved the text and where that is recorded; may name the lawyer. Purpose: P19. May contain: other people |
+| `materialChange` | not personal | yes/no | — | — |  |
+| `changeSummary` ✎ | not personal | free text | — | — | What a version changed, written by staff |
+| `effectiveAt` | not personal | date/time | — | — |  |
+| `createdAt` | not personal | date/time | — | — |  |
+| `createdBy` | personal | reference | — | kept with its record | Purpose: P13 |
+| `updatedAt` | not personal | date/time | — | — |  |
+| `publishedAt` | not personal | date/time | — | — |  |
+| `publishedBy` | personal | reference | — | kept with its record | Purpose: P13 |
+
+### `terms_acceptances`
+
+- **Kind of record:** the person's own data
+- **Purposes:** P19 Terms, notice and consent records
+- **Whose data:** pet owners, guests (booking without an account), caretakers, vets, shelter staff, Leash staff
+- **Kept:** account life; deleted with the account (D18)
+- **Waits on:** D18, D16
+- **Responsible:** Legal
+
+| Column | Data | Kind of value | Export | On deletion | Notes |
+|---|---|---|---|---|---|
+| `id` | personal | reference | — | deleted |  |
+| `userId` | personal | reference | — | deleted |  |
+| `documentId` | personal | reference | — | deleted |  |
+| `version` | personal | number | A | deleted |  |
+| `acceptedAt` | personal | date/time | A | deleted |  |
+| `source` | personal | fixed choice | A | deleted | signup, guest_booking, google_signup or update_prompt; no IP address or device is kept |
+| `confirmedMinimumAge` | personal | number | A | deleted | The age the person confirmed being over; no date of birth is asked |
+
+### `notice_acknowledgements`
+
+- **Kind of record:** the person's own data
+- **Purposes:** P19 Terms, notice and consent records
+- **Whose data:** pet owners, guests (booking without an account), caretakers, vets, shelter staff, Leash staff
+- **Kept:** account life; deleted with the account (D18)
+- **Waits on:** D18
+- **Responsible:** Legal
+
+| Column | Data | Kind of value | Export | On deletion | Notes |
+|---|---|---|---|---|---|
+| `id` | personal | reference | — | deleted |  |
+| `userId` | personal | reference | — | deleted |  |
+| `documentId` | personal | reference | — | deleted |  |
+| `version` | personal | number | A | deleted |  |
+| `shownAt` | personal | date/time | A | deleted |  |
+| `acknowledgedAt` | personal | date/time | A | deleted | Acknowledging the notice is not consent |
+| `source` | personal | fixed choice | A | deleted |  |
+
+### `consents`
+
+- **Kind of record:** the person's own data
+- **Purposes:** P19 Terms, notice and consent records
+- **Whose data:** pet owners, caretakers, vets, shelter staff, Leash staff
+- **Kept:** account life, the withdrawn ones included as proof (Art. 7(1)); deleted with the account (D18)
+- **Waits on:** D18, D13
+- **Responsible:** Legal
+
+| Column | Data | Kind of value | Export | On deletion | Notes |
+|---|---|---|---|---|---|
+| `id` | personal | reference | — | deleted |  |
+| `userId` | personal | reference | — | deleted |  |
+| `purpose` | personal | fixed choice | A | deleted | marketing_email (P17) or optional_cookies (P18); neither is offered (D13) |
+| `noticeDocumentId` | personal | reference | — | deleted |  |
+| `noticeVersion` | personal | number | A | deleted | The privacy notice in effect when the consent was given |
+| `grantedAt` | personal | date/time | A | deleted |  |
+| `source` | personal | fixed choice | A | deleted |  |
+| `withdrawnAt` | personal | date/time | A | deleted |  |
+| `withdrawalSource` | personal | fixed choice | A | deleted |  |
+
 ### `plans`
 
 - **Kind of record:** not about a person
@@ -1111,11 +1199,12 @@ Entries depending on an open item use the recommended default until it is decide
 | D10 | Notifications | deleted after 12 months | client (decided) | 19 |
 | D11 | Export format | access: HTML + JSON; portability: JSON | client | 0 |
 | D12 | Processors and regions | all in the EU/EEA where available | client | 1 |
-| D13 | Marketing email | none for now | client | 0 |
+| D13 | Marketing email | none for now | client | 9 |
 | D14 | Backups | encrypted, EU/EEA, 35 days, deletions replayed on restore | client (decided) | 2 |
 | D15 | Privacy request records | kept 3 years after closing | lawyer | 19 |
-| D16 | Minimum age | 18, confirmed by a checkbox | lawyer | 0 |
+| D16 | Minimum age | 18, confirmed by a checkbox | lawyer | 1 |
 | D17 | Owner coordinates | rounded to about 1 km | client (decided) | 2 |
+| D18 | Acceptance and consent records after an account is deleted | recommended: deleted with the account; the lawyer may keep terms acceptances as evidence for the limitation period | lawyer | 23 |
 | B6 | Retention by log category | security 12 months, activity 24 months, admin 6 years, requests 30 days, errors 90 days, webhooks 30 days | client | 67 |
 | U1 | Production host, database, backups and their regions | not chosen yet | to investigate | 3 |
 | U2 | Resend sending region and subprocessors | EU region to be set (Phase 1) | to investigate | 1 |

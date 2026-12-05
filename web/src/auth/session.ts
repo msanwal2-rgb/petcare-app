@@ -1,6 +1,7 @@
 import type { User } from "@/types";
 import { ApiError } from "@/api/_client";
 import * as authApi from "@/api/auth";
+import type { LegalAgreement } from "@/api/legal";
 import { getCurrentUser } from "@/api/users";
 import { useSession } from "@/store/session";
 import { DEMO_PASSWORD } from "./demo";
@@ -121,8 +122,8 @@ export async function logout(): Promise<void> {
  * A full navigation, deliberately: the endpoint answers with a 302 to Google's
  * consent screen, and only the browser can follow that.
  */
-export function loginWithGoogle(callbackUrl?: string): void {
-  window.location.assign(authApi.googleSignInUrl(callbackUrl));
+export function loginWithGoogle(callbackUrl?: string, agreement?: LegalAgreement): void {
+  window.location.assign(authApi.googleSignInUrl(callbackUrl, agreement));
 }
 
 /**
@@ -139,6 +140,10 @@ export const SIGN_IN_ERRORS: Record<string, string> = {
     "Google hasn't verified that email address, so we can't use it to sign you in.",
   OAuthAccountNotLinked: "That Google account isn't linked to a Leash account yet.",
   OAuthCallback: "Google sign-in didn't complete. Please try again.",
+  GoogleAgreement:
+    "There's no Leash account for that Google account yet. Accept the terms and confirm your age, then continue with Google again.",
+  DocumentsChanged:
+    "Our terms or privacy notice changed while you were signing up. Please read the current version and try again.",
   FinishSetup:
     "You've booked with us as a guest. Set a password from the link we emailed you — or use “Forgot your password?” to get a new one.",
 };

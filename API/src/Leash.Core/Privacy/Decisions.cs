@@ -39,6 +39,8 @@ public static class Decisions
     public static readonly Decision D14 = new("D14", "Backups", "encrypted, EU/EEA, 35 days, deletions replayed on restore", DecidedBy.Client, Open: false);
     public static readonly Decision D15 = new("D15", "Privacy request records", "kept 3 years after closing", DecidedBy.Lawyer);
     public static readonly Decision D16 = new("D16", "Minimum age", "18, confirmed by a checkbox", DecidedBy.Lawyer);
+    public static readonly Decision D18 = new("D18", "Acceptance and consent records after an account is deleted",
+        "recommended: deleted with the account; the lawyer may keep terms acceptances as evidence for the limitation period", DecidedBy.Lawyer);
     public static readonly Decision D17 = new("D17", "Owner coordinates", "rounded to about 1 km", DecidedBy.Client, Open: false);
 
     // B6 — log retention [Client + Lawyer]
@@ -58,7 +60,7 @@ public static class Decisions
     public static readonly IReadOnlyList<Decision> All =
     [
         B1Vets, B1Shelters,
-        D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, D16, D17, B6,
+        D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, B6,
         U1, U2, U3, U4, U5, U6, U7, U8, U9,
     ];
 }

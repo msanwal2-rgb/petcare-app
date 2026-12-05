@@ -21,6 +21,7 @@ namespace Leash.Api.Controllers;
 [Route("api/v1/guest")]
 public sealed class GuestController(
     IGuestBookingService guests,
+    ILegalService legal,
     IRateLimitService rateLimits,
     EmailDevMode devMode) : ControllerBase
 {
@@ -29,7 +30,10 @@ public sealed class GuestController(
     {
         if (await ThrottleAsync(request.Guest.Email, ct) is { } limited) return limited;
 
-        var outcome = await guests.BookCaretakerAsync(request, ct);
+        var (agreement, legalRefusal) = await legal.ValidateAgreementAsync(request.Agreement, ct);
+        if (legalRefusal is not null) return LegalResults.Refused(legalRefusal);
+
+        var outcome = await guests.BookCaretakerAsync(request, agreement, ct);
 
         if (outcome.Guest is not null) return AccountExists();
         if (outcome.Booking is { } failure)
@@ -56,7 +60,10 @@ public sealed class GuestController(
     {
         if (await ThrottleAsync(request.Guest.Email, ct) is { } limited) return limited;
 
-        var outcome = await guests.BookVetAsync(request, ct);
+        var (agreement, legalRefusal) = await legal.ValidateAgreementAsync(request.Agreement, ct);
+        if (legalRefusal is not null) return LegalResults.Refused(legalRefusal);
+
+        var outcome = await guests.BookVetAsync(request, agreement, ct);
 
         if (outcome.Guest is not null) return AccountExists();
         if (outcome.Appointment is { } failure)

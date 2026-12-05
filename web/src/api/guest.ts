@@ -1,5 +1,6 @@
 import type { ConsultMode, Sex, ServiceType, Species } from "@/types";
 import { postJson } from "./_client";
+import type { LegalAgreement } from "./legal";
 
 /**
  * Booking as a guest — API client (STATUS §3-G).
@@ -46,6 +47,8 @@ export interface GuestBookingInput {
     utcOffsetMinutes: number;
   };
   saveAccount: boolean;
+  /** The terms and notice versions shown, and the age box (GDPR_PLAN.md Phase 2). */
+  agreement: LegalAgreement;
 }
 
 export interface GuestAppointmentInput {
@@ -62,6 +65,7 @@ export interface GuestAppointmentInput {
     utcOffsetMinutes: number;
   };
   saveAccount: boolean;
+  agreement: LegalAgreement;
 }
 
 /** What a guest booking returns. No user id, no pet id: the guest's next step is their inbox. */

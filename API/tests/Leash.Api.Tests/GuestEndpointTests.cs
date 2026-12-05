@@ -52,7 +52,7 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
 
     private static object BookingBody(
         object? guest = null, object? pet = null, object? booking = null, bool saveAccount = false)
-        => new { guest = guest ?? Guest(), pet = pet ?? Pet(), booking = booking ?? Walk(), saveAccount };
+        => new { guest = guest ?? Guest(), pet = pet ?? Pet(), booking = booking ?? Walk(), saveAccount, agreement = TestAgreement.Body };
 
     private static object Visit()
     {
@@ -226,7 +226,7 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
     public async Task Anyone_can_book_a_vet_as_a_guest()
     {
         var response = await _app.CreateSessionClient().PostAsJsonAsync("/api/v1/guest/appointments",
-            new { guest = Guest(), pet = Pet(), appointment = Visit(), saveAccount = false });
+            new { guest = Guest(), pet = Pet(), appointment = Visit(), saveAccount = false, agreement = TestAgreement.Body });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await JsonOf(response);
@@ -243,7 +243,7 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
     public async Task A_vet_visit_with_an_account_email_is_a_409()
     {
         var response = await _app.CreateSessionClient().PostAsJsonAsync("/api/v1/guest/appointments",
-            new { guest = Guest("maya.chen@example.com"), pet = Pet(), appointment = Visit(), saveAccount = false });
+            new { guest = Guest("maya.chen@example.com"), pet = Pet(), appointment = Visit(), saveAccount = false, agreement = TestAgreement.Body });
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("account_exists", (await JsonOf(response)).GetProperty("code").GetString());
@@ -296,7 +296,7 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
     public async Task The_clinic_sees_how_to_reach_a_guest()
     {
         var booked = await JsonOf(await _app.CreateSessionClient().PostAsJsonAsync("/api/v1/guest/appointments",
-            new { guest = Guest(), pet = Pet(), appointment = Visit(), saveAccount = false }));
+            new { guest = Guest(), pet = Pet(), appointment = Visit(), saveAccount = false, agreement = TestAgreement.Body }));
         var id = booked.GetProperty("appointment").GetProperty("id").GetString();
         var naomi = await SignedInAsync("naomi.ruiz@example.com");
 
@@ -369,7 +369,7 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
         await _app.CreateSessionClient().PostAsJsonAsync("/api/v1/guest/bookings", BookingBody());
 
         var signup = await _app.CreateSessionClient().PostAsJsonAsync("/api/v1/auth/signup",
-            new { name = "Sam Lee", email = GuestEmail, password = "a-new-password" });
+            new { name = "Sam Lee", email = GuestEmail, password = "a-new-password", agreement = TestAgreement.Body });
 
         Assert.Equal(HttpStatusCode.Conflict, signup.StatusCode);
         var body = await JsonOf(signup);
@@ -381,7 +381,7 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
     public async Task Signing_up_with_an_account_email_is_unchanged()
     {
         var signup = await _app.CreateSessionClient().PostAsJsonAsync("/api/v1/auth/signup",
-            new { name = "Maya", email = "maya.chen@example.com", password = "a-new-password" });
+            new { name = "Maya", email = "maya.chen@example.com", password = "a-new-password", agreement = TestAgreement.Body });
 
         Assert.Equal(HttpStatusCode.Conflict, signup.StatusCode);
         Assert.False((await JsonOf(signup)).TryGetProperty("code", out _));

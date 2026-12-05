@@ -12,7 +12,8 @@ public sealed class AuthService(
     IUserRepository users,
     IRefreshTokenRepository refreshTokens,
     IActivityLog activity,
-    IUnitOfWork unitOfWork) : IAuthService
+    IUnitOfWork unitOfWork,
+    ILegalService legal) : IAuthService
 {
     public async Task RecordSignInAsync(string userId, string method, string credential, CancellationToken ct = default)
     {
@@ -59,7 +60,7 @@ public sealed class AuthService(
     /// error correct.
     /// </summary>
     public async Task<UserDto?> RegisterAsync(
-        SignupRequest request, CancellationToken ct = default)
+        SignupRequest request, ValidatedAgreement? agreement = null, CancellationToken ct = default)
     {
         var email = EmailAddress.Normalize(request.Email);
 
@@ -99,6 +100,9 @@ public sealed class AuthService(
             ActivityActions.SignedUp, ActivityActor.Account(created.Id), "user", created.Id, "{actor} signed up",
             Metadata: new { method = "password", roles = created.Roles }), scope, ct);
 
+        if (agreement is not null)
+            await legal.RecordAgreementAsync(created.Id, agreement, LegalSources.Signup, scope, ct);
+
         await scope.CommitAsync(ct);
         return created.ToDto();
     }
@@ -132,7 +136,7 @@ public sealed class AuthService(
     /// read-then-write on an address that a concurrent signup could be claiming.
     /// </summary>
     public async Task<OAuthResult> LinkOrCreateOAuthUserAsync(
-        OAuthIdentity identity, CancellationToken ct = default)
+        OAuthIdentity identity, ValidatedAgreement? agreement = null, CancellationToken ct = default)
     {
         if (!identity.EmailVerified)
             return new OAuthResult(null, false, OAuthFailure.EmailUnverified);
@@ -168,6 +172,10 @@ public sealed class AuthService(
             return new OAuthResult(adopted!.ToDto(), false, null);
         }
 
+        // A new account accepts the terms like any other (GDPR_PLAN.md Phase 2).
+        if (agreement is null)
+            return new OAuthResult(null, false, OAuthFailure.AgreementNeeded);
+
         var created = await users.CreateAsync(
             new UserEntity
             {
@@ -202,6 +210,8 @@ public sealed class AuthService(
         await activity.RecordAsync(new ActivityEntry(
             ActivityActions.SignedUp, ActivityActor.Account(created.Id), "user", created.Id, "{actor} signed up",
             Metadata: new { method = "google" }), scope, ct);
+
+        await legal.RecordAgreementAsync(created.Id, agreement, LegalSources.GoogleSignup, scope, ct);
 
         await scope.CommitAsync(ct);
         return new OAuthResult(created.ToDto(), true, null);

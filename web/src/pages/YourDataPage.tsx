@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { LegalRecordsPanels } from "@/components/legal/LegalRecordsPanels";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 type AskType = "rectification" | "restriction" | "objection";
@@ -84,6 +85,7 @@ export default function YourDataPage() {
             <AskPanel overview={data} onDone={reload} />
             <EmailPanel overview={data} onDone={reload} />
             <RequestsPanel requests={data.requests} onDone={reload} />
+            {currentUser && <LegalRecordsPanels userId={currentUser.id} />}
 
             <Panel title="Delete your account">
               <p className="text-sm text-charcoal/70">

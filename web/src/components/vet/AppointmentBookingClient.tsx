@@ -8,6 +8,8 @@ import { createAppointment } from "@/api/appointments";
 import { bookVetAsGuest } from "@/api/guest";
 import { ApiError } from "@/api/_client";
 import { GuestDetailsForm } from "@/components/guest/GuestDetailsForm";
+import { AgreementFields } from "@/components/legal/AgreementFields";
+import { useLegalAgreement } from "@/components/legal/useLegalAgreement";
 import {
   EMPTY_GUEST,
   guestProblems,
@@ -99,6 +101,8 @@ export function AppointmentBookingClient() {
   const guestMode = !currentUser && params.get("guest") === "1";
   const [guest, setGuest] = useState(EMPTY_GUEST);
   const [guestServerErrors, setGuestServerErrors] = useState<GuestErrors>({});
+  // A guest accepts the terms on their guest record, without an account (GDPR_PLAN.md Phase 2).
+  const agreement = useLegalAgreement();
   const [accountExists, setAccountExists] = useState(false);
   const [attempted, setAttempted] = useState(false);
 
@@ -163,6 +167,7 @@ export function AppointmentBookingClient() {
 
   async function submitAsGuest() {
     if (!mode || !slot || !vet) return;
+    if (!agreement.check()) return;
     setSubmitting(true);
     const startDateTime = isoAt(date, slot.start);
     try {
@@ -180,6 +185,7 @@ export function AppointmentBookingClient() {
           utcOffsetMinutes: utcOffsetMinutesAt(startDateTime),
         },
         saveAccount: guest.saveAccount,
+        agreement: agreement.value(),
       });
       const state: GuestRequestedState = {
         what: "visit",
@@ -197,6 +203,7 @@ export function AppointmentBookingClient() {
       navigate("/booking/requested", { state });
     } catch (e) {
       setSubmitting(false);
+      if (agreement.handle(e)) return;
       if (e instanceof ApiError && e.details?.code === "account_exists") {
         setAccountExists(true);
         setStep(0);
@@ -466,6 +473,8 @@ export function AppointmentBookingClient() {
             Requesting doesn&apos;t book the slot. {vet.user.name.split(" ").slice(-1)[0]}{" "}
             confirms first, and you can cancel any time before then.
           </p>
+
+          {guestMode && <AgreementFields agreement={agreement} className="rounded-xl border border-mist p-4" />}
 
           <div className="flex justify-between">
             <Button variant="ghost" onClick={() => setStep(0)}>

@@ -61,7 +61,11 @@ export function SiteFooter() {
             © 2026 Leash. A demo marketplace — bookings, appointments and
             orders are real records; payments and delivery are simulated.
           </p>
-          <p className="font-mono">Care · Vets · Store</p>
+          <nav aria-label="Legal" className="flex gap-4">
+            <Link to="/legal/terms" className="hover:text-ink">Terms</Link>
+            <Link to="/legal/privacy" className="hover:text-ink">Privacy</Link>
+            <Link to="/legal/cookies" className="hover:text-ink">Cookies</Link>
+          </nav>
         </div>
       </div>
     </footer>

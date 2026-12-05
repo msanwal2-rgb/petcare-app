@@ -353,13 +353,14 @@ export const POLICIES: PolicySection[] = [
     title: "What we do with your data",
     summary:
       "Your records are visible to the people involved in them, and to nobody else.",
-    href: "/dashboard",
+    href: "/legal/privacy",
     points: [
       "Your orders, bookings, appointments and pets are yours. Every request for them is checked against who you are signed in as, on the server.",
       "A caretaker sees the pets attached to a booking with them, because they need the medical and behavioural notes to do the job safely.",
       "A vet sees a pet's health record while they have a live appointment for it.",
       "Messages about a booking are visible only to the two people in that booking.",
-      "Deleting your account takes your conversations, notifications and orders history with it.",
+      "Under Your data you can download a copy of what we hold, ask us to correct or stop using it, and see which version of our terms and privacy notice you accepted.",
+      "Deleting your account erases your name, email, phone, photo and sign-in, and your pets, messages and reviews. Orders and payments are kept only as long as tax law requires. The privacy notice has the full detail.",
     ],
   },
   ...ADOPTION_POLICIES,
@@ -461,7 +462,7 @@ export const FAQS: Faq[] = [
     topic: "account",
     question: "How do I delete my account?",
     answer:
-      "Ask us and we will remove it. Deleting takes your pets, orders, notifications and support conversations with it. Bookings and appointments you took part in are retained in the other party's history, without your personal details.",
+      "From Your data, choose Delete your account — or ask us. Your name, email, phone, photo and sign-in are erased, and your pets, messages, reviews and notifications go with them. Orders and payments are kept for as long as tax law requires, and bookings and appointments you took part in stay in the other party's history as \"Deleted account\". You can choose to have it happen in 7 days instead, and cancel before then.",
   },
 ];
 

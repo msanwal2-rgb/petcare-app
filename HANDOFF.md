@@ -1,10 +1,49 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, and on **2026-12-05** when Phase 5 was done (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, and on **2026-12-05** when Phases 5 and 2 were done (§0).
 
 ---
 
-## 0. The 2026-12-03/04/05 sessions — GDPR Phases 0, 1 and 3–5 — read this first
+## 0. The 2026-12-03/04/05 sessions — GDPR Phases 0–5 — read this first
+
+### Phase 2 — notices, acceptances and consents (done)
+
+Phase 2 is the commit after Phase 5's, on the same `gdpr` branch. The
+owner chose to build it **without waiting for the lawyer**: every legal
+document is a draft marked **DRAFT — PENDING LEGAL REVIEW**, and what the
+lawyer must decide is in `docs/legal/lawyer-review-checklist.md`. The full
+report is `docs/legal/PHASE_2_COMPLETION_REPORT.md`.
+
+**What changed:** `013_legal.sql` (versioned `legal_documents`, frozen once
+published; `terms_acceptances`, `notice_acknowledgements`, `consents`);
+`LegalService`, `LegalPolicy` (`Legal:*`), `LegalController`,
+`AdminLegalController`, `[RequiresCurrentTerms]`. Signup, Google sign-up
+and both guest bookings send an `agreement` (terms id, notice id, age box).
+The web app: `/legal/*`, the boxes, `LegalUpdatePrompt`, consents on Your
+data, Admin → Legal. **1526 tests** now (+36: `LegalEndpointTests.cs`).
+
+**Traps from Phase 2:**
+
+- **Every signup and guest-booking request needs `agreement`** once a
+  version is published, which the seed (D002) does. A test that creates an
+  account sends `TestAgreement.Body`; a Google sign-up in a service test
+  validates one first (`AuthServiceTests.Google`).
+- **A published `legal_documents` row cannot be updated or deleted** — the
+  trigger refuses, even for you. Respawn's TRUNCATE is unaffected. To
+  clean a dev database: `ALTER TABLE legal_documents DISABLE TRIGGER
+  legal_documents_frozen`, delete, enable it again.
+- **Change a draft in `docs/legal/`, then run `node db/devseed/legal-seed.mjs`**
+  so D002 (dev and tests) shows the same text; the API embeds the same files
+  for "From repository text".
+- **A new endpoint that starts something** gets `[RequiresCurrentTerms]`
+  (ARCHITECTURE §2 step 6); a privacy right never does.
+- **The update prompt opens on any 409 `terms_required`**: the API client
+  fires `leash:terms-required`.
+
+**Before the next review-server deploy (owner):** run `013_legal.sql` on
+`leash_review` (after `012`), then publish the first versions from Admin →
+Legal as pending review (deploy/README.md).
+
 
 ### Phase 5 — retention, the deleted-accounts register, the restore gate (done)
 

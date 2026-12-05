@@ -110,6 +110,7 @@ public sealed class AdoptionsController(
     }
 
     [HttpPost("applications")]
+    [RequiresCurrentTerms]
     [Authorize]
     public async Task<IActionResult> CreateApplication(
         [FromBody] CreateApplicationRequest input, CancellationToken ct)

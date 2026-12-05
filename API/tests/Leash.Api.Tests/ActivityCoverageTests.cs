@@ -36,6 +36,9 @@ public sealed class ActivityCoverageTests
 
         // the privacy rights (GDPR_PLAN.md Phase 4)
         ["POST /api/v1/me/privacy-requests"] = [A.PrivacyRequested],
+        // notices, acceptances and consents (GDPR_PLAN.md Phase 2)
+        ["POST /api/v1/me/legal"] = [A.TermsAccepted, A.NoticeAcknowledged],
+        ["PUT /api/v1/me/consents/{purpose}"] = [A.ConsentGranted, A.ConsentWithdrawn],
         ["POST /api/v1/me/email"] = [A.EmailChangeRequested],
         ["POST /api/v1/auth/email/confirm"] = [A.EmailChanged],
 
@@ -108,6 +111,10 @@ public sealed class ActivityCoverageTests
             [A.AdminSubscriptionCancel, A.AdminSubscriptionResume, A.AdminSubscriptionGraceExtend],
         ["PATCH /api/v1/admin/settings"] = [A.AdminSettingUpdate],
         ["PATCH /api/v1/admin/monitoring/errors/{fingerprint}"] = [A.AdminErrorResolve, A.AdminErrorIgnore, A.AdminErrorReopen],
+        ["POST /api/v1/admin/legal"] = [A.AdminLegalDraft],
+        ["PATCH /api/v1/admin/legal/{id}"] = [A.AdminLegalDraft],
+        ["DELETE /api/v1/admin/legal/{id}"] = [A.AdminLegalDraft],
+        ["POST /api/v1/admin/legal/{id}/publish"] = [A.AdminLegalPublish],
     };
 
     /// <summary>Mutating endpoints that deliberately record no activity, and why.</summary>

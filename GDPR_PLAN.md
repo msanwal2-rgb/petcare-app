@@ -66,14 +66,14 @@ do what those documents promise.
 | G4 | ~~No **access or portability export**~~ **Closed in Phase 4**: "Your data" downloads a copy (HTML and JSON) or a portable file (JSON), built from the map at download time; staff answer the same through the privacy register | — | Art. 15 and Art. 20 |
 | G5 | ~~**Google Fonts** and **Unsplash** images loaded from third-party hosts on every page~~ **Closed in Phase 1**: fonts bundled from Fontsource (`web/src/fonts.ts`), photos committed under `web/public/photos`, seed rewritten, CSP refuses other hosts | `web/index.html`, `web/src/lib/photos.ts` | Each page view sends the visitor's IP address to a third party. In 2022 a Munich court (LG München I) awarded a visitor damages against a site for exactly this with Google Fonts |
 | G6 | ~~**Pet photos and avatars are free web addresses** a user types (up to 2,048 characters), shown to other users~~ **Closed in Phase 1** (client chose option 1): only Leash's own photos (`OwnImages`), Google's profile picture no longer used, existing rows rewritten by `009_own_images.sql` | `PetValidators.cs` (`PhotoUrl`), `UpdateUserRequest.AvatarUrl` | Any image host a user names learns the IP of everyone who views the profile — a tracking-pixel channel |
-| G7 | No record of **which terms or privacy notice** a person was shown or accepted | `users` has no such columns | Accountability (Art. 5(2)); consent proof where consent is used (Art. 7(1)) |
+| G7 | ~~No record of **which terms or privacy notice** a person was shown or accepted~~ **Closed in Phase 2**: versioned documents (`legal_documents`), and a record of each acceptance, acknowledgement and consent with the exact version, time and source; no IP address | `users` has no such columns | Accountability (Art. 5(2)); consent proof where consent is used (Art. 7(1)) |
 | G8 | ~~**Activity kept forever** (owner's decision, 2026-11-28) with IP addresses; summaries can hold **user-entered words** (a pet's name through `ActivityText.Literal`)~~ **Closed in Phase 5** (D7 approved 2026-12-05): security events 12 months, everything else 24 months (whole month partitions dropped), IP cleared at 90 days | `activity_events` | Storage limitation (Art. 5(1)(e)); IP removal alone does not make a row anonymous (Part B6) |
 | G9 | ~~**Expired refresh tokens and old notifications** are never deleted~~ **Closed in Phase 5**: refresh tokens 7 days after expiry, verification tokens at expiry, notifications at 12 months (D10) | `refresh_tokens`, `notifications` | Storage limitation |
 | G10 | ~~**Unclaimed guest accounts** never expire~~ **Closed in Phase 5** (D9): erased through the Phase 3 job 90 days after their last booking or visit ends | guest booking (STATUS §3-G) | Storage limitation |
 | G11 | ~~The development mailer **logs whole emails**, reset and verification links included, and nothing stops it running in production when no Resend key is set~~ **Closed in Phase 1**: `LogMailer` logs recipient and subject only; outside Development the API refuses to start without a key unless `Email:Provider=none` (`EmailSetup`) | `Email/Mailers.cs` `LogMailer` | A reset link in a log is a working sign-in; email bodies are personal data |
 | G12 | ~~People **cannot change their own email address**~~ **Closed in Phase 4**: `POST /me/email` with re-authentication; the new address is confirmed by a link sent to it, and the old address is told | `UpdateUserRequest` has no email | Right to rectification (Art. 16) |
 | G13 | **Staff reads are not audited** — opening a person's admin page, payments or memberships leaves no record | `AdminController` GETs; `AdminServices.GetAsync` writes no audit | Accountability for access to personal data (Art. 5(2), 32) |
-| G14 | **No age check** at signup or guest booking | auth and guest flows | Children's data (Art. 8) and contract capacity |
+| G14 | ~~**No age check** at signup or guest booking~~ **Closed in Phase 2**: an age box at signup, Google sign-up and guest booking, the age configurable (`Legal:MinimumAge`, per country, never below 13); the final age per country waits on the lawyer (D16) | auth and guest flows | Children's data (Art. 8) and contract capacity |
 | G15 | **Caretaker background checks** have a status column and an audited admin action; whatever check sits behind it may involve criminal-record data | `caretaker_profiles.backgroundCheckStatus`, `professional.background_check` | Art. 10 data needs a specific legal basis. **[Assumption]** who runs the checks and what is kept is unknown |
 | G16 | ~~**Webhook payloads** (email, address, card last four) are only purged where the fulfilment job runs, and kept 90 days~~ **Closed in Phase 5**: the retention job deletes them at 30 days in every deployment; the fulfilment job's purge is gone | `FulfilmentWorker` | Purge must run in every deployment; 90 days to be justified |
 | G17 | **No backup or restore procedure** in the repository; the review server is IIS on a Windows PC. **Partly closed in Phase 5**: the deleted-accounts register, the restore gate and the runbook (`deploy/README.md`) are built and drilled locally; the backup system itself and the staging drill wait on **U1** | `deploy/` | Backups, their region, encryption, expiry and restore behaviour after deletion are undefined |
@@ -176,6 +176,7 @@ duties (6(1)(c)), or is in a legitimate interest that has to be balanced
 | P16 | Privacy requests and support | request, identity check, correspondence | all | 6(1)(c) | No | D15 | host | No |
 | P17 | Marketing email (**not active**) | email, preferences | users who opt in | **6(1)(a) consent** | No | until withdrawn | Resend | **Yes** |
 | P18 | Optional non-essential cookies or analytics (**not active**) | device identifiers | visitors | **6(1)(a) consent** (ePrivacy) | No | per tool | the tool | **Yes** |
+| P19 | Terms, notice and consent records (Phase 2) | which version was accepted, shown or consented to, when, from where; the age confirmed | everyone with an account, guests | 6(1)(b); 6(1)(c) with 5(2) and 7(1) to prove them | No | account life, then D18 | host | No |
 
 ### B3. Client decisions [Client unless marked]
 
@@ -193,11 +194,12 @@ duties (6(1)(c)), or is in a legitimate interest that has to be balanced
 | D10 | Notifications | Deleted after **12 months** |
 | D11 | Export format | Access: a readable HTML summary + JSON of everything. Portability: JSON of the data the person provided (B4) |
 | D12 | Processors and regions | All hosting, database, backups and email in the EU/EEA where available; every processor documented per Part B5 |
-| D13 | Marketing email | **None for now.** If added: separate opt-in, off by default |
+| D13 | Marketing email | **None for now.** If added: separate opt-in, off by default. *Phase 2: the consent record is built and the purpose is not offered (`Legal:Consents:MarketingEmail` false)* |
 | D14 | Backups | Encrypted, EU/EEA, **35 days** maximum (30 days of daily backups plus the point-in-time window), isolated from production credentials; deletions replayed on restore (Phase 5) |
 | D15 | Privacy request records | Kept **3 years** after the request is closed, to show how it was answered **[Lawyer]** |
-| D16 | Minimum age | **18** for an account (contracts and payments); confirmed by a checkbox at signup and guest booking. Under-18s directed elsewhere **[Lawyer]** for each country's age rules |
+| D16 | Minimum age | **18** for an account (contracts and payments); confirmed by a checkbox at signup and guest booking. Under-18s directed elsewhere **[Lawyer]** for each country's age rules. *Phase 2: built as a configurable age (`Legal:MinimumAge`, per country); unticked, nothing is created. What to tell an under-18 is open* |
 | D17 | Owner coordinates | Stored rounded to about 1 km; search does not need more |
+| D18 | Acceptance and consent records after an account is deleted **[Lawyer]** | **Deleted with the account** (built that way). The alternative — keep a minimal record (who, which version, when) for the limitation period of claims — needs the lawyer |
 
 **Approved — D1, D2, D4, D5 and D6 at their recommended defaults
 (2026-12-03).** The owner accepted the defaults above for the client's
@@ -658,7 +660,119 @@ no endpoint, nothing the running app reads.
 10. **Acceptance.** As tested; walk shows no third-party requests.
 11. **Dependencies.** U2; client approval of the image rule.
 
-### Phase 2 — notices, acceptances and consents · M
+### Phase 2 — notices, acceptances and consents · M · ✅ done 2026-12-05
+
+**What landed** (the plan as written follows this block). Built without
+waiting for the lawyer: every document is a draft marked **DRAFT — PENDING
+LEGAL REVIEW**, and the open questions are in
+`docs/legal/lawyer-review-checklist.md`. The full account is
+`docs/legal/PHASE_2_COMPLETION_REPORT.md`.
+
+- **Database** — `db/changes/013_legal.sql`:
+  - `legal_documents`: kind (`terms`, `privacy_notice`, `cookie_policy`),
+    language, version (set when published), title, Markdown text, status
+    (`draft`/`published`), `legalReview` (`pending`/`approved`) with an
+    `approvalReference` (required when approved), `materialChange`,
+    `changeSummary`, `effectiveAt`, who drafted and published it. A
+    published row is **frozen by a trigger**: no UPDATE or DELETE, by anyone.
+  - `terms_acceptances` and `notice_acknowledgements`: person, document,
+    version, time, source, and (terms) the age confirmed. One row per
+    person per version. **No IP address.**
+  - `consents`: person, purpose, the notice version in effect, granted and
+    withdrawn times and sources. At most one open consent per purpose; a
+    withdrawn one is kept.
+- **Seed** — `db/devseed/D002_legal_documents.sql` (generated by
+  `legal-seed.mjs` from `docs/legal/`): version 1 of each document,
+  published pending review, accepted by every seeded account. Dev and test
+  only; a real server publishes from Admin → Legal.
+- **The rules** — `LegalService`, `LegalPolicy` (`Legal:*`):
+  - The **current** version is the newest published one in effect; the
+    **required** one is the newest *material* one in effect. Scheduled,
+    current and superseded are worked out from the dates, not stored.
+  - Signup, Google sign-up and guest booking send the versions the form
+    showed and the age box; they are checked (409 `documents_changed` if
+    either moved on) and recorded **in the same transaction** as the
+    account or the booking. A guest's acceptance goes on the guest record.
+    A new Google account is not created without them (`/signup?error=GoogleAgreement`).
+  - **The terms gate** (`[RequiresCurrentTerms]`): creating a booking, an
+    appointment, an order, a membership checkout or an adoption application
+    answers 409 `terms_required` until the required terms are accepted.
+    Nothing else waits — reading, cancelling, messaging, and every privacy
+    right.
+  - `GET/POST /me/legal` (the update prompt), `GET /me/consents`,
+    `PUT /me/consents/{purpose}`; public `GET /legal/current`,
+    `/legal/{kind}?version=`, `/legal/{kind}/versions`.
+  - **Consents**: marketing email (P17) and optional cookies (P18) exist
+    but are **not offered** (D13; `Legal:Consents:*` false). Granting one
+    that is not offered is refused; withdrawing always works.
+- **Admin** — `/api/v1/admin/legal…`: privacy staff read (versions, who
+  still owes the current ones, one person's records); **only admins**
+  draft, edit, delete drafts and publish. Publishing needs an explicit
+  `legalReview`; `approved` needs a reference. Audited as `legal.draft`
+  and `legal.publish`. The web console's **Legal** tab and editor.
+- **Web** — public pages `/legal/terms`, `/legal/privacy`,
+  `/legal/cookies` with every version; footer links; the terms and age
+  boxes on signup (email and Google) and on both guest bookings; the update
+  prompt (`LegalUpdatePrompt`, opened again by any `terms_required`);
+  consents and the acceptance history under Your data; a "Terms and
+  consents" panel on the admin user page. A small Markdown renderer, no
+  new package. The support page's privacy and deletion answers corrected.
+- **Map and decisions** — P19 (the records), D18 (what happens to them
+  after deletion: deleted with the account, lawyer to confirm); erasure
+  deletes the three record tables; the copy of your data includes them.
+- **Legal drafts** — `docs/legal/`: privacy notice, terms of service,
+  cookie policy, caretaker, vet and shelter agreements, the lawyer review
+  checklist (12 questions, each with the assumption, the evidence and the
+  decision needed).
+- **Tests** (+36 new: 1526 passing, ~21 min): `LegalEndpointTests` and
+  `LegalServiceTests` — published versus draft visibility, signup records
+  the exact versions, the age and no consent, an incomplete agreement
+  creates nothing (age, terms, notice, a stale version), guest acceptance
+  on the guest record, Google sign-up refused without the agreement and
+  recorded with it, new terms hold new bookings until accepted with both
+  acceptances kept and a repeat recording nothing, corrections not asked
+  again, a new notice acknowledged without blocking, a scheduled version
+  owed by nobody, the age re-confirmed when never given, anonymous callers
+  refused on every route, customers, ops and support+finance refused every
+  admin action, publishing needs an explicit review status and is audited,
+  a published row refused by the API and by the database, drafts from the
+  repository text edited and deleted, who still owes the terms, consents
+  not offered by default, consent given, withdrawn, given again with the
+  history kept, the age configurable per country and never below 13. The
+  existing signup, guest and Google tests send an agreement; nothing was
+  weakened.
+- **Walk (headless Edge, dev; API started with marketing consent offered)**:
+  `/legal/terms` shows version 1 with the pending-review banner;
+  `/legal/cookies` lists the real cookies; a guest booking without the age
+  box is refused, with it is created and the guest record holds the
+  acceptance; the signup form refuses unticked boxes and nothing is
+  created, then records terms and notice (source signup, age 18) and no
+  consent; Priya starts a draft from the repository text, saves it and
+  publishes version 2 pending review — audited, and a PATCH of it is 409;
+  Maya is shown the prompt with what changed, a new booking is refused
+  `terms_required` while her privacy page still works, she accepts, both
+  acceptances are kept and she is not asked again; she turns marketing
+  email on and off under Your data (one record, withdrawal kept). 27/27
+  checks. The walk's rows were removed from `petapp_dev` afterwards.
+
+**Revised assumptions and departures from the plan:**
+
+- **The text is stored in the database**, not a URL: what was accepted is
+  provably the text that was shown, and a published row cannot change.
+- **The cookie policy is published and versioned but never accepted**:
+  everything it lists is strictly necessary (lawyer to confirm, question 4).
+- **Age is a checkbox, not a date of birth**: nothing more is collected
+  than the yes (data minimisation); the confirmed age is kept with the
+  acceptance. The app does not know a person's country yet, so the
+  per-country setting is ready but unused.
+- **Corrections**: the publisher decides per version whether it is
+  material; a correction must say what changed. Nothing asks again for it.
+- **Sources** are `signup`, `google_signup`, `guest_booking`,
+  `update_prompt` and `your_data`; the mobile apps will add theirs.
+- **Professional agreements are drafts only**: no new document kind until
+  the lawyer says they are needed (question 9).
+- **The records are erased with the account (D18)**: the lawyer may want a
+  minimal record kept for the limitation period instead.
 
 1. **Objective.** Record what each person was told and agreed to, keeping
    **terms acceptance**, **privacy notice acknowledgement** and **consent**

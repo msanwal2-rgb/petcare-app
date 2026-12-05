@@ -164,6 +164,15 @@ public static class DependencyInjection
         services.AddSingleton<IRestoreGate, RestoreGate>();
         services.AddSingleton<IPrivacyRetention, PrivacyRetention>();
 
+        // ── Notices, acceptances and consents (GDPR_PLAN.md Phase 2) ─────
+        // Legal:* (LegalPolicy): the minimum age, the language, which consents
+        // are offered. Leash.Api's RequiresCurrentTerms holds new bookings,
+        // orders, memberships and applications until the current terms are
+        // accepted.
+        services.AddSingleton<Legal.LegalPolicy>();
+        services.AddSingleton<ILegalRepository, LegalRepository>();
+        services.AddSingleton<ILegalService, LegalService>();
+
         // ── Adoption (M10) ───────────────────────────────────────────────
         // The transfer is the one service that moves a pet between owners.
         services.AddSingleton<IShelterService, ShelterService>();

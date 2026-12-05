@@ -70,6 +70,10 @@ public static class ActivityActions
     public static readonly ActivityAction EmailChanged = A("user.email_changed", ActivityCategories.Auth, "Changed their email");
     public static readonly ActivityAction PrivacyRequested = A("user.privacy_requested", ActivityCategories.Auth, "Made a privacy request");
     public static readonly ActivityAction DataDownloaded = A("user.data_downloaded", ActivityCategories.Auth, "Downloaded their data");
+    public static readonly ActivityAction TermsAccepted = A("user.terms_accepted", ActivityCategories.Auth, "Accepted the terms");
+    public static readonly ActivityAction NoticeAcknowledged = A("user.notice_acknowledged", ActivityCategories.Auth, "Acknowledged the privacy notice");
+    public static readonly ActivityAction ConsentGranted = A("user.consent_granted", ActivityCategories.Auth, "Gave a consent");
+    public static readonly ActivityAction ConsentWithdrawn = A("user.consent_withdrawn", ActivityCategories.Auth, "Withdrew a consent");
 
     // ── booking ──
     public static readonly ActivityAction BookingRequested = A("booking.requested", ActivityCategories.Booking, "Booking requested");
@@ -162,6 +166,8 @@ public static class ActivityActions
     public static readonly ActivityAction AdminPrivacyView = Admin("privacy.view", "Opened a privacy request");
     public static readonly ActivityAction AdminPrivacyUpdate = Admin("privacy.update", "Updated a privacy request");
     public static readonly ActivityAction AdminPrivacyExport = Admin("privacy.export", "Downloaded a person's data");
+    public static readonly ActivityAction AdminLegalDraft = Admin("legal.draft", "Edited a legal document draft");
+    public static readonly ActivityAction AdminLegalPublish = Admin("legal.publish", "Published a legal document");
 
     private static ActivityAction Admin(string auditAction, string label)
         => new($"admin.{auditAction}", ActivityCategories.Admin, label);

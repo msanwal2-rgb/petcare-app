@@ -54,6 +54,7 @@ public sealed class AppointmentsController(
     }
 
     [HttpPost("appointments")]
+    [RequiresCurrentTerms]
     public async Task<IActionResult> Create(
         [FromBody] CreateAppointmentRequest input, CancellationToken ct)
     {

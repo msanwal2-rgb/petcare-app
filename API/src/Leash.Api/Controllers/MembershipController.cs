@@ -26,6 +26,7 @@ public sealed class MembershipController(
 
     /// <summary>POST /membership/checkout → <c>{ url }</c>. Send the browser there.</summary>
     [HttpPost("checkout")]
+    [RequiresCurrentTerms]
     public async Task<IActionResult> Checkout(CancellationToken ct)
     {
         if (await Throttle(RateLimits.Checkout, ct) is { } limited) return limited;

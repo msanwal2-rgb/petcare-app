@@ -365,6 +365,15 @@ public sealed class PetsController(IPetService pets) : ControllerBase
   missing authorization check behind a 401 that looks correct.
 - `User.RequireUserId()` throws rather than returning null. Only use it behind
   `[Authorize]`, where a missing id means the pipeline is misconfigured.
+- **An endpoint that starts something new** — a booking, an appointment, an
+  order, a membership, an adoption application — carries
+  `[RequiresCurrentTerms]` (GDPR_PLAN.md Phase 2): 409 `terms_required`
+  until the signed-in person has accepted the terms version in force, and
+  the web app opens the update prompt. Never on reads, cancelling,
+  messaging or a privacy right. A new way to **create an account** takes a
+  `LegalAgreementRequest`, checks it with `ILegalService.ValidateAgreementAsync`
+  before anything is written, and records it with `RecordAgreementAsync` in
+  the same transaction as the account.
 
 ### Step 7 — Validator
 
@@ -527,7 +536,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1490 tests, ~10–20m
+cd API && dotnet test          # 1526 tests, ~10–20m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL
@@ -586,6 +595,9 @@ production (double underscore for nesting: `ConnectionStrings__Default`).
 | `Network:TrustedProxies` | Addresses or CIDR networks of proxies allowed to say who the client was in `X-Forwarded-For`. Loopback is always trusted. **A value that does not parse refuses to start.** `Http/NetworkSetup.cs` |
 | `Telemetry:Maintenance:Enabled` / `:IntervalMinutes` | The monitoring tables' partition and retention job (default on, 360). Safe on every instance |
 | `Telemetry:Retention:ApiRequestDays` / `:ErrorDays` / `:HourlyStatsMonths` | 30 / 90 / 13 (owner, 2026-11-28). Activity is never trimmed |
+| `Legal:MinimumAge` / `:MinimumAgeByCountry:{CC}` | The age a person confirms at signup and guest booking (18, D16; never below 13). Per country when the app knows it (not yet). GDPR_PLAN.md Phase 2 |
+| `Legal:Language` | The language whose legal documents are presented and accepted (`en`) |
+| `Legal:Consents:MarketingEmail` / `:OptionalCookies` | Whether those consents are offered (both false: D13, no optional cookies). Withdrawing works either way |
 
 Anything damaging if published goes in an environment variable, not in a file.
 

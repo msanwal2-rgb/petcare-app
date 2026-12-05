@@ -168,6 +168,13 @@ public static class ExportPlan
         new("errors", "error_events", "Errors you ran into",
             """t."userId" = @userId""", """t."occurredAt", t.id""", Provided: false),
 
+        new("terms-accepted", "terms_acceptances", "The terms of service you accepted",
+            """t."userId" = @userId""", """t."acceptedAt", t.id""", Provided: false),
+        new("notices-acknowledged", "notice_acknowledgements", "The privacy notices you were shown",
+            """t."userId" = @userId""", """t."acknowledgedAt", t.id""", Provided: false),
+        new("consents", "consents", "Your consents, given and withdrawn",
+            """t."userId" = @userId""", """t."grantedAt", t.id""", Provided: false),
+
         new("privacy-requests", "privacy_requests", "Your privacy requests",
             """t."userId" = @userId""", """t."receivedAt", t.id""", Provided: false),
         new("deletions", "erasure_jobs", "Account deletions you asked for",

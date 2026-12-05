@@ -30,11 +30,20 @@ public interface IAuthService
     /// Create an email and password account. Returns null when the address is
     /// already taken, which the controller maps to a 409.
     /// </summary>
-    Task<UserDto?> RegisterAsync(SignupRequest request, CancellationToken ct = default);
+    /// <param name="agreement">
+    /// The checked agreement (ILegalService.ValidateAgreementAsync), recorded in
+    /// the account's own transaction. Null records nothing: only for callers
+    /// that are not a person signing up (tests, tooling).
+    /// </param>
+    Task<UserDto?> RegisterAsync(SignupRequest request, ValidatedAgreement? agreement = null, CancellationToken ct = default);
 
-    /// <summary>Resolve a Google sign-in to one of our users: link it, or create one.</summary>
+    /// <summary>
+    /// Resolve a Google sign-in to one of our users: link it, or create one.
+    /// Creating needs <paramref name="agreement"/>; without it the result is
+    /// <see cref="OAuthFailure.AgreementNeeded"/> and nothing is created.
+    /// </summary>
     Task<OAuthResult> LinkOrCreateOAuthUserAsync(
-        OAuthIdentity identity, CancellationToken ct = default);
+        OAuthIdentity identity, ValidatedAgreement? agreement = null, CancellationToken ct = default);
 
     /// <summary>
     /// Link Google to the account already signed in — the safe direction,

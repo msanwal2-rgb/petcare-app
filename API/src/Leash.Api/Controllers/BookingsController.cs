@@ -46,6 +46,7 @@ public sealed class BookingsController(
     }
 
     [HttpPost("bookings")]
+    [RequiresCurrentTerms]
     public async Task<IActionResult> Create(
         [FromBody] CreateBookingRequest input, CancellationToken ct)
     {

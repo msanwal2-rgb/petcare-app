@@ -24,6 +24,7 @@ namespace Leash.Api.Controllers;
 [Route("api/v1/auth")]
 public sealed class AuthController(
     IAuthService auth,
+    ILegalService legal,
     IEmailFlowService emails,
     IUserService users,
     ITokenService tokens,
@@ -48,7 +49,13 @@ public sealed class AuthController(
         if (!(await settings.GetAsync(ct)).SignupsOpen)
             return ApiResults.Unavailable("New accounts are temporarily closed");
 
-        var user = await auth.RegisterAsync(request, ct);
+        // The terms and notice versions the form showed, and the age box
+        // (GDPR_PLAN.md Phase 2), checked before anything is created and
+        // recorded in the account's own transaction.
+        var (agreement, legalRefusal) = await legal.ValidateAgreementAsync(request.Agreement, ct);
+        if (legalRefusal is not null) return LegalResults.Refused(legalRefusal);
+
+        var user = await auth.RegisterAsync(request, agreement, ct);
         if (user is null)
         {
             // Somebody who booked as a guest (STATUS §3-G): no account to sign
@@ -258,8 +265,17 @@ public sealed class AuthController(
 
     // ── Google OAuth ─────────────────────────────────────────────────────
 
+    /// <summary>
+    /// GET /auth/google?callbackUrl=&amp;terms=&amp;notice=&amp;age= → the redirect to
+    /// Google. The sign-up form sends the terms and notice versions it showed
+    /// and the age box; they ride the round trip and are checked when the
+    /// account would be created (GDPR_PLAN.md Phase 2). Signing in to an
+    /// existing account needs none of them.
+    /// </summary>
     [HttpGet("google")]
-    public IActionResult GoogleSignIn([FromQuery] string? callbackUrl)
+    public IActionResult GoogleSignIn(
+        [FromQuery] string? callbackUrl, [FromQuery] string? terms = null, [FromQuery] string? notice = null,
+        [FromQuery] bool age = false)
     {
         // 503 rather than 404 when unconfigured: the route exists on every
         // deployment, and "this feature is not set up here" is a different
@@ -277,8 +293,12 @@ public sealed class AuthController(
         // writes the external cookie; the linking rules in A7 run in Complete
         // below, so the final destination rides along as a query parameter
         // rather than as the redirect target.
-        var complete = "/api/v1/auth/google/complete"
-            + (target is null ? "" : $"?callbackUrl={Uri.EscapeDataString(target)}");
+        var query = new List<string>();
+        if (target is not null) query.Add($"callbackUrl={Uri.EscapeDataString(target)}");
+        if (terms is { Length: > 0 and <= 100 }) query.Add($"terms={Uri.EscapeDataString(terms)}");
+        if (notice is { Length: > 0 and <= 100 }) query.Add($"notice={Uri.EscapeDataString(notice)}");
+        if (age) query.Add("age=true");
+        var complete = "/api/v1/auth/google/complete" + (query.Count == 0 ? "" : "?" + string.Join("&", query));
 
         return Challenge(
             new AuthenticationProperties { RedirectUri = complete },
@@ -287,7 +307,8 @@ public sealed class AuthController(
 
     [HttpGet("google/complete")]
     public async Task<IActionResult> GoogleComplete(
-        [FromQuery] string? callbackUrl, CancellationToken ct)
+        [FromQuery] string? callbackUrl, [FromQuery] string? terms, [FromQuery] string? notice,
+        [FromQuery] bool age = false, CancellationToken ct = default)
     {
         var result = await HttpContext.AuthenticateAsync(AuthSchemes.GoogleExternal);
         if (!result.Succeeded) return Redirect("/login?error=OAuthCallback");
@@ -305,11 +326,14 @@ public sealed class AuthController(
         if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(googleId))
             return Redirect("/login?error=OAuthAccountNotLinked");
 
+        // Only used if this creates an account; linking and signing in ignore it.
+        var (agreement, legalRefusal) = await legal.ValidateAgreementAsync(new LegalAgreementRequest(terms, notice, age), ct);
+
         var outcome = await auth.LinkOrCreateOAuthUserAsync(
             new OAuthIdentity(
                 email, verified, googleId,
                 result.Principal.FindFirstValue(ClaimTypes.Name)),
-            ct);
+            agreement, ct);
 
         if (outcome.Failure is { } failure)
         {
@@ -317,6 +341,9 @@ public sealed class AuthController(
             {
                 OAuthFailure.AccountExists => "/login?error=AccountExists",
                 OAuthFailure.FinishSetup => "/login?error=FinishSetup",
+                OAuthFailure.AgreementNeeded => legalRefusal?.Kind == LegalFailure.DocumentsChanged
+                    ? "/signup?error=DocumentsChanged"
+                    : "/signup?error=GoogleAgreement",
                 _ => "/login?error=EmailUnverified",
             });
         }

@@ -238,6 +238,18 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
             """,
             """ "contactEmail" = '', details = '' """),
 
+        ["terms-acceptances"] = new("terms_acceptances",
+            """ "userId" = @userId """,
+            null),
+
+        ["notice-acknowledgements"] = new("notice_acknowledgements",
+            """ "userId" = @userId """,
+            null),
+
+        ["consents"] = new("consents",
+            """ "userId" = @userId """,
+            null),
+
         ["account"] = new("users",
             $"""
             id = @userId

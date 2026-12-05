@@ -41,12 +41,13 @@ public sealed class GuestBookingService(
     INotifier notifier,
     IEmailFlowService emails,
     IUnitOfWork unitOfWork,
+    ILegalService legal,
     ILogger<GuestBookingService> log) : IGuestBookingService
 {
     private const string EmailIndex = "users_email_key";
 
     public async Task<GuestBookingOutcome> BookCaretakerAsync(
-        GuestBookingRequest request, CancellationToken ct = default)
+        GuestBookingRequest request, ValidatedAgreement? agreement = null, CancellationToken ct = default)
     {
         var d = request.Booking;
         var run = await RunAsync<BookingDto, BookingFailure>(
@@ -58,6 +59,7 @@ public sealed class GuestBookingService(
                         d.StartDateTime, d.EndDateTime, d.Notes, d.UtcOffsetMinutes),
                     scope, ct, new GuestOrigin(newAccount));
                 if (failure is not null) return (null, failure);
+                await RecordAgreementAsync(ownerId, agreement, scope, ct);
 
                 var profile = await caretakers.GetByIdAsync(booking!.CaretakerId, scope, ct);
                 var name = (await users.GetByIdAsync(profile!.UserId, scope, ct))?.Name ?? "your caretaker";
@@ -74,7 +76,7 @@ public sealed class GuestBookingService(
     }
 
     public async Task<GuestAppointmentOutcome> BookVetAsync(
-        GuestAppointmentRequest request, CancellationToken ct = default)
+        GuestAppointmentRequest request, ValidatedAgreement? agreement = null, CancellationToken ct = default)
     {
         var d = request.Appointment;
         var run = await RunAsync<AppointmentTimelineDto, AppointmentFailure>(
@@ -86,6 +88,7 @@ public sealed class GuestBookingService(
                         d.StartDateTime, d.EndDateTime, d.Notes, d.UtcOffsetMinutes),
                     scope, ct, new GuestOrigin(newAccount));
                 if (failure is not null) return (null, failure);
+                await RecordAgreementAsync(ownerId, agreement, scope, ct);
 
                 var profile = await vets.GetByIdAsync(appointment!.VetId, scope, ct);
                 var name = (await users.GetByIdAsync(profile!.UserId, scope, ct))?.Name ?? "your vet";
@@ -100,6 +103,14 @@ public sealed class GuestBookingService(
                 new GuestAppointmentResult(run.Booked!.Value, run.Booked.ProviderName, run.PetName!, run.Sent, run.Link),
                 null, null);
     }
+
+    /// <summary>
+    /// On the guest's record, in the booking's transaction (GDPR_PLAN.md Phase
+    /// 2). A second booking under the same versions adds nothing; a booking
+    /// after a new version adds that version's acceptance.
+    /// </summary>
+    private Task RecordAgreementAsync(string userId, ValidatedAgreement? agreement, ITransactionScope scope, CancellationToken ct)
+        => agreement is null ? Task.CompletedTask : legal.RecordAgreementAsync(userId, agreement, LegalSources.GuestBooking, scope, ct);
 
     // ── The shared transaction ───────────────────────────────────────────
 

@@ -47,6 +47,9 @@ public static class Purposes
         "Art. 6(1)(b) contract", "account life", "none");
     public static readonly Purpose P16 = new("P16", "Privacy requests and support",
         "Art. 6(1)(c) legal obligation", "D15", "host");
+    public static readonly Purpose P19 = new("P19", "Terms, notice and consent records",
+        "Art. 6(1)(b) contract (the terms accepted); Art. 6(1)(c) with Art. 5(2) and 7(1) accountability (the notice shown, consents)",
+        "account life, then erasure (D18)", "host");
     public static readonly Purpose P17 = new("P17", "Marketing email (not active)",
         "Art. 6(1)(a) consent", "until withdrawn", "Resend", Active: false);
     public static readonly Purpose P18 = new("P18", "Optional non-essential cookies or analytics (not active)",
@@ -67,5 +70,5 @@ public static class Purposes
         "none — to be removed", "not applicable", "the third-party host");
 
     public static readonly IReadOnlyList<Purpose> All =
-        [P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17, P18, Operations, Unneeded];
+        [P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17, P18, P19, Operations, Unneeded];
 }

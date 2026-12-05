@@ -161,13 +161,17 @@ public sealed class AuthServiceTests(DatabaseFixture db) : IAsyncLifetime
 
     // ── oauth provisioning ───────────────────────────────────────────────
 
-    private Task<OAuthResult> Google(
+    private async Task<OAuthResult> Google(
         string email = "oauth.user@gmail.com",
         bool verified = true,
         string googleId = "google-sub-1",
         string? name = "OAuth User")
-        => _auth.LinkOrCreateOAuthUserAsync(
-            new OAuthIdentity(email, verified, googleId, name));
+    {
+        // The sign-up form's agreement (GDPR_PLAN.md Phase 2): a new Google account needs one.
+        var (agreement, _) = await _core.Get<ILegalService>().ValidateAgreementAsync(
+            new LegalAgreementRequest(TestAgreement.TermsId, TestAgreement.NoticeId, true));
+        return await _auth.LinkOrCreateOAuthUserAsync(new OAuthIdentity(email, verified, googleId, name), agreement);
+    }
 
     [Fact]
     public async Task A_Google_account_gets_one_of_our_photos_never_its_Google_picture()

@@ -230,15 +230,7 @@ public sealed class AdminController(
     private IActionResult Respond<T>((T? Value, AdminRefusal? Refusal) result)
         => result.Refusal is null ? Ok(result.Value) : Refused(result.Refusal);
 
-    private static IActionResult Refused(AdminRefusal refusal) => refusal.Kind switch
-    {
-        AdminFailure.NotStaff or AdminFailure.SelfEdit => ApiResults.Forbidden(refusal.Message),
-        AdminFailure.NotFound => ApiResults.NotFound(refusal.Message),
-        AdminFailure.LastAdmin or AdminFailure.Conflict => ApiResults.Conflict(refusal.Message,
-            refusal.Blockers is null ? null : new { code = "blocked", blockers = refusal.Blockers }),
-        AdminFailure.ProviderFailed => ApiResults.BadGateway(refusal.Message),
-        _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal.Kind, null),
-    };
+    private static IActionResult Refused(AdminRefusal refusal) => AdminResults.Refused(refusal);
 
     private async Task<IActionResult?> ThrottleAsync(CancellationToken ct)
     {

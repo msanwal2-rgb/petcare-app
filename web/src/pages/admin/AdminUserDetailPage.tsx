@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/Button";
 import { ToggleChips, toggleValue } from "@/components/ui/ToggleChips";
 import { EmptyState } from "@/components/EmptyState";
 import { UserActivity } from "@/components/admin/monitoring/UserActivity";
+import { UserLegalRecords } from "@/components/admin/legal/UserLegalRecords";
 import { BLUR_DATA_URL } from "@/lib/photos";
 import {
   ACCOUNT_STATUS_LABELS,
@@ -457,6 +458,8 @@ export default function AdminUserDetailPage() {
               </dl>
             </Panel>
           )}
+
+          {holdsRole(currentUser?.staffRoles, "privacy") && <UserLegalRecords userId={id} />}
 
           {/* Admin only, like the rest of monitoring; the API re-checks. */}
           {canAdmin && <UserActivity userId={id} />}

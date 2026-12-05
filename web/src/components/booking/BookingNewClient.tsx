@@ -7,6 +7,8 @@ import { createBooking } from "@/api/bookings";
 import { bookCaretakerAsGuest } from "@/api/guest";
 import { ApiError } from "@/api/_client";
 import { GuestDetailsForm } from "@/components/guest/GuestDetailsForm";
+import { AgreementFields } from "@/components/legal/AgreementFields";
+import { useLegalAgreement } from "@/components/legal/useLegalAgreement";
 import {
   EMPTY_GUEST,
   guestProblems,
@@ -75,6 +77,8 @@ export function BookingNewClient() {
   const guestMode = !currentUser && params.get("guest") === "1";
   const [guest, setGuest] = useState(EMPTY_GUEST);
   const [guestServerErrors, setGuestServerErrors] = useState<GuestErrors>({});
+  // A guest accepts the terms on their guest record, without an account (GDPR_PLAN.md Phase 2).
+  const agreement = useLegalAgreement();
   const [accountExists, setAccountExists] = useState(false);
 
   const { data: caretaker, loading: loadingCaretaker } = useAsync(
@@ -181,6 +185,7 @@ export function BookingNewClient() {
 
   async function confirmAsGuest() {
     if (!caretaker || !draft.serviceType) return;
+    if (!agreement.check()) return;
     setSubmitting(true);
     const startDateTime = new Date(draft.startDateTime).toISOString();
     const endDateTime = new Date(draft.endDateTime).toISOString();
@@ -197,6 +202,7 @@ export function BookingNewClient() {
           utcOffsetMinutes: utcOffsetMinutesAt(startDateTime),
         },
         saveAccount: guest.saveAccount,
+        agreement: agreement.value(),
       });
       draft.reset();
       const state: GuestRequestedState = {
@@ -215,6 +221,7 @@ export function BookingNewClient() {
       navigate("/booking/requested", { state });
     } catch (e) {
       setSubmitting(false);
+      if (agreement.handle(e)) return;
       if (e instanceof ApiError && e.details?.code === "account_exists") {
         setAccountExists(true);
         draft.set({ step: "details" });
@@ -522,6 +529,8 @@ export function BookingNewClient() {
                 <span className="font-mono">{formatCurrency(total)}</span>
               </div>
             </div>
+
+            {guestMode && <AgreementFields agreement={agreement} className="rounded-xl border border-mist p-4" />}
 
             <div className="flex items-center justify-between border-t border-mist pt-5">
               <Button
