@@ -36,11 +36,15 @@ In pgAdmin (connected as `postgres`), Query Tool:
 CREATE ROLE leash LOGIN PASSWORD 'devonly' CREATEDB;
 CREATE DATABASE petapp_dev  OWNER leash ENCODING 'UTF8';
 CREATE DATABASE petapp_test OWNER leash ENCODING 'UTF8';
+CREATE DATABASE petapp_register OWNER leash ENCODING 'UTF8';
 ```
 
 `devonly` is the local development password the app's
 `appsettings.Development.json` expects — **local only, never on a server.**
-`CREATEDB` is needed because `db/verify.sh` builds scratch databases.
+`CREATEDB` is needed because `db/verify.sh` builds scratch databases, and
+the tests create `petapp_test_register` and the restore drill's scratch
+database. `petapp_register` is the deleted-accounts register (GDPR Phase 5):
+the API fills it itself, so it stays empty here.
 
 Then fill `petapp_dev` (schema + catalogue + demo accounts), in Git Bash at
 the repo root:
@@ -62,7 +66,7 @@ cd web && npm install  # the SPA
 ## 5. Check the machine works
 
 ```bash
-cd API && dotnet test                              # 1474 passing, ~20 min
+cd API && dotnet test                              # 1490 passing, ~20 min
 cd web && npm run build && npx oxlint src --deny-warnings
 ./db/verify.sh                                     # ✓ IDENTICAL
 ```

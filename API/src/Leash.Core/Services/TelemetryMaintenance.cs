@@ -8,7 +8,8 @@ namespace Leash.Core.Services;
 /// <summary>
 /// The monitoring tables' housekeeping (STATUS §3-MON, owner's retention,
 /// 2026-11-28): API requests 30 days, errors 90 days, hourly API summaries 13
-/// months, activity indefinitely.
+/// months. Activity is the privacy retention job's (GDPR_PLAN.md Phase 5):
+/// security events 12 months, the rest 24, IP addresses 90 days.
 ///
 /// ── Partitions ahead ──
 ///
@@ -27,8 +28,8 @@ namespace Leash.Core.Services;
 /// whole partition in one statement, which is the point of partitioning by
 /// day: no row-by-row DELETE, no vacuum debt. Requests left in the default
 /// partition, error rows, error groups not seen within retention, and hourly
-/// summaries are trimmed in bounded batches. Activity partitions are never
-/// dropped.
+/// summaries are trimmed in bounded batches. Activity partitions are made
+/// here and dropped by <c>PrivacyRetention</c>.
 /// </summary>
 public sealed class TelemetryMaintenance(
     ITelemetryMaintenanceRepository repository,

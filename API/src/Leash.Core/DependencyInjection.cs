@@ -3,6 +3,7 @@ using Leash.Core.Configuration;
 using Leash.Core.Email;
 using Leash.Core.Payments;
 using Leash.Core.Persistence;
+using Leash.Core.Privacy;
 using Leash.Core.Repositories;
 using Leash.Core.Repositories.Interfaces;
 using Leash.Core.Services;
@@ -152,6 +153,16 @@ public static class DependencyInjection
 
         // ── Privacy rights (GDPR_PLAN.md Phase 4) ────────────────────────
         services.AddSingleton<IPrivacyService, PrivacyService>();
+
+        // ── Retention, deleted-accounts register, restore gate (Phase 5) ─
+        // The register is a database of its own (ConnectionStrings:Register);
+        // outside Development the API refuses to start without one unless
+        // Privacy:Register:Provider=none (RegisterSetup). Leash.Api runs the
+        // retention job every 6 hours and the gate at every start.
+        services.AddDeletionRegister(config, environmentName);
+        services.AddSingleton<IRetentionRepository, RetentionRepository>();
+        services.AddSingleton<IRestoreGate, RestoreGate>();
+        services.AddSingleton<IPrivacyRetention, PrivacyRetention>();
 
         // ── Adoption (M10) ───────────────────────────────────────────────
         // The transfer is the one service that moves a pet between owners.

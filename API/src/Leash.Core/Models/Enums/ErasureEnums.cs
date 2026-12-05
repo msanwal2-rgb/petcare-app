@@ -41,6 +41,19 @@ public static class ErasureSources
 
     /// <summary>An admin, from the console — no window, optionally overriding the blockers with a reason.</summary>
     public const string Admin = "admin";
+
+    /// <summary>
+    /// The retention job (Phase 5): a guest account nobody claimed (D9), or an
+    /// account unused for 3 years and warned 30 days before (D8). Never over a blocker.
+    /// </summary>
+    public const string Retention = "retention";
+
+    /// <summary>
+    /// The restore gate (Phase 5): an account on the deleted-accounts register
+    /// that a restored backup brought back. Replayed whatever it has under way:
+    /// the person already asked, or the rules already decided.
+    /// </summary>
+    public const string Restore = "restore";
 }
 
 /// <summary>When the person wants it done (D1).</summary>

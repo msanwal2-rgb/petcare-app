@@ -222,6 +222,53 @@ public sealed class ErasureService(
         return (await JobDtoAsync(job.Id, ct), null);
     }
 
+    public async Task<SystemErasure> EraseBySystemAsync(
+        string userId, string source, Func<ITransactionScope, Task<bool>>? stillDue = null, CancellationToken ct = default)
+    {
+        if (source is not (ErasureSources.Retention or ErasureSources.Restore))
+            throw new ArgumentOutOfRangeException(nameof(source), source, "Only the retention job and the restore gate erase by themselves");
+
+        var now = Ids.Now();
+        await using var scope = await unitOfWork.BeginAsync(ct);
+
+        var admins = await admin.LockActiveAdminsAsync(scope, ct);
+        var subject = await erasures.LockSubjectAsync(userId, scope, ct);
+        if (subject is null) return new(null, "no such account");
+        if (subject.Status == AccountStatus.Deleted) return new(null, "already deleted");
+        if (admins.Contains(userId) && admins.Count <= 1) return new(null, "the only admin");
+
+        var existing = await erasures.GetOpenJobAsync(userId, scope, forUpdate: true, ct);
+        if (existing is not null)
+        {
+            if (source != ErasureSources.Restore) return new(null, "already being deleted");
+            await erasures.BringForwardAsync(existing.Id, now, scope, ct);
+            await scope.CommitAsync(ct);
+            return new(existing.Id, null);
+        }
+
+        if (stillDue is not null && !await stillDue(scope)) return new(null, "no longer due");
+        if (source == ErasureSources.Retention && (await erasures.FindBlockersAsync(userId, scope, ct)).Count > 0)
+            return new(null, "something is still under way");
+
+        var job = NewJob(userId, source, "system", now, now, subject);
+
+        // Only an account the person used and was warned about hears from us:
+        // a guest never had an account in their eyes, and a restore replays
+        // an erasure the person was already told about.
+        if (source == ErasureSources.Restore || AccountStatus.IsUnclaimed(subject.Status)) job.NotifyEmail = null;
+
+        await RestrictAsync(job, scope, ct);
+        await activity.RecordAsync(new ActivityEntry(
+            ActivityActions.ErasureRequested, ActivityActor.System, "user", userId,
+            source == ErasureSources.Restore
+                ? "An account a restored backup brought back was scheduled for deletion again"
+                : "An account was scheduled for deletion under the retention rules",
+            userId, new { source, jobId = job.Id }), scope, ct);
+
+        await scope.CommitAsync(ct);
+        return new(job.Id, null);
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────
 
     private static ErasureJobEntity NewJob(

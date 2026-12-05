@@ -34,6 +34,7 @@ public sealed class AdminController(
     IAdoptionTransferService adoptions,
     IErasureService erasure,
     IPrivacyService privacy,
+    IPrivacyRetention retention,
     IRateLimitService rateLimits) : ControllerBase
 {
     // ── Overview — any staff ─────────────────────────────────────────────
@@ -190,6 +191,15 @@ public sealed class AdminController(
         var (file, refusal) = await privacy.ExportAsync(Actor(), id, format, ct);
         return refusal is null ? Files.NoStore(this, file!) : Refused(refusal);
     }
+
+    /// <summary>
+    /// GET /admin/retention → the retention rules, the latest runs (counts
+    /// only), the deleted-accounts register's size, and how many erased
+    /// accounts a restored backup brought back (GDPR_PLAN.md Phase 5).
+    /// </summary>
+    [HttpGet("retention")]
+    public async Task<IActionResult> Retention(CancellationToken ct)
+        => Respond(await retention.OverviewAsync(User.RequireUserId(), ct));
 
     // ── Audit and settings — admin ───────────────────────────────────────
 

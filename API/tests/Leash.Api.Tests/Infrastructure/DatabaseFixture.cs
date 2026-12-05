@@ -34,6 +34,22 @@ public sealed class DatabaseFixture : IAsyncLifetime
 
     public NpgsqlDataSource DataSource { get; private set; } = null!;
 
+    /// <summary>
+    /// The deleted-accounts register's database (Phase 5): a database of its
+    /// own, as in production, so the restore drill can restore the main one
+    /// without touching it. <c>LEASH_TEST_REGISTER_DB</c>, or the test
+    /// database's name with <c>_register</c> appended.
+    /// </summary>
+    public string RegisterConnectionString => RegisterFor(ConnectionString);
+
+    public static string RegisterFor(string connectionString)
+    {
+        if (Environment.GetEnvironmentVariable("LEASH_TEST_REGISTER_DB") is { Length: > 0 } explicitly) return explicitly;
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        builder.Database += "_register";
+        return builder.ConnectionString;
+    }
+
     private Respawner _respawner = null!;
     private string _referenceSql = null!;
     private string _devseedSql = null!;
@@ -82,6 +98,22 @@ public sealed class DatabaseFixture : IAsyncLifetime
         DataSource = new NpgsqlDataSourceBuilder(ConnectionString)
             .EnableDynamicJson()
             .Build();
+
+        // The register: created once, emptied on every run and every reset.
+        await using (var admin = new NpgsqlConnection(ConnectionString))
+        {
+            await admin.OpenAsync();
+            var name = new NpgsqlConnectionStringBuilder(RegisterConnectionString).Database!;
+            if (!await admin.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = @name)", new { name }))
+                await admin.ExecuteAsync($"CREATE DATABASE \"{name}\"");
+        }
+
+        await using (var register = new NpgsqlConnection(RegisterConnectionString))
+        {
+            await register.OpenAsync();
+            await register.ExecuteAsync("DROP TABLE IF EXISTS erased_accounts");
+            await register.ExecuteAsync(Leash.Core.Privacy.PostgresDeletionRegister.Schema);
+        }
     }
 
     /// <summary>Back to the seeded state. Called before every test.</summary>
@@ -93,6 +125,14 @@ public sealed class DatabaseFixture : IAsyncLifetime
         await _respawner.ResetAsync(conn);
         await conn.ExecuteAsync(_referenceSql);
         await conn.ExecuteAsync(_devseedSql);
+
+        // The seed brings back accounts an earlier test erased; the register
+        // must forget them too, or the restore gate would refuse to start.
+        // DELETE, not TRUNCATE: the table holds a row or two, and TRUNCATE
+        // makes a new file (and an fsync) on every one of ~1,500 resets.
+        await using var register = new NpgsqlConnection(RegisterConnectionString);
+        await register.OpenAsync();
+        await register.ExecuteAsync("DELETE FROM erased_accounts");
     }
 
     public async Task DisposeAsync()

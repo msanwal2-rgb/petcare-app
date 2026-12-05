@@ -6,7 +6,7 @@ namespace Leash.Api.Jobs;
 /// <summary>
 /// Runs <see cref="IFulfilmentService"/> on an interval (REQUIREMENTS.md S16), and
 /// the payments housekeeping beside it: retrying refunds the provider never
-/// acknowledged, and purging old webhook payloads.
+/// acknowledged. (Old webhook payloads are PrivacyRetentionWorker's since Phase 5.)
 ///
 /// ── Why the interval barely matters ──
 ///
@@ -76,19 +76,14 @@ public sealed class FulfilmentWorker(
 
                 // Payments housekeeping rides on the same tick: it is the same
                 // one-instance, idempotent kind of work. Refunds the provider never
-                // acknowledged are re-sent under their original key, and settled
-                // webhook payloads — email addresses, card last-fours — are dropped
-                // once nobody will replay them.
+                // acknowledged are re-sent under their original key. (Webhook
+                // payloads are the privacy retention job's since Phase 5, so
+                // they go after 30 days in every deployment, G16.)
                 var retried = await services.GetRequiredService<Core.Services.Interfaces.IPaymentLedger>()
                     .RetryUnacknowledgedRefundsAsync(Ids.Now(), TimeSpan.FromMinutes(10), stoppingToken);
-                var purged = await services.GetRequiredService<Core.Payments.IWebhookEventStore>()
-                    .PurgeOldEventsAsync(Ids.Now(), retentionDays: 90, stoppingToken);
 
-                if (retried > 0 || purged > 0)
-                {
-                    log.LogInformation("Payments: retried {Retried} unacknowledged refunds, purged {Purged} webhook events",
-                        retried, purged);
-                }
+                if (retried > 0)
+                    log.LogInformation("Payments: retried {Retried} unacknowledged refunds", retried);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

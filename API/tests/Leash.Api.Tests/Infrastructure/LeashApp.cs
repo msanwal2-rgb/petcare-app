@@ -45,7 +45,12 @@ public sealed class LeashApp : WebApplicationFactory<Program>
     /// <c>Payments:Stripe:WebhookSecret</c>. Unset by default, which is the
     /// state that must refuse every webhook (REQUIREMENTS.md M6).
     /// </param>
-    public LeashApp(string connectionString, string? webhookSecret = null)
+    /// <param name="registerConnectionString">
+    /// The deleted-accounts register (Phase 5). By default the test database's
+    /// own (<see cref="DatabaseFixture.RegisterFor"/>); the restore drill boots
+    /// a restored copy against the original's.
+    /// </param>
+    public LeashApp(string connectionString, string? webhookSecret = null, string? registerConnectionString = null)
     {
         // Set (or cleared) every time: environment variables are process-wide,
         // and a secret left behind by one test would quietly open the webhook
@@ -55,6 +60,8 @@ public sealed class LeashApp : WebApplicationFactory<Program>
         // Set in the constructor, which runs before the host is built — the host
         // is created lazily on first access to Services or CreateClient.
         Environment.SetEnvironmentVariable("ConnectionStrings__Default", connectionString);
+        Environment.SetEnvironmentVariable("ConnectionStrings__Register",
+            registerConnectionString ?? DatabaseFixture.RegisterFor(connectionString));
         Environment.SetEnvironmentVariable("Auth__Secret", TestSecret);
         Environment.SetEnvironmentVariable("App__Origin", TestOrigin);
         Environment.SetEnvironmentVariable("Email__DevMode", "true");
@@ -87,6 +94,10 @@ public sealed class LeashApp : WebApplicationFactory<Program>
         // which takes locks a Respawn truncate between tests would wait on.
         // TelemetryMaintenanceTests drive it directly.
         Environment.SetEnvironmentVariable("Telemetry__Maintenance__Enabled", "false");
+
+        // And the privacy retention job (Phase 5): RetentionTests drive it with
+        // their own clock. The restore gate stays on: every boot is checked.
+        Environment.SetEnvironmentVariable("Privacy__Retention__Enabled", "false");
 
         // The request log still records every call into its queue, but the
         // background writer is off: a test that asserts on api_requests

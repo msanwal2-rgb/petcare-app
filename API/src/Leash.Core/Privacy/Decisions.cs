@@ -29,17 +29,17 @@ public static class Decisions
     public static readonly Decision D4 = new("D4", "A deleted account's messages", "bodies become \"Message deleted\"; the other party keeps the thread", DecidedBy.Client, Open: false);
     public static readonly Decision D5 = new("D5", "A deleted account's reviews", "comment deleted, star rating kept without author", DecidedBy.Client, Open: false);
     public static readonly Decision D6 = new("D6", "Adoption applications", "answers erased 6 months after the decision and at deletion; outcome kept per U7", DecidedBy.Client, Open: false);
-    public static readonly Decision D7 = new("D7", "Activity log retention", "per-category periods (B6) instead of forever", DecidedBy.Client);
-    public static readonly Decision D8 = new("D8", "Inactive accounts", "warning after 3 years without sign-in, erased 30 days later", DecidedBy.Client);
-    public static readonly Decision D9 = new("D9", "Unclaimed guest accounts", "erased 90 days after their last booking or visit ends", DecidedBy.Client);
-    public static readonly Decision D10 = new("D10", "Notifications", "deleted after 12 months", DecidedBy.Client);
+    public static readonly Decision D7 = new("D7", "Activity log retention", "per-category periods (B6) instead of forever", DecidedBy.Client, Open: false);
+    public static readonly Decision D8 = new("D8", "Inactive accounts", "warning after 3 years without sign-in, erased 30 days later", DecidedBy.Client, Open: false);
+    public static readonly Decision D9 = new("D9", "Unclaimed guest accounts", "erased 90 days after their last booking or visit ends", DecidedBy.Client, Open: false);
+    public static readonly Decision D10 = new("D10", "Notifications", "deleted after 12 months", DecidedBy.Client, Open: false);
     public static readonly Decision D11 = new("D11", "Export format", "access: HTML + JSON; portability: JSON", DecidedBy.Client);
     public static readonly Decision D12 = new("D12", "Processors and regions", "all in the EU/EEA where available", DecidedBy.Client);
     public static readonly Decision D13 = new("D13", "Marketing email", "none for now", DecidedBy.Client);
-    public static readonly Decision D14 = new("D14", "Backups", "encrypted, EU/EEA, 35 days, deletions replayed on restore", DecidedBy.Client);
+    public static readonly Decision D14 = new("D14", "Backups", "encrypted, EU/EEA, 35 days, deletions replayed on restore", DecidedBy.Client, Open: false);
     public static readonly Decision D15 = new("D15", "Privacy request records", "kept 3 years after closing", DecidedBy.Lawyer);
     public static readonly Decision D16 = new("D16", "Minimum age", "18, confirmed by a checkbox", DecidedBy.Lawyer);
-    public static readonly Decision D17 = new("D17", "Owner coordinates", "rounded to about 1 km", DecidedBy.Client);
+    public static readonly Decision D17 = new("D17", "Owner coordinates", "rounded to about 1 km", DecidedBy.Client, Open: false);
 
     // B6 — log retention [Client + Lawyer]
     public static readonly Decision B6 = new("B6", "Retention by log category", "security 12 months, activity 24 months, admin 6 years, requests 30 days, errors 90 days, webhooks 30 days", DecidedBy.Client);

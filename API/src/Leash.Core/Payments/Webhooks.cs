@@ -85,13 +85,6 @@ public interface IWebhookEventStore
 
     /// <summary>Settled, in the sense that there is nothing to do. Distinct from failed so the two can be told apart.</summary>
     Task MarkSkippedAsync(string id, string reason, CancellationToken ct = default);
-
-    /// <summary>
-    /// Drop old processed and skipped events: they carry email addresses and
-    /// card last-fours, and nobody will replay them. Failed ones are kept —
-    /// they are the ones somebody may still need.
-    /// </summary>
-    Task<int> PurgeOldEventsAsync(DateTimeOffset now, int retentionDays = 90, CancellationToken ct = default);
 }
 
 public sealed class WebhookEventStore(IWebhookEventRepository events) : IWebhookEventStore
@@ -134,9 +127,6 @@ public sealed class WebhookEventStore(IWebhookEventRepository events) : IWebhook
 
     public Task MarkSkippedAsync(string id, string reason, CancellationToken ct = default)
         => events.SetOutcomeAsync(id, "skipped", reason, Ids.Now(), ct);
-
-    public Task<int> PurgeOldEventsAsync(DateTimeOffset now, int retentionDays = 90, CancellationToken ct = default)
-        => events.PurgeSettledAsync(now.AddDays(-retentionDays), ct);
 }
 
 /// <summary>Why an event produced no change. Every one of these is a 200.</summary>

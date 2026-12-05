@@ -573,4 +573,31 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
         await conn.ExecuteAsync(new CommandDefinition(
             """UPDATE erasure_jobs SET "notifyEmail" = NULL WHERE id = @jobId""", new { jobId }, cancellationToken: ct));
     }
+
+    public async Task<bool> HasFinanceRecordsAsync(string userId, CancellationToken ct = default)
+    {
+        await using var conn = await db.OpenConnectionAsync(ct);
+        return await conn.ExecuteScalarAsync<bool>(new CommandDefinition(
+            """
+            SELECT EXISTS (SELECT 1 FROM orders WHERE "userId" = @userId)
+                OR EXISTS (SELECT 1 FROM payments WHERE "userId" = @userId)
+                OR EXISTS (SELECT 1 FROM subscriptions WHERE "userId" = @userId)
+            """, new { userId }, cancellationToken: ct));
+    }
+
+    public async Task<IReadOnlyList<string>> FindReturnedAsync(IReadOnlyList<string> userIds, CancellationToken ct = default)
+    {
+        if (userIds.Count == 0) return [];
+        await using var conn = await db.OpenConnectionAsync(ct);
+        var ids = await conn.QueryAsync<string>(new CommandDefinition(
+            """
+            SELECT u.id FROM users u
+            WHERE u.id = ANY(@userIds) AND u.status <> @deleted
+              AND NOT EXISTS (SELECT 1 FROM erasure_jobs j WHERE j."userId" = u.id AND j.status = ANY(@open))
+            ORDER BY u.id
+            """,
+            new { userIds = userIds.ToArray(), deleted = AccountStatus.Deleted, open = ErasureJobStatuses.Open },
+            cancellationToken: ct));
+        return ids.AsList();
+    }
 }

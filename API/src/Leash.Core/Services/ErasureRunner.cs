@@ -28,6 +28,7 @@ namespace Leash.Core.Services;
 /// </summary>
 public sealed class ErasureRunner(
     IErasureRepository erasures,
+    IDeletionRegister register,
     ISubscriptionProvider subscriptions,
     IMailer mailer,
     IActivityLog activity,
@@ -82,6 +83,16 @@ public sealed class ErasureRunner(
                         } while (changed == ErasurePlan.BatchSize);
                         break;
 
+                    case ErasureStepKind.Register:
+                        // Outside the main database, before anything in it is
+                        // erased. The provider reference rides along only while
+                        // the provider has still to forget the customer.
+                        await register.RecordAsync(new ErasedAccount(
+                            job.UserId, Ids.Now(), job.Id,
+                            await erasures.GetProviderCustomerAsync(job.UserId, ct),
+                            await erasures.HasFinanceRecordsAsync(job.UserId, ct)), ct);
+                        break;
+
                     case ErasureStepKind.Verify:
                         if (await VerifyAsync(job, ct) is { } left)
                         {
@@ -98,6 +109,7 @@ public sealed class ErasureRunner(
                             await subscriptions.DeleteCustomerAsync(customer, ct);
                             await erasures.ClearProviderCustomerAsync(job.UserId, ct);
                         }
+                        await register.ClearProviderRefAsync(job.UserId, ct);
                         break;
 
                     case ErasureStepKind.External when step.Name == ErasurePlan.ConfirmationEmail:
@@ -186,7 +198,9 @@ public sealed class ErasureRunner(
     {
         var (html, text) = MailTemplates.Notice(
             "Your Leash account has been deleted",
-            "As you asked, your Leash account and the personal data in it have been deleted.",
+            job.Source == ErasureSources.Retention
+                ? "As we wrote 30 days ago, your Leash account had not been used for 3 years, so it and the personal data in it have now been deleted."
+                : "As you asked, your Leash account and the personal data in it have been deleted.",
             "A few records are kept because the law requires it — invoices and payment records, for the period " +
             "tax law sets — and are seen only by our finance team. Messages you sent read \"Message deleted\", and " +
             "your star ratings stay in providers' averages without your name.",

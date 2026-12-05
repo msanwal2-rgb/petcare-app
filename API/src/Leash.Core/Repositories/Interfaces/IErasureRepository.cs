@@ -80,6 +80,15 @@ public interface IErasureRepository
     Task ClearProviderCustomerAsync(string userId, CancellationToken ct = default);
 
     Task ClearNotifyEmailAsync(string jobId, CancellationToken ct = default);
+
+    /// <summary>Orders, payments or a membership Leash keeps after the erasure (D3): the register entry is then held.</summary>
+    Task<bool> HasFinanceRecordsAsync(string userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// The restore gate's question: of these ids, which are accounts that are
+    /// not deleted and have no erasure under way? Those came back with a restore.
+    /// </summary>
+    Task<IReadOnlyList<string>> FindReturnedAsync(IReadOnlyList<string> userIds, CancellationToken ct = default);
 }
 
 /// <summary>Another worker took the job (this one's lease ran out). The runner stops; the holder carries on.</summary>

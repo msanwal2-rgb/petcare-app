@@ -11,6 +11,13 @@ public enum ErasureStepKind
 
     /// <summary>Checks that every earlier step left nothing behind. A failure fails the job.</summary>
     Verify,
+
+    /// <summary>
+    /// Writes the account to the deleted-accounts register (Phase 5), outside
+    /// the main database. Retried like a Database step: an unreachable register
+    /// stops the job before anything is erased, never after.
+    /// </summary>
+    Register,
 }
 
 /// <summary>
@@ -27,7 +34,9 @@ public sealed record ErasureStep(string Name, ErasureStepKind Kind, string What,
 /// runner does them. The SQL of each Database step is in
 /// <c>ErasureRepository</c>, keyed by <see cref="ErasureStep.Name"/>.
 ///
-/// <para>The order matters in three places. Words the person typed are removed
+/// <para>The order matters in four places. The account goes on the
+/// deleted-accounts register before anything is erased, so no restore can
+/// bring back a half-erased person unnoticed. Words the person typed are removed
 /// from shared logs <b>before</b> the rows that tell us those words (their
 /// pets) are deleted. The <c>users</c> row is scrubbed after everything that
 /// finds rows through it. And the payment provider is asked to forget the
@@ -43,12 +52,17 @@ public static class ErasurePlan
     /// <summary>Rows per transaction. Small enough that no lock is held for long on a person with years of history.</summary>
     public const int BatchSize = 1000;
 
+    public const string DeletionRegister = "deletion-register";
     public const string StripeCustomer = "stripe-customer";
     public const string Verify = "verify";
     public const string ConfirmationEmail = "confirmation-email";
 
     public static readonly IReadOnlyList<ErasureStep> Steps =
     [
+        // First: once anything is erased, a restored backup must know to erase it again.
+        new(DeletionRegister, ErasureStepKind.Register,
+            "The account's id goes on the deleted-accounts register, outside the main database, so a restored backup cannot bring it back",
+            []),
         Db("activity-literals",
             "Pet names in the activity log replaced with \"a pet\" on every row the person is in",
             "activity_events.summary"),

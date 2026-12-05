@@ -51,7 +51,7 @@ public static partial class PersonalDataMap
     [
         // ── Monitoring ──────────────────────────────────────────────────
         new TableRules("activity_events", K.SharedOperational, "Monitoring", [P.P13, P.P11], Everyone,
-                X.Access, E.Keep, "forever today (owner, 2026-11-28); B6 proposes 12 months for security events and 24 for the rest (D7)",
+                X.Access, E.Keep, "security events (the auth category) 12 months, the rest 24 months, a month's partition dropped at a time (D7, B6); deleted by the retention job (Phase 5)",
                 dependsOn: [D.D7, D.B6])
             .C("id", S.Id)
             .C("occurredAt", S.Time)
@@ -66,12 +66,12 @@ public static partial class PersonalDataMap
                 note: "A template; names are filled in when read, so an erased account reads \"Deleted account\". User-entered words (a pet's name) go in only through ActivityText.Literal; erasure rewrites those rows without them (G8, Phase 3)")
             .C("metadata", S.Json, erasure: E.Keep, may: M.Nothing,
                 note: "Ids, prices, dates, statuses and field names only; no call site puts typed words here, and staff notes and reasons stay in the audit log (checked in Phase 3)")
-            .C("ip", S.Value, erasure: E.Scrub, note: "Cleared at account deletion today; B6 proposes clearing at 90 days")
+            .C("ip", S.Value, erasure: E.Scrub, retention: "90 days (B6), then cleared by the retention job", note: "Also cleared at account deletion")
             .C("source", S.Enum)
             .C("requestId", S.Id, note: "Links to api_requests for 30 days"),
 
         new TableRules("admin_audit_log", K.SharedOperational, "Admin", [P.P13], [Sub.Staff, Sub.Owner, Sub.Caretaker, Sub.Vet, Sub.Shelter],
-                X.None, E.Keep, "forever today; B6 proposes 6 years (lawyer)", dependsOn: [D.B6])
+                X.None, E.Keep, "6 years (B6, the lawyer to confirm); deleted by the retention job (Phase 5)", dependsOn: [D.B6])
             .C("id", S.Id)
             .C("actorUserId", S.Id, subjects: [Sub.Staff])
             .C("action", S.Enum)
@@ -170,7 +170,7 @@ public static partial class PersonalDataMap
             .C("roles", S.Enum, erasure: E.Keep)
             .C("addressCity", S.Value, purposes: [P.P1, P.P15])
             .C("addressState", S.Value, purposes: [P.P1, P.P15])
-            .C("lat", S.Number, purposes: [P.P15], dependsOn: [D.D17], note: "D17 proposes rounding to about 1 km")
+            .C("lat", S.Number, purposes: [P.P15], dependsOn: [D.D17], note: "Kept to two decimal places, about 1 km: the API rounds every value, 012_retention.sql rounded the stored ones (D17, Phase 5)")
             .C("lng", S.Number, purposes: [P.P15], dependsOn: [D.D17])
             .C("verified", S.Flag, erasure: E.Keep)
             .C("createdAt", S.Time, erasure: E.Keep)
@@ -192,10 +192,12 @@ public static partial class PersonalDataMap
             .C("restrictedAt", S.Time, export: X.Access, erasure: E.Keep, purposes: [P.P16],
                 note: "Art. 18: set when staff accept a restriction request; the account is then left out of the business overview (P14) until it is lifted")
             .C("objectedTo", S.Enum, export: X.Access, erasure: E.Keep, purposes: [P.P16],
-                note: "Art. 21: the purposes an objection was upheld for; the account is left out of them"),
+                note: "Art. 21: the purposes an objection was upheld for; the account is left out of them")
+            .C("inactivityWarnedAt", S.Time, export: X.Access, erasure: E.Keep, purposes: [P.P1], dependsOn: [D.D8],
+                note: "When an account unused for 3 years was told it would be deleted in 30 days (D8, Phase 5); signing in after it keeps the account"),
 
         new TableRules("refresh_tokens", K.AccountOwner, "Identity", [P.P1, P.P11], Everyone,
-                X.None, E.Delete, "until expiry — but expired rows are never deleted today (G9)", dependsOn: [D.B6])
+                X.None, E.Delete, "until 7 days after expiry, then deleted by the retention job (G9, Phase 5)", dependsOn: [D.B6])
             .C("id", S.Id)
             .C("userId", S.Id)
             .C("tokenHash", S.Secret, @class: DC.Credential)
@@ -206,7 +208,7 @@ public static partial class PersonalDataMap
             .C("userAgent", S.Value),
 
         new TableRules("verification_tokens", K.AccountOwner, "Identity", [P.P1], [Sub.Owner, Sub.Guest, Sub.Caretaker, Sub.Vet, Sub.Shelter],
-                X.None, E.Delete, "until used or expired — expired rows are never deleted today (G9)")
+                X.None, E.Delete, "until used or expired; expired ones deleted by the retention job (G9, Phase 5)")
             .C("id", S.Id)
             .C("identifier", S.Id, note: "The account's id (the link goes to the account's email address)")
             .C("tokenHash", S.Secret, @class: DC.Credential)
@@ -440,7 +442,7 @@ public static partial class PersonalDataMap
             .C("updatedAt", S.Time),
 
         new TableRules("adoption_applications", K.OthersRights, "Adoption", [P.P7], [Sub.Applicant, Sub.Shelter],
-                X.AccessAndPortability, E.Keep, "answers: 6 months after the decision and at account deletion (D6); outcome kept for the shelter (U7)",
+                X.AccessAndPortability, E.Keep, "answers: blanked by the retention job 6 months after the decision, and at account deletion (D6); outcome kept for the shelter (U7)",
                 dependsOn: [D.D6, D.U7, D.B1Shelters])
             .C("id", S.Id)
             .C("listingId", S.Id)
@@ -582,7 +584,7 @@ public static partial class PersonalDataMap
             .C("updatedAt", S.Time),
 
         new TableRules("webhook_events", K.LegalFinancial, "Payments", [P.P6], [Sub.Owner],
-                X.None, E.ExpireOnly, "90 days, and only where the fulfilment job runs (G16); B6 proposes 30 days in every deployment",
+                X.None, E.ExpireOnly, "30 days, in every deployment: deleted by the retention job (B6, G16; Phase 5)",
                 dependsOn: [D.B6], processor: "Stripe")
             .C("id", S.Id)
             .C("provider", S.Enum)
@@ -599,7 +601,7 @@ public static partial class PersonalDataMap
 
         // ── Notifications ───────────────────────────────────────────────
         new TableRules("notifications", K.AccountOwner, "Notifications", [P.P10], Everyone,
-                X.Access, E.Delete, "forever today (G9); D10 proposes 12 months", dependsOn: [D.D10])
+                X.Access, E.Delete, "12 months, then deleted by the retention job (D10, G9; Phase 5)", dependsOn: [D.D10])
             .C("id", S.Id)
             .C("userId", S.Id)
             .C("kind", S.Enum)
@@ -625,7 +627,7 @@ public static partial class PersonalDataMap
 
         // ── Privacy (GDPR_PLAN.md Phase 3) ──────────────────────────────
         new TableRules("erasure_jobs", K.SharedOperational, "Privacy", [P.P16], [Sub.Owner, Sub.Guest, Sub.Caretaker, Sub.Vet, Sub.Shelter, Sub.Staff],
-                X.Access, E.Keep, "kept as the record that an erasure was asked for and done (Art. 5(2)); B6 to set a period, proposed as for the audit log",
+                X.Access, E.Keep, "the record that an erasure was asked for and done (Art. 5(2)): 6 years after it finished, as the audit log (B6); deleted by the retention job (Phase 5)",
                 dependsOn: [D.B6])
             .C("id", S.Id)
             .C("userId", S.Id, note: "Points at the scrubbed users row once the job is done")
@@ -656,7 +658,7 @@ public static partial class PersonalDataMap
             .C("doneAt", S.Time),
 
         new TableRules("privacy_requests", K.SharedOperational, "Privacy", [P.P16], [Sub.Owner, Sub.Guest, Sub.Caretaker, Sub.Vet, Sub.Shelter, Sub.Applicant, Sub.Visitor, Sub.Staff],
-                X.Access, E.Keep, "3 years after the request is answered, to show how it was answered (D15); Phase 5 deletes them",
+                X.Access, E.Keep, "3 years after the request is answered, to show how it was answered (D15); deleted by the retention job (Phase 5)",
                 dependsOn: [D.D15])
             .C("id", S.Id)
             .C("userId", S.Id, note: "Empty for someone without an account; points at the scrubbed users row after an erasure")
@@ -729,6 +731,15 @@ public static partial class PersonalDataMap
             .C("value", S.Json, may: M.Nothing, note: "Rate-limit settings")
             .C("updatedAt", S.Time)
             .C("updatedBy", S.Id, @class: DC.Personal, erasure: E.Keep, purposes: [P.P13], subjects: [Sub.Staff]),
+
+        new TableRules("retention_runs", K.NotApplicable, "Privacy", [P.Operations], [],
+                X.None, E.NotApplicable, "12 months, deleted by the retention job itself", @class: DC.NotPersonal)
+            .C("id", S.Id)
+            .C("startedAt", S.Time)
+            .C("finishedAt", S.Time)
+            .C("status", S.Enum)
+            .C("counts", S.Json, may: M.Nothing, note: "Rule names and how many rows each changed")
+            .C("error", S.Value, structuredBecause: "Rule names and an error type or SQLSTATE; never an error's message"),
 
         new TableRules("schema_version", K.NotApplicable, "Platform", [P.Operations], [],
                 X.None, E.NotApplicable, "for the life of the database", @class: DC.NotPersonal)

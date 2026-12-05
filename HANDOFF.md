@@ -1,10 +1,73 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, and on **2026-12-04** when Phase 4 was done (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, and on **2026-12-05** when Phase 5 was done (§0).
 
 ---
 
-## 0. The 2026-12-03/04 sessions — GDPR Phases 0, 1, 3 and 4 — read this first
+## 0. The 2026-12-03/04/05 sessions — GDPR Phases 0, 1 and 3–5 — read this first
+
+### Phase 5 — retention, the deleted-accounts register, the restore gate (done)
+
+Phase 5 is the commit after Phase 4's, on the same `gdpr` branch. The owner
+approved **D7** (the activity log gets periods instead of "forever") and
+chose the recommended answers for D8–D10, D14 and D17. **U1** (the
+production host, database, backups and region) is not chosen; everything
+was built to work on any host, and only the staging restore drill waits.
+
+**What changed:** `PrivacyRetention` (run by `PrivacyRetentionWorker` every
+6 hours) applies 16 rules (`RetentionRules`), including erasing unclaimed
+guests (D9) and accounts unused for 3 years after a warning (D8) through
+the Phase 3 job. Every erasure now writes the account's id first to a
+**deleted-accounts register** in a database of its own (`IDeletionRegister`,
+`ConnectionStrings:Register`). At start the **restore gate**
+(`RestoreGateCheck`) refuses to boot if an erased account is back, and
+`dotnet Leash.Api.dll --reconcile-restore` erases it again. Admin →
+Retention shows it all. `012_retention.sql`. GDPR_PLAN.md Phase 5 has the
+full list and the departures. **1490 tests** now (+16 net:
+`RetentionTests.cs`, `RestoreDrillTests.cs`; the fulfilment job's two
+webhook-purge tests went with the purge).
+
+**On a new PC or a fresh database:** `createdb petapp_register` (owner
+`leash`) — `appsettings.Development.json` points at it. Without it the API
+still starts in Development (no register), but the gate and the register
+step do nothing. The test fixture creates `petapp_test_register` itself.
+
+**Before the next review-server deploy (owner):** run
+`db/changes/012_retention.sql` on `leash_review` (after `011`), and add a
+register to `appsettings.Production.json` — `ConnectionStrings:Register`
+to a database of its own, or `"Privacy": { "Register": { "Provider":
+"none" } }` — **or the API will not start** (deploy/README.md).
+
+**Traps from Phase 5:**
+
+- **The register is a different database on purpose.** Never point
+  `ConnectionStrings:Register` at the main one (`RegisterSetup.Choose`
+  refuses): a restore of the main database would roll the register back
+  with it, which is the thing it exists to prevent.
+- **`ErasurePlan`'s first step is now `deletion-register`.** Tests that
+  count or index the steps start at it; a new step goes after it.
+- **The restore drill needs `pg_dump` and `pg_restore`**: `LEASH_PG_BIN`,
+  the `PATH`, or the newest `C:\Program Files\PostgreSQL\*\bin`. It
+  creates and drops a scratch database, so the test login needs
+  `CREATEDB`.
+- **`LeashApp` sets process-wide environment variables** (connection
+  strings, `Privacy__Retention__Enabled=false`). A test that boots the API
+  on another database must set them back afterwards, as the drill does.
+- **The retention worker is off in the integration tests**; tests call
+  `IPrivacyRetention.RunAsync(now)` with a chosen clock instead.
+- **A new table with personal data needs a retention rule or a reason it
+  has none** — the map's retention text is what the admin page and
+  `docs/personal-data.md` show. A new rule goes in `RetentionRules.All`, in
+  `PrivacyRetention.RunAsync`, and in `RetentionTests` on both sides of
+  its cut-off.
+- **The dev seed still has 4-decimal coordinates**: only rows written
+  through `UserRepository` and rows `012` touched are rounded. Seeding a
+  fresh database leaves the seed's values until the person saves their
+  profile.
+- **To run a subset while the full suite runs**, `LEASH_TEST_DB` still
+  works; the register follows it (`<db>_register`, or
+  `LEASH_TEST_REGISTER_DB`).
+
 
 ### Phase 4 — the privacy rights workflow (done)
 

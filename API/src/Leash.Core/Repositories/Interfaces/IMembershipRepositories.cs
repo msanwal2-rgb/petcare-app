@@ -63,6 +63,4 @@ public interface IWebhookEventRepository
     Task<int?> TryReclaimAsync(string id, WebhookEventEntity seen, DateTimeOffset now, CancellationToken ct = default);
 
     Task SetOutcomeAsync(string id, string status, string error, DateTimeOffset? processedAt, CancellationToken ct = default);
-
-    Task<int> PurgeSettledAsync(DateTimeOffset receivedBefore, CancellationToken ct = default);
 }

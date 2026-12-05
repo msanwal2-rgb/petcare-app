@@ -35,7 +35,7 @@ export type ErasureJobStatus =
 export interface ErasureJob {
   id: string;
   userId: string;
-  source: "self" | "admin";
+  source: "self" | "admin" | "retention" | "restore";
   status: ErasureJobStatus;
   requestedAt: string;
   dueAt: string;
@@ -87,4 +87,12 @@ export const ERASURE_STATUS_LABELS: Record<ErasureJobStatus, string> = {
   completed: "Completed",
   cancelled: "Cancelled",
   failed: "Failed — needs attention",
+};
+
+/** Who asked for the deletion, as the console says it. */
+export const ERASURE_SOURCE_LABELS: Record<ErasureJob["source"], string> = {
+  self: "The person",
+  admin: "Staff",
+  retention: "The retention rules (unused or unclaimed account)",
+  restore: "Replayed after a backup was restored",
 };

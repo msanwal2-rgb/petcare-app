@@ -2,7 +2,7 @@
 
 Where the build is, and what to pick up next.
 
-Last updated: **2026-12-04**, GDPR Phase 4 done — the privacy rights: "Your data" (a copy and a portable file, built at download and never stored), email change with a confirm link, and the staff privacy register with deadlines, restriction and objection (§3-GDPR); Phase 3 (erasure), Phases 0 (the personal data map) and 1 (third-party leaks) before it, and the admin monitoring dashboard (§3-MON) before that. **Every module in the plan is built**; the GDPR work (`GDPR_PLAN.md`, Phases 2 and 5–7) and deploying remain — see §4 and `NEXT_PROMPT.md`.
+Last updated: **2026-12-05**, GDPR Phase 5 done — retention: a job that keeps every kind of personal data only for its period (the activity log no longer forever, D7), unclaimed guests and unused accounts erased, and a deleted-accounts register that stops a restored backup bringing an erased person back (§3-GDPR). Phase 4 before it — the privacy rights: "Your data" (a copy and a portable file, built at download and never stored), email change with a confirm link, and the staff privacy register with deadlines, restriction and objection (§3-GDPR); Phase 3 (erasure), Phases 0 (the personal data map) and 1 (third-party leaks) before it, and the admin monitoring dashboard (§3-MON) before that. **Every module in the plan is built**; the GDPR work (`GDPR_PLAN.md`, Phases 2, 6 and 7) and deploying remain — see §4 and `NEXT_PROMPT.md`.
 
 - `REQUIREMENTS.md` — what to build
 - `BUILD_PLAN.md` — when, and the decisions
@@ -249,7 +249,7 @@ Shell, design system (`components/ui/`), session store, API client layer and the
 route guard are all in place. `web/src/types/index.ts` is the reference
 project's file, copied, with `PublicConfig.googleEnabled` added.
 
-### Tests — 1474 passing
+### Tests — 1490 passing
 
 | File | Covers |
 |---|---|
@@ -265,6 +265,9 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 | `ThirdPartyLeakTests` | GDPR Phase 1 (§3-GDPR): **the image rule** — our `/photos/<name>.jpg` or empty accepted, 16 other forms refused (other hosts, `//host`, `data:`, `javascript:`, query strings, traversal, thumbs, other types); server-chosen avatars and pet photos are ours; **every photo the app names exists** under `web/public/photos` (thumbs for the picker); **no third-party font or image host** left in the web app, the seed or the API; Stripe imported only from `/pure`; fonts bundled, not linked. Over HTTP: a foreign pet photo refused on create and edit, a foreign avatar refused, ours accepted. In the database: every seeded picture is ours, and **`009_own_images.sql` brings a pre-Phase-1 database into line** (Unsplash → our copy, Google picture → the default headshot by the same hash, typed link → the species photo, snapshots follow the pet). The mailer: Development without a key logs, a key sends, **outside Development no key refuses to start** unless `Email:Provider=none`, a misnamed provider refuses, and the stand-in **never logs the body or its link** |
 | `ErasureTests` | GDPR Phase 3 (§3-GDPR): **the everything account** — one person who is owner, caretaker, vet, shelter and applicant at once, with a row in every location — erased and asserted table by table (deleted, scrubbed, blanked, kept), the confirmation email and the `user.erased` row; the other parties' views (the caretaker's list and thread, hidden profiles); **restricted at once** with a window (signed out, hidden, no new bookings, untouched until due); the emailed cancel link (single use, too late once started); the worker erasing when due; **resume after a worker dies mid-step**, a lost lease changing nothing; **every step run twice finds nothing**; **a Stripe or mail outage stays `pending_external`**, then completes; **verification fails a job whose steps lie**, naming places not data; **70,000 activity rows** in bounded batches; wrong password, the recent-sign-in rule, blockers, the admin override with its audited reason, bringing a scheduled job forward, staff cancel; G3 summaries and `010` rewriting old rows. Over HTTP: 202 and the session ended, 403/400/409/401, the anonymous cancel, the console. **Plan coverage**: every rule erasure changes has a step, steps cover only mapped places, every database step has SQL, and every activity line quoting typed words has a version without them |
 | `PrivacyTests` | GDPR Phase 4 (§3-GDPR), on the everything account: **the copy** has every section the person has rows in, each row exactly the map's columns, with purposes and retention; **nothing of anyone else's** (no password hash or token, no other person's name, address or IP, not the owner's note on a booking they took; activity reads "Another person…"); **the portable file** only provided sections and portable columns; the HTML loads nothing. Re-authentication (password, or a recent sign-in), the 7-day window, a new download replacing the old, someone else's download not found. Requests staff answer: one open of a kind, withdraw. **The register**: open first, most overdue at the top, counts; the due date from receipt; **one extension with a reason**, emailed; identity before completing; each right's effect (restriction set and lifted, objection upheld for a purpose, refusal with a reason, a copy for someone who wrote in, staff download audited); **an erasure request through the Phase 3 job**, blockers until a reason; the `privacy` role and the audit of every view. **Email change**: the link, a replaced link, cancel, an address taken meanwhile, the old address told without the new one. Over HTTP: 201/202/400/403/404/409/410, `no-store`, the attachment, the anonymous confirm, the console |
+| `RetentionTests` | GDPR Phase 5 (§3-GDPR): **every rule on both sides of its cut-off**, and a second run straight after changing nothing; every rule reports a count and the run row holds no person; a second instance skips while the first holds the lock; security activity 12 months, the rest 24, IPs 90 days; **whole month partitions dropped** once all of the month is past; audit rows and finished erasures 6 years, answered privacy requests 3; tokens at expiry (refresh + 7 days), notifications 12 months with their queued email; adoption answers blanked 6 months after the decision, the outcome kept; webhook payloads 30 days whatever their status; **unclaimed guests erased through the erasure job** 90 days after their last booking; **an unused account warned at 3 years and erased 30 days later**, not warned twice, spared if it signs in, its email saying why; staff, accounts with something under way and an app still refreshing its token left alone; the register written by the first erasure step with the provider reference until the provider forgets; register expiry, finance ids kept as the id; **the gate finding an account a restore brought back and erasing it again**; the register settings outside Development; coordinates to about a kilometre |
+| `RetentionEndpointTests` | `GET /admin/retention`: the privacy role sees the rules, the runs and the register; an owner 403 |
+| `RestoreDrillTests` | **The restore drill with the real tools**: `pg_dump`, erase an account, `pg_restore` into a scratch database, the API refuses to start (and names `--reconcile-restore`), the reconcile erases it again, then the API starts. Needs `pg_dump`/`pg_restore` (`LEASH_PG_BIN`, `PATH`, or Program Files) |
 | `ExportPlanCoverageTests` | Every column the map exports is returned by some `ExportPlan` section; sections name real exportable columns and never a credential; a portable file has only portable columns of provided sections |
 | `WebSecurityPolicyTests` | The frontend's Content-Security-Policy in `web/public/web.config`: each directive exactly (scripts `'self'` + Stripe, styles `'self'` + inline, images `'self'` `data:` `blob:` + Stripe, fonts `'self'`, frames Stripe, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`), and no directive for loaded resources allows any host |
 | `ErrorMonitoringTests` | The Errors tab's service: admin only (customer and support/finance refused) for list, detail and status; the list last seen first and filtered by status, origin, text and window; paging without gaps; a problem's occurrences newest first and paged, users hit, the user joined; unknown → not found; resolve / reopen / ignore stamped and **audited in the same transaction** with actor and IP; the same status again changing and auditing nothing |
@@ -315,7 +318,7 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 
 ---
 
-## 3-GDPR. GDPR (client, plan 2026-11-28) — Phases 0, 1, 3 and 4 done
+## 3-GDPR. GDPR (client, plan 2026-11-28) — Phases 0, 1, 3, 4 and 5 done
 
 The brief is **`GDPR_PLAN.md`**: where things stand (Part A, gaps G1–G22),
 the decisions the client, lawyer and accountant must make (Part B), the
@@ -329,7 +332,7 @@ checklist (Part F). All GDPR work is on **one branch, `gdpr`** (one commit per p
 | 2 | Notices, acceptances and consents | next — needs the lawyer's draft notice and terms (drafts are enough to build) |
 | **3** | Erasure, resumable and verified — self-service and admin deletion, the 7-day window, blockers, a leased batched job, verification, G3 | ✅ **2026-12-03** (D3, B1, U6, U7 on the recommended answers, still open) |
 | **4** | Privacy rights workflow — "Your data" (copy, portable file, requests), email change, the privacy register with deadlines, restriction and objection | ✅ **2026-12-04** (Art. 15(4) limits and identity checks on the recommended answers, still open) |
-| 5 | Retention, backups, deletion tombstones | after 3; needs U1 |
+| **5** | Retention, minimization, the deleted-accounts register and the restore gate | ✅ **2026-12-05** (D7 approved; D8–D10, D14, D17 on the recommended answers; the staging restore drill waits on U1) |
 | 6 | Security, transfers, breach readiness | needs U1–U5, U8, U9 |
 | 7 | Walk, load test, sign-off | last |
 
@@ -478,6 +481,43 @@ and departures: `GDPR_PLAN.md` Phase 4.
   answered, the email changed by the link, a restriction recorded,
   applied and lifted, the person seeing both answers. All in headless
   Edge on `petapp_dev`.
+
+### Phase 5 — what landed
+
+Nothing is kept longer than its rule says, and a restored backup cannot
+bring an erased person back. Details and departures: `GDPR_PLAN.md`
+Phase 5.
+
+- **The retention job** (`PrivacyRetention`, every 6 hours): 16 rules, each
+  tied to its decision — the activity log (security 12 months, the rest 24
+  with whole month partitions dropped, IPs 90 days; **D7, approved
+  2026-12-05, replaces "forever"**), the audit log and finished erasures 6
+  years, answered privacy requests 3, tokens at expiry, notifications 12
+  months, adoption answers 6 months after the decision, webhook payloads
+  30 days (the fulfilment job's 90-day purge is gone). One lock, batches
+  of 5,000, every run recorded with counts only. Periods are settings
+  (`Privacy:Retention:*`).
+- **Accounts**: unclaimed guests erased 90 days after their last booking
+  (D9 — closes the "guests stay forever" item in §4); accounts unused for
+  3 years warned by email, then erased 30 days later unless they sign in
+  (D8). Both through the Phase 3 job; staff and accounts with something
+  under way are left alone.
+- **The deleted-accounts register**: a separate database
+  (`ConnectionStrings:Register`, `db/register.sql`) listing the ids of
+  erased accounts, written first by every erasure. **Outside Development
+  the API will not start without one** unless
+  `Privacy:Register:Provider=none` is set deliberately.
+- **The restore gate**: at every start the API compares the database with
+  the register. If an erased account is back, it refuses to start until
+  `dotnet Leash.Api.dll --reconcile-restore` replays the erasure. Runbook:
+  `deploy/README.md`, "Restoring a backup". Drilled with real `pg_dump`
+  and `pg_restore` in the test suite; **the staging drill waits on U1**.
+- **D17**: owner coordinates stored to 2 decimals (about 1 km).
+- **Admin → Retention** (staff role `privacy`): the last run and what each
+  rule changed, the register, and an alert if erased accounts are back.
+- **`012_retention.sql`**: `retention_runs`, `users."inactivityWarnedAt"`,
+  four cut-off indexes, coordinates rounded. **Apply it to `leash_review`**
+  (deploy/README.md). Applied to `petapp_dev`; `petapp_register` created.
 
 ---
 
@@ -1627,14 +1667,14 @@ because §4 requires the set ported in full, together, and reviewed once.
 | | **Dashboards read the first 100** bookings, appointments and orders (the API's page maximum), newest first, and split them client-side as the reference did with unpaginated arrays. Fine at demo scale; a user with more than 100 bookings would not see the oldest in "Past". **Since §3-D the cards, the calendar and the upcoming list no longer depend on this** — they are counted and windowed by the API; only the request/schedule/past lists still read the hundred |
 | | **The dev seed's bookings and appointments are all in June–July 2026**, so on `petapp_dev` today every "Upcoming" card reads 0 and the current month is empty; page back to July to see the calendar populated. Not changed, because the suites pin the seed's dates. **The seed's published availability is July 2026 too** — every other vet and caretaker has nothing bookable until they publish days in the editor (§3-AV). On `petapp_dev`, Dr Ruiz now has Mon–Fri published to early January |
 | | **The header flickers if a page comes to rest at about 8px of scroll.** Found during the §3-D walk, there before it: `useScrolled(8)` shrinks the header past 8px, which shortens the page, which can pull the scroll back under the threshold — a 1px loop. Only at that exact resting point; a hysteresis (e.g. on at 16px, off at 4px) would end it |
-| | **Guests who never claim stay forever** (§3-G): a `guest` or `pending` user, their pets and bookings are never cleaned up, and there is no CAPTCHA on the two public guest routes — only rate limits. Both were out of scope; decide before a public launch |
+| | ~~**Guests who never claim stay forever**~~ **Erased 90 days after their last booking since GDPR Phase 5 (D9).** (§3-G) There is still no CAPTCHA on the two public guest routes — only rate limits; decide before a public launch |
 | | **The server now refuses bookings outside the published calendar** (§3-G), signed in or not. On `petapp_dev` only Dr Ruiz has future days, so **no caretaker can be booked until they publish days in the editor** |
 | | `web/src/assets/{hero.png,react.svg,vite.svg}` are Vite template leftovers. The landing page uses the reference's Unsplash hero (`HERO_PHOTO`), not `hero.png`, so all three can go |
 
 | ❓ | **R7 — who may override the live-engagement refusal.** Built as the reference: the shelter, explicitly, after the dashboard names what is in the way; and any live booking or vet appointment refuses, not only boarding. If R7's "staff override" meant support staff only, it is a check in `AdoptionTransferService.CompleteAsync` and a button in the console. §3-M10 has the reasoning |
 | ❓ | **Four reference-screen gaps in adoption, left as the reference has them** (§3-M10; confirmed 2026-10-18 that the reference has every one — routes with no screen calling them, no paid-fee field, the same buttons, the same available-only search): no screen to create, publish or edit a listing, or to reverse an adoption (the API does all of it); the applicant's page cannot show that the fee is paid (would need `paymentStatus` on the applicant's view of an application — an API change); "Approve" offered on a brand-new application (always a 409) and "Decline" hidden once approved; "Not yet listed" includes animals whose listing is pending. The client chooses in `NEXT_PROMPT.md` §1 (D2) |
 | ✅ | **Monitoring is done** (§3-MON, Phases 0–5): requests, errors, business activity and the booking and money leaderboards are recorded and shown, load-tested on 10M requests and 2M actions, and walked as admin, other staff and a customer. On a server: apply `008` (`deploy/README.md`, Database), then redeploy |
-| 🟡 | **GDPR: Phases 0, 1, 3 and 4 done; Phases 2 and 5–7 to build** (§3-GDPR, `GDPR_PLAN.md`). **Before the next review-server deploy**: add `"Email": { "Provider": "none" }` to its `appsettings.Production.json` (or the API will not start) and run `db/changes/009_own_images.sql`, `010_erasure.sql` and `011_privacy_requests.sql` on `leash_review`. The accountant (D3) and the lawyer (B1, U6, U7) confirm the answers Phase 3 was built on; the lawyer confirms Phase 4's Art. 15(4) limits and identity checks. Give the person who answers privacy requests the `privacy` staff role. Owner action for real email: add the Resend sending domain in the EU region (U2). Waiting on people, not code: the owner's answers to **U4** (who runs caretaker background checks, what is kept), **U8** (IIS access logs on the review PC, tunnel logs) and **U9** (staff exports, who holds database credentials); the client's **D1–D17**; the lawyer's review of `docs/personal-data.md` (legal bases, all provisional) and `docs/dpia-screening.md` (DPIA or a reasoned decision not to). Found in Phase 0 and **not fixed yet**: **G22** — the background-check note kept forever (Phase 6). **A new column, integration, cookie, browser store or web package now needs its map rule in the same commit**, or `PersonalDataCoverageTests` fails |
+| 🟡 | **GDPR: Phases 0, 1 and 3–5 done; Phases 2, 6 and 7 to build** (§3-GDPR, `GDPR_PLAN.md`). **Before the next review-server deploy**: add `"Email": { "Provider": "none" }` and a deleted-accounts register — `ConnectionStrings:Register` pointing at a database of its own, or `"Privacy": { "Register": { "Provider": "none" } }` — to its `appsettings.Production.json` (or the API will not start), and run `db/changes/009_own_images.sql`, `010_erasure.sql`, `011_privacy_requests.sql` and `012_retention.sql` on `leash_review`. **U1** (the production host, database, backups and region) decides the backup system; the staging restore drill (`deploy/README.md`) runs once it exists. The accountant (D3) and the lawyer (B1, U6, U7) confirm the answers Phase 3 was built on; the lawyer confirms Phase 4's Art. 15(4) limits and identity checks. Give the person who answers privacy requests the `privacy` staff role. Owner action for real email: add the Resend sending domain in the EU region (U2). Waiting on people, not code: the owner's answers to **U4** (who runs caretaker background checks, what is kept), **U8** (IIS access logs on the review PC, tunnel logs) and **U9** (staff exports, who holds database credentials); the client's **D1–D17**; the lawyer's review of `docs/personal-data.md` (legal bases, all provisional) and `docs/dpia-screening.md` (DPIA or a reasoned decision not to). Found in Phase 0 and **not fixed yet**: **G22** — the background-check note kept forever (Phase 6). **A new column, integration, cookie, browser store or web package now needs its map rule in the same commit**, or `PersonalDataCoverageTests` fails |
 | ⚠ | **`npm audit --audit-level=high` fails on two findings that predate §3-MON**: `vite` 8.3.0 (fixed in a patch release, `npm audit fix`) and `zod` 3.x (fixed only in 4.x, a breaking upgrade for the forms). CI runs that audit, so the next push fails there until they are dealt with. Not changed: the zod upgrade wants its own pass over every form schema |
 | ⚠ | **No payment has ever gone through Stripe — in this build or in the reference.** Checked 2026-10-18: the reference had real Stripe code but ran `LEASH_PAYMENTS=demo` with no keys; this build is the same (`Payments:Provider` unset → demo, no keys, the publishable key empty in `config.js`). Orders, Leash Plus, the adoption fee, refunds and the webhook are tested with fakes and Stripe.net's signature check only. Going live is configuration (`deploy/README.md` §4) plus a test-mode purchase of each kind — `NEXT_PROMPT.md` §3 A |
 ---

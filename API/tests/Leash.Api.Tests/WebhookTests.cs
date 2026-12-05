@@ -533,36 +533,6 @@ public sealed class WebhookTests(DatabaseFixture db) : IAsyncLifetime
 
         Assert.Equal(1, await One<int>("SELECT count(*)::int FROM payments WHERE \"providerRef\" = 'in_twice'"));
     }
-
-    // ── Retention ────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task Drops_the_payloads_of_old_settled_events()
-    {
-        // They carry email addresses and card last-fours; there is no reason to
-        // keep them once nobody is going to replay them.
-        await Exec(
-            """
-            INSERT INTO webhook_events (id, type, "eventAt", payload, status, "receivedAt") VALUES
-              ('evt_old', 'payment_intent.succeeded', now() - interval '200 days', '{}', 'processed', now() - interval '200 days'),
-              ('evt_recent', 'payment_intent.succeeded', now(), '{}', 'processed', now())
-            """);
-
-        Assert.Equal(1, await _store.PurgeOldEventsAsync(DateTimeOffset.UtcNow, 90));
-        Assert.Equal(1, await One<int>("SELECT count(*)::int FROM webhook_events WHERE id = 'evt_recent'"));
-    }
-
-    [Fact]
-    public async Task Keeps_a_failed_event_which_is_the_one_somebody_may_still_need()
-    {
-        await Exec(
-            """
-            INSERT INTO webhook_events (id, type, "eventAt", payload, status, "receivedAt") VALUES
-              ('evt_failed_old', 'payment_intent.succeeded', now() - interval '200 days', '{}', 'failed', now() - interval '200 days')
-            """);
-
-        Assert.Equal(0, await _store.PurgeOldEventsAsync(DateTimeOffset.UtcNow, 90));
-    }
 }
 
 /// <summary>Stripe-shaped event JSON for the webhook suites.</summary>

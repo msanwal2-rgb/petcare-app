@@ -44,6 +44,9 @@ Create this file in the backend folder, next to `Leash.Api.dll`:
   },
   "Email": {
     "Provider": "none"
+  },
+  "Privacy": {
+    "Register": { "Provider": "none" }
   }
 }
 ```
@@ -54,6 +57,17 @@ Create this file in the backend folder, next to `Leash.Api.dll`:
   reset email, or writes them to a log, is worse than one that will not
   start. **Add it to the review server's file before deploying a build from
   GDPR Phase 1 onwards.**
+- **`Privacy:Register:Provider: none`** says out loud that this server
+  keeps no deleted-accounts register (GDPR Phase 5), so restoring a backup
+  of it could bring an erased account back without anyone noticing. Fine
+  for a review server with demo data. **A server with real people needs a
+  register instead**: a database of its own (never the main one), named in
+  `ConnectionStrings:Register`, e.g.
+  `"Register": "Host=localhost;Port=5432;Database=leash_register;Username=leash;Password=…"`,
+  backed up separately from the main database. The API creates its one
+  table there. **With neither, the API refuses to start** outside
+  Development. Add one or the other before deploying a build from GDPR
+  Phase 5 onwards. See "Restoring a backup" below.
 - **`Cors:Origins`** is the frontend's address, exactly as the browser shows
   it: scheme, host and port, with no trailing slash.
 - **`App:Origin`** is also the frontend's address. Links in emails point
@@ -192,6 +206,19 @@ Privacy tab). Then give whoever answers privacy requests the `privacy` staff
 role. Quick at any size: the `users` columns are nullable or have a constant
 default.
 
+**`012_retention`** (GDPR Phase 5) adds `retention_runs`, the
+`users."inactivityWarnedAt"` column and four indexes (notifications,
+refresh and verification tokens, webhook events), and rounds stored owner
+coordinates to two decimals. Run it before the API from the same build
+starts: its retention job writes `retention_runs` a minute after start.
+Deploy the frontend from the same build (the Retention tab). The indexes
+are quick at today's size; on a large database build them `CONCURRENTLY`
+first, as below. The job then runs every 6 hours
+(`Privacy:Retention:IntervalMinutes`; `Privacy:Retention:Enabled: false`
+turns it off). Its first run on an old database deletes everything past its
+period at once — the activity log older than 24 months included — in
+batches of 5,000, so expect it to take a while there.
+
 `007` and `008` only add indexes and are quick at today's size. On a large
 database, build each index by hand first so writes carry on, then run the
 script: it skips an index that already exists. Each script's header has the
@@ -212,6 +239,35 @@ What `008` costs: on the load test (10M requests over 30 days) its three
 all at that volume, and they go when a day is dropped. The monitoring reads
 need nothing from the server's PostgreSQL settings: the two that group the
 hourly summaries raise `work_mem` to 32 MB inside their own transaction.
+
+## Restoring a backup
+
+A backup taken before someone's account was erased still holds them.
+Restoring it must not bring them back (GDPR_PLAN.md Phase 5). The
+deleted-accounts register (`ConnectionStrings:Register`) lists every erased
+account by id, in a database that is **not** restored with the main one.
+
+1. Restore the main database only. **Never restore the register** to an
+   older point: it is what remembers the erasures since the backup.
+2. Start the API. If the backup holds anyone erased since, it **refuses to
+   start**, saying how many and what to run. Nothing is served meanwhile.
+3. In the backend folder, with the same configuration:
+
+   ```bash
+   dotnet Leash.Api.dll --reconcile-restore
+   ```
+
+   It erases each of them again through the normal erasure job (no email
+   is sent), prints how many it found and replayed, and exits with 0 —
+   or 1 if any are still back; run it again then.
+4. Start the API. Admin → Retention no longer shows the "erased accounts
+   are back" alert.
+
+The register keeps each id for the backup window (35 days, D14) plus 30
+days, so **don't restore a backup older than 35 days** unless the
+register's entries reach back that far. The staging drill is these steps on
+the real backup system, once the host is chosen (U1); `RestoreDrillTests`
+runs them against a local server on every test run.
 
 **Never forward port 5432 on your router.** PostgreSQL accepts connections
 from any address with the dev password.

@@ -1,4 +1,5 @@
 using Leash.Core.Models.Dtos;
+using Leash.Core.Persistence;
 
 namespace Leash.Core.Services.Interfaces;
 
@@ -73,7 +74,25 @@ public interface IErasureService
     /// <summary>Cancel a job that has not started. Admin role; audited.</summary>
     Task<(ErasureJobDto? Job, AdminRefusal? Refusal)> CancelAsStaffAsync(
         StaffActor actor, string userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// An erasure nobody asked for today (Phase 5): the retention rules'
+    /// (<see cref="Models.Enums.ErasureSources.Retention"/>) or the restore
+    /// gate's (<see cref="Models.Enums.ErasureSources.Restore"/>). Restricts
+    /// and schedules it due now, in one transaction, for the worker — or the
+    /// caller — to run.
+    ///
+    /// <para>Retention never erases over a D2 blocker, and asks
+    /// <paramref name="stillDue"/> again under the account's row lock, so a
+    /// sign-in between choosing the account and getting here wins. Restore
+    /// replays whatever is under way, bringing an open job forward.</para>
+    /// </summary>
+    Task<SystemErasure> EraseBySystemAsync(
+        string userId, string source, Func<ITransactionScope, Task<bool>>? stillDue = null, CancellationToken ct = default);
 }
+
+/// <summary>The job scheduled, or why the account was left alone (never personal data).</summary>
+public sealed record SystemErasure(string? JobId, string? Skipped);
 
 /// <summary>
 /// Works erasure jobs through <see cref="Privacy.ErasurePlan"/>, step by step,

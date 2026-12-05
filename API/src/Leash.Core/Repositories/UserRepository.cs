@@ -3,6 +3,7 @@ using Leash.Core.Models.Dtos;
 using Leash.Core.Models.Entities;
 using Leash.Core.Models.Enums;
 using Leash.Core.Persistence;
+using Leash.Core.Privacy;
 using Leash.Core.Repositories.Interfaces;
 using Leash.Core.Security;
 using Npgsql;
@@ -149,7 +150,9 @@ public sealed class UserRepository(NpgsqlDataSource db) : IUserRepository
                 user.Id, user.Name,
                 Email = NormalizeEmail(user.Email),
                 user.Phone, user.AvatarUrl, user.Roles,
-                user.AddressCity, user.AddressState, user.Lat, user.Lng,
+                user.AddressCity, user.AddressState,
+                // About 1 km (D17): distance search needs no more.
+                Lat = Coordinates.Round(user.Lat), Lng = Coordinates.Round(user.Lng),
                 user.Verified, user.CreatedAt, user.Status,
                 passwordHash,
                 googleId,
@@ -196,8 +199,8 @@ public sealed class UserRepository(NpgsqlDataSource db) : IUserRepository
                     roles = patch.Roles,
                     city = patch.Address?.City,
                     state = patch.Address?.State,
-                    lat = patch.Address?.Lat,
-                    lng = patch.Address?.Lng,
+                    lat = Coordinates.Round(patch.Address?.Lat),
+                    lng = Coordinates.Round(patch.Address?.Lng),
                 },
                 session.Transaction, cancellationToken: ct));
     }

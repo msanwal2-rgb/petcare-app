@@ -67,16 +67,16 @@ do what those documents promise.
 | G5 | ~~**Google Fonts** and **Unsplash** images loaded from third-party hosts on every page~~ **Closed in Phase 1**: fonts bundled from Fontsource (`web/src/fonts.ts`), photos committed under `web/public/photos`, seed rewritten, CSP refuses other hosts | `web/index.html`, `web/src/lib/photos.ts` | Each page view sends the visitor's IP address to a third party. In 2022 a Munich court (LG München I) awarded a visitor damages against a site for exactly this with Google Fonts |
 | G6 | ~~**Pet photos and avatars are free web addresses** a user types (up to 2,048 characters), shown to other users~~ **Closed in Phase 1** (client chose option 1): only Leash's own photos (`OwnImages`), Google's profile picture no longer used, existing rows rewritten by `009_own_images.sql` | `PetValidators.cs` (`PhotoUrl`), `UpdateUserRequest.AvatarUrl` | Any image host a user names learns the IP of everyone who views the profile — a tracking-pixel channel |
 | G7 | No record of **which terms or privacy notice** a person was shown or accepted | `users` has no such columns | Accountability (Art. 5(2)); consent proof where consent is used (Art. 7(1)) |
-| G8 | **Activity kept forever** (owner's decision, 2026-11-28) with IP addresses; summaries can hold **user-entered words** (a pet's name through `ActivityText.Literal`) | `activity_events` | Storage limitation (Art. 5(1)(e)); IP removal alone does not make a row anonymous (Part B6) |
-| G9 | **Expired refresh tokens and old notifications** are never deleted | `refresh_tokens`, `notifications` | Storage limitation |
-| G10 | **Unclaimed guest accounts** never expire | guest booking (STATUS §3-G) | Storage limitation |
+| G8 | ~~**Activity kept forever** (owner's decision, 2026-11-28) with IP addresses; summaries can hold **user-entered words** (a pet's name through `ActivityText.Literal`)~~ **Closed in Phase 5** (D7 approved 2026-12-05): security events 12 months, everything else 24 months (whole month partitions dropped), IP cleared at 90 days | `activity_events` | Storage limitation (Art. 5(1)(e)); IP removal alone does not make a row anonymous (Part B6) |
+| G9 | ~~**Expired refresh tokens and old notifications** are never deleted~~ **Closed in Phase 5**: refresh tokens 7 days after expiry, verification tokens at expiry, notifications at 12 months (D10) | `refresh_tokens`, `notifications` | Storage limitation |
+| G10 | ~~**Unclaimed guest accounts** never expire~~ **Closed in Phase 5** (D9): erased through the Phase 3 job 90 days after their last booking or visit ends | guest booking (STATUS §3-G) | Storage limitation |
 | G11 | ~~The development mailer **logs whole emails**, reset and verification links included, and nothing stops it running in production when no Resend key is set~~ **Closed in Phase 1**: `LogMailer` logs recipient and subject only; outside Development the API refuses to start without a key unless `Email:Provider=none` (`EmailSetup`) | `Email/Mailers.cs` `LogMailer` | A reset link in a log is a working sign-in; email bodies are personal data |
 | G12 | ~~People **cannot change their own email address**~~ **Closed in Phase 4**: `POST /me/email` with re-authentication; the new address is confirmed by a link sent to it, and the old address is told | `UpdateUserRequest` has no email | Right to rectification (Art. 16) |
 | G13 | **Staff reads are not audited** — opening a person's admin page, payments or memberships leaves no record | `AdminController` GETs; `AdminServices.GetAsync` writes no audit | Accountability for access to personal data (Art. 5(2), 32) |
 | G14 | **No age check** at signup or guest booking | auth and guest flows | Children's data (Art. 8) and contract capacity |
 | G15 | **Caretaker background checks** have a status column and an audited admin action; whatever check sits behind it may involve criminal-record data | `caretaker_profiles.backgroundCheckStatus`, `professional.background_check` | Art. 10 data needs a specific legal basis. **[Assumption]** who runs the checks and what is kept is unknown |
-| G16 | **Webhook payloads** (email, address, card last four) are only purged where the fulfilment job runs, and kept 90 days | `FulfilmentWorker` | Purge must run in every deployment; 90 days to be justified |
-| G17 | **No backup or restore procedure** in the repository; the review server is IIS on a Windows PC | `deploy/` | Backups, their region, encryption, expiry and restore behaviour after deletion are undefined |
+| G16 | ~~**Webhook payloads** (email, address, card last four) are only purged where the fulfilment job runs, and kept 90 days~~ **Closed in Phase 5**: the retention job deletes them at 30 days in every deployment; the fulfilment job's purge is gone | `FulfilmentWorker` | Purge must run in every deployment; 90 days to be justified |
+| G17 | **No backup or restore procedure** in the repository; the review server is IIS on a Windows PC. **Partly closed in Phase 5**: the deleted-accounts register, the restore gate and the runbook (`deploy/README.md`) are built and drilled locally; the backup system itself and the staging drill wait on **U1** | `deploy/` | Backups, their region, encryption, expiry and restore behaviour after deletion are undefined |
 | G18 | No list of **processors**, their regions or subprocessors; the **Resend** region is not set in code | `appsettings`, `deploy/README.md` | International transfers (Art. 44+); Art. 28 contracts |
 | G19 | No **breach procedure** or breach register | — | Art. 33–34 |
 | G20 | ~~Nothing stops a **new column, integration or file store** from going unhandled by export, erasure and retention~~ **Closed in Phase 0**: `PersonalDataMap` + `PersonalDataCoverageTests` fail the build on an unmapped column, integration, cookie, browser store or web package | `Leash.Core/Privacy/` | The root cause of G2, G3, G8–G10 |
@@ -230,6 +230,15 @@ existing links were replaced. Photo uploads (option 2) are a later, separate
 decision — it would add a storage location, endpoints and a retention rule.
 Built in Phase 1.
 
+**Approved — D7 (2026-12-05).** The owner approved replacing "keep the
+activity log forever" with the B6 periods, reversing the 2026-11-28
+decision. **D8, D9, D10, D14 and D17** were built on their recommended
+defaults at the same time and are closed in `Decisions.cs`. **D3** (finance
+periods per country) and **B6's 6 years for staff actions** stay open for
+the accountant and the lawyer; **U1** (the production host, database,
+backups and region) is not chosen, so D14 is enforced by the backup system
+only once there is one.
+
 ### B4. Access (Art. 15) and portability (Art. 20) are different [Lawyer]
 
 - **Access** gives the person a copy of **all** personal data held about
@@ -285,6 +294,10 @@ proposed here.
 | Hourly API summaries | counts per route, no person | 13 months | 13 months (keep) | no personal data |
 | Webhook payloads | Stripe events | 90 days, one instance | **30 days**, every deployment (G16) | replay window |
 
+Built in Phase 5 (`RetentionRules`), D7 approved 2026-12-05. The security
+category is the whole `auth` category. The 6 years for staff actions is
+the recommended answer and stays open for the lawyer.
+
 ---
 
 ## Part C — the personal data map
@@ -311,7 +324,8 @@ Erasure treats a record differently depending on whose it is:
 | Location | What | Covered by | Erasure | Retention |
 |---|---|---|---|---|
 | PostgreSQL tables | C3 | schema coverage test (Phase 0) | C3 rules | C3 / B6 |
-| **Backups and point-in-time logs** | copies of everything | Phase 5 deletion register + restore gate | expire (D14); replayed on restore | D14 |
+| **Backups and point-in-time logs** | copies of everything | the deleted-accounts register (its own database) + the restore gate, built in Phase 5; the backup system is **U1** | expire (D14); erasures replayed on restore (`--reconcile-restore`) | D14, 35 days, once U1 is chosen |
+| **Deleted-accounts register** (Phase 5) | ids of erased accounts, the erasure job, the payment provider's reference until it is deleted | `ConnectionStrings:Register`, a database of its own | ids expire | backup window + 30 days; id only while D3 finance records are kept |
 | **Emails sent** | recipient, text with names and links | Resend records **U2** | cannot recall sent mail; Resend logs per its retention | Resend setting **U2** |
 | **Reset and verification links** | in emails and (Development only) responses; in the URL fragment since Phase 1, so no server log receives them (G21) | tokens hashed in DB; `LogMailer` logs recipient and subject only (Phase 1) | tokens deleted on use/expiry | token expiry |
 | **Application logs** (stdout, `ILogger`) | messages; errors also captured to DB | IIS `stdoutLogEnabled="false"` [Confirmed]; host logs **U8** | expire | **U8**, ≤ 30 days proposed |
@@ -1053,7 +1067,122 @@ no endpoint, nothing the running app reads.
 11. **Dependencies.** Phase 0; Phase 3 (restriction state, erasure);
     lawyer on 15(4) limits and identity checks.
 
-### Phase 5 — retention, minimization, backups and deletion tombstones · M–L
+### Phase 5 — retention, minimization, backups and deletion tombstones · M–L · ✅ done 2026-12-05
+
+**What landed** (the plan as written follows this block):
+
+- **Database** — `db/changes/012_retention.sql`:
+  - `retention_runs`: one row per run, with each rule's count; the error
+    column holds rule names and error types only.
+  - `users."inactivityWarnedAt"` (D8).
+  - Indexes for the cut-offs: notifications, refresh and verification
+    tokens, webhook events.
+  - **D17**: stored owner coordinates rounded to 2 decimals (about 1 km);
+    `UserRepository` rounds on every create and update (`Coordinates.Round`).
+  - `petapp.sql` updated; `verify.sh` identical.
+- **The retention job** — `PrivacyRetention`, run by `PrivacyRetentionWorker`
+  every 6 hours (`Privacy:Retention:IntervalMinutes`), a minute after start:
+  - One advisory lock, so two instances never run it at once; the second
+    records nothing and skips.
+  - Batches of 5,000 rows. One rule failing does not stop the others; the
+    run is marked failed with the rule's name.
+  - 16 rules (`RetentionRules.All`), each with the decision that set it:
+    - activity log: security events (the whole `auth` category) at 12
+      months, IP cleared at 90 days, everything else at 24 months — whole
+      month partitions dropped, then the remaining rows trimmed;
+    - the staff audit log and finished erasure jobs at 6 years;
+      answered privacy requests 3 years after the answer (D15);
+    - refresh tokens 7 days after expiry, verification tokens at expiry,
+      notifications at 12 months with any queued email (D10);
+    - adoption answers 6 months after the decision, blanked exactly as
+      the erasure step blanks them (D6);
+    - webhook payloads at 30 days, whatever their status (G16);
+    - **guest accounts (D9)**: never claimed, created and with their last
+      booking or visit ended more than 90 days ago — through the Phase 3
+      erasure job;
+    - **inactive accounts (D8)**: last seen (sign-in or app token) 3
+      years ago → a warning email, then `inactivityWarnedAt`; still unused
+      30 days later → the erasure job. A sign-in after the warning starts
+      the clock again. An account with D2 blockers is not warned;
+    - the deleted-accounts register and the job's own run history.
+  - At most 200 accounts per rule per run go to the erasure job, so a
+    backlog drains over several runs.
+  - Every period is a setting (`Privacy:Retention:*`), clamped so a typo
+    cannot empty a table.
+  - The run is logged with rule names and counts, never a person.
+- **The deleted-accounts register** — `IDeletionRegister`, a database of its
+  own (`ConnectionStrings:Register`, schema in `db/register.sql`):
+  - One row per erased account: id, when, the job, and the payment
+    provider's reference only until the provider step has run. No email or
+    name.
+  - Written by a new **first** erasure step, `deletion-register`, before
+    anything is erased; it retries like the database steps.
+  - Expires at the backup window (35 days) + 30 days. An id tied to
+    finance records Leash keeps (D3) stays, reduced to the id and date.
+  - The API refuses to start without one outside Development, unless
+    `Privacy:Register:Provider=none` says so deliberately; it refuses one
+    that points at the main database.
+- **The restore gate** — `RestoreGate`, checked by `RestoreGateCheck`
+  before the API accepts traffic:
+  - An id in the register whose account is back (not erased, no open
+    erasure job) means a backup was restored. The API **refuses to start**
+    and says to run `dotnet Leash.Api.dll --reconcile-restore`.
+  - The reconcile replays the Phase 3 erasure for each one (source
+    `restore`, no email) and reports what is still back.
+  - Runbook: "Restoring a backup" in `deploy/README.md`.
+- **Erasure** — two new sources, `retention` and `restore`
+  (`EraseBySystemAsync`), re-checked under the row lock. Retention honours
+  the D2 blockers; restore does not wait. The confirmation email for an
+  inactive account says it had not been used for 3 years.
+- **Admin** — `GET /api/v1/admin/retention` (staff role `privacy`) and the
+  **Retention** tab: the last run and what each rule changed, earlier runs,
+  the register's size, and an alert if erased accounts are back.
+- **Map and decisions** — retention texts updated, `inactivityWarnedAt`,
+  `retention_runs`, and the register as an external location.
+  `docs/personal-data.md` regenerated. D7–D10, D14 and D17 closed in
+  `Decisions.cs`.
+- **Tests** (+18 new, -2 removed: 1490 passing, ~20 min):
+  - `RetentionTests`: every rule on both sides of its cut-off, a rerun
+    changing nothing, the lock, partition drops, guests, the inactive
+    warning and erasure (staff, blocked and recently active accounts left
+    alone), the register written first and expiring, the gate finding
+    and reconciling, the register settings, coordinates.
+  - `RetentionEndpointTests`: the privacy role sees it; an owner gets 403.
+  - **`RestoreDrillTests`**: the drill with the real tools — `pg_dump`,
+    erase the account, `pg_restore` into a scratch database, the API
+    refuses to start, the reconcile erases it again, the API starts.
+  - The two tests of the fulfilment job's webhook purge are gone with
+    the purge.
+  - The suite's register reset is a `DELETE`, not a `TRUNCATE`: a
+    truncate makes a new file and an fsync on each of ~1,500 resets, and
+    the first full run took 50 minutes (one start-up timed out).
+- **Walk (headless Edge, dev)**: Priya opens Admin → Retention — the 16
+  rules with their periods and decisions, the register configured, no
+  erased account back; the job's first run starts a minute after the API
+  and shows Completed; Maya (owner) gets 403 and the "Staff only" page.
+  The staging restore drill waits on U1.
+
+**Revised assumptions and departures from the plan:**
+
+- **No `restore_state` marker**: the gate compares the database with the
+  register at every start. A marker can be restored along with the
+  database; the comparison cannot be fooled by that.
+- **The API creates the register table** at start (`db/register.sql` is a
+  copy), so a server needs only the empty database.
+- **Webhook payloads are deleted at 30 days whatever their status**: an
+  event still failing after 30 days is past Stripe's retry window.
+- **Staff accounts are never warned or erased for inactivity**; their
+  access is removed by an admin.
+- **"Last seen" includes app sign-in tokens**, not only web sign-ins, so a
+  mobile user who never signs in again on the web is not inactive.
+- **Finished erasure jobs are kept 6 years**, like the audit log they
+  explain.
+- **Finance records' personal fields per country (D3)** are not built:
+  D3 is still open with the accountant. Orders and payments are kept.
+- **Exports at 7 days** needs no rule: Phase 4 stores no export.
+- **Backup isolation and the staging drill wait on U1**: there is no
+  production host or backup system yet. The drill in the test suite is
+  the same steps against a local server.
 
 1. **Objective.** Keep nothing longer than its period, and make sure a
    restored backup can never bring an erased person back.
@@ -1213,8 +1342,8 @@ Production sign-off requires every line true:
 - [x] Erasure covers every applicable location, survives interruption, is idempotent, and is reported complete only after verification and external steps. *(Phase 3)*
 - [x] Shared records stay correct for the other party, with the erased person pseudonymized and their free text removed. *(Phase 3)*
 - [x] Audit and activity logs keep no email or name of an erased person. *(Phase 3; names are resolved when read, emails and typed words rewritten)*
-- [ ] A restored backup cannot bring back an erased account; the restore drill has been run on staging.
-- [ ] Every retention rule runs on schedule, in bounded batches, is idempotent, and is tested on both sides of its cut-off.
+- [ ] A restored backup cannot bring back an erased account; the restore drill has been run on staging. *(Phase 5: the register and the gate are built, and the drill passes with real `pg_dump`/`pg_restore` in the test suite; the staging drill waits on U1)*
+- [x] Every retention rule runs on schedule, in bounded batches, is idempotent, and is tested on both sides of its cut-off. *(Phase 5; finance periods per country wait on D3)*
 - [ ] Every indefinite retention has a written justification (none proposed).
 - [x] Privacy requests are tracked with due dates; overdue requests are visible; responses and refusals are recorded. *(Phase 4)*
 - [ ] Staff access to personal data is authorized by role and audited, reads included.

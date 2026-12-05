@@ -215,12 +215,4 @@ public sealed class WebhookEventRepository(NpgsqlDataSource db) : IWebhookEventR
             """,
             new { id, status, error, processedAt }, cancellationToken: ct));
     }
-
-    public async Task<int> PurgeSettledAsync(DateTimeOffset receivedBefore, CancellationToken ct = default)
-    {
-        await using var conn = await db.OpenConnectionAsync(ct);
-        return await conn.ExecuteAsync(new CommandDefinition(
-            """DELETE FROM webhook_events WHERE status IN ('processed', 'skipped') AND "receivedAt" < @receivedBefore""",
-            new { receivedBefore }, cancellationToken: ct));
-    }
 }

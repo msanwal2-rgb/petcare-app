@@ -43,6 +43,7 @@ public sealed class CoreHost : IAsyncDisposable
         var values = new Dictionary<string, string?>
         {
             ["ConnectionStrings:Default"] = connectionString,
+            ["ConnectionStrings:Register"] = DatabaseFixture.RegisterFor(connectionString),
             ["Auth:Secret"] = TestSecret,
             ["App:Origin"] = TestOrigin,
         };

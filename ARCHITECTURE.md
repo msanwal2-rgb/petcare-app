@@ -187,6 +187,20 @@ returns it. A new table usually needs a section:
 
 The files are built at download from one snapshot and never stored.
 
+**…and a retention period** (GDPR_PLAN.md Phase 5). The map's retention text
+says how long it is kept; if that is a period, the retention job
+(`Services/PrivacyRetention.cs`) enforces it:
+
+- Add a `RetentionRule` to `Privacy/RetentionRules.cs` (a name, what it does
+  in plain words, the period, the decision that set it) and to `All`.
+- Give it its SQL in `RetentionRepository`, deleting or blanking in batches
+  (`LIMIT @batch`) and matching **only rows past the cut-off that still hold
+  the data**, so a rerun changes nothing. The period is a clamped
+  `Privacy:Retention:*` setting.
+- Accounts are never deleted by a rule: a rule that ends an account hands
+  it to the erasure job (`IErasureService.EraseBySystemAsync`).
+- Test it on both sides of the cut-off in `RetentionTests`, with a rerun.
+
 ### Step 2 — Entity and DTOs
 
 `Leash.Core/Models/Entities/<Name>Entity.cs` — a **mutable class with a
@@ -513,7 +527,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1474 tests, ~10–20m
+cd API && dotnet test          # 1490 tests, ~10–20m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL

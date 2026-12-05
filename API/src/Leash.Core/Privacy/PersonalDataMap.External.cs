@@ -27,9 +27,18 @@ public static partial class PersonalDataMap
     [
         Ext("backups", "database backups and point-in-time logs", DC.Personal, S.Json, K.SharedOperational,
             [P.P1, P.P2, P.P3, P.P4, P.P5, P.P6, P.P7], E.ExpireOnly,
-            "none defined yet (G17); D14 proposes 35 days, encrypted, in the EU/EEA",
+            "35 days, encrypted, in the EU/EEA (D14); the backup system itself is not chosen yet (U1, G17)",
             "Hosting", processor: "the host (U1)", dependsOn: [D.U1, D.D14],
-            note: "Copies of everything. Phase 5 adds the deletion register and the restore gate so a restore cannot bring an erased account back"),
+            note: "Copies of everything. A restore cannot bring an erased account back: the deleted-accounts register (below) is outside the main " +
+                  "database, and the API refuses to start until every account on it that a restore brought back is erased again (Phase 5)"),
+
+        Ext("register", "deleted-accounts register", DC.Personal, S.Id, K.SharedOperational,
+            [P.P16], E.ExpireOnly,
+            "the backup window (D14, 35 days) plus 30 days; an id tied to finance records Leash keeps (D3) stays, reduced to the id and the date",
+            "Privacy", processor: "the host (U1)", dependsOn: [D.D14, D.D3, D.U1],
+            note: "A database of its own (ConnectionStrings:Register), so restoring the main one cannot roll it back. One row per account whose " +
+                  "erasure has started: its id, when, the job, and the payment provider's customer reference only until the provider has deleted it. " +
+                  "No email, name or anything else about the person. Written by the erasure job only; read by the restore gate and the admin Retention page"),
 
         Ext("resend", "emails sent", DC.Personal, S.FreeText, K.AccountOwner,
             [P.P10, P.P1], E.ExpireOnly, "Resend's own log retention (U2); sent mail cannot be recalled",

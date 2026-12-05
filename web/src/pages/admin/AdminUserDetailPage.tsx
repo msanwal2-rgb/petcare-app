@@ -14,7 +14,7 @@ import {
   signOutUser,
   suspendUser,
 } from "@/api/admin";
-import { blockersOf, ERASURE_STATUS_LABELS } from "@/api/erasure";
+import { blockersOf, ERASURE_SOURCE_LABELS, ERASURE_STATUS_LABELS } from "@/api/erasure";
 import { useAsync } from "@/hooks/useAsync";
 import { useSession } from "@/store/session";
 import { ApiError } from "@/api/_client";
@@ -428,7 +428,7 @@ export default function AdminUserDetailPage() {
                 </div>
                 <div>
                   <dt className="text-xs text-charcoal/55">Asked for by</dt>
-                  <dd className="text-ink">{erasure.source === "self" ? "The person" : "Staff"}</dd>
+                  <dd className="text-ink">{ERASURE_SOURCE_LABELS[erasure.source]}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-charcoal/55">Requested</dt>

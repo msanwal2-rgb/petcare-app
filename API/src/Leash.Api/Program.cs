@@ -61,6 +61,15 @@ builder.Services.AddControllers(options =>
 // one instance.
 builder.Services.AddHostedService<Leash.Api.Jobs.FulfilmentWorker>();
 
+// The restore gate (GDPR_PLAN.md Phase 5): before anything starts, the web
+// server included, checks that no erased account is back in the database.
+// Refuses to start if one is — see Jobs/RestoreGateCheck.cs.
+builder.Services.AddHostedService<Leash.Api.Jobs.RestoreGateCheck>();
+
+// Applies the retention rules every 6 hours (GDPR_PLAN.md Phase 5). Safe on
+// every instance — see Jobs/PrivacyRetentionWorker.cs.
+builder.Services.AddHostedService<Leash.Api.Jobs.PrivacyRetentionWorker>();
+
 // Delivers the email half of every notification from the outbox (N6). Safe
 // on every instance — see Jobs/NotificationOutboxWorker.cs.
 builder.Services.AddHostedService<Leash.Api.Jobs.NotificationOutboxWorker>();
@@ -103,6 +112,14 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
+
+// The operator's half of the restore gate: erase again whatever a restored
+// backup brought back, then exit without serving (deploy/README.md).
+if (args.Contains(Leash.Api.Jobs.RestoreReconcileCommand.Flag))
+{
+    Environment.ExitCode = await Leash.Api.Jobs.RestoreReconcileCommand.RunAsync(app.Services);
+    return;
+}
 
 // First, so everything after it — the rate limits, the audit log, the
 // monitoring logs — sees the caller's real address. See Http/NetworkSetup.cs.

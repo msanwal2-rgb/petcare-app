@@ -2,7 +2,7 @@
 -- petapp.sql — THE MASTER SCHEMA
 --
 -- Running this on an empty database produces a complete, current Leash
--- schema: 40 tables (activity_events and api_requests partitioned, each with
+-- schema: 41 tables (activity_events and api_requests partitioned, each with
 -- its DEFAULT partition), all indexes and foreign keys, and the
 -- schema_version journal recording the bootstrap scripts already baked in.
 --
@@ -34,10 +34,10 @@
 -- PostgreSQL database dump
 --
 
-\restrict ydpniUkwf5HLMGP7uwuNdYD2jIzkuaA4bwftPRcaS25ZcVRGfkpbqDGwGka93RN
+\restrict ale6LoO6xlynaYT3eb3wxstExJVjqEXaM2wWrc5m4lYDJwAF8efslYfWukUWABY
 
--- Dumped from database version 18.6
--- Dumped by pg_dump version 18.6
+-- Dumped from database version 19.0
+-- Dumped by pg_dump version 19.0
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -887,6 +887,20 @@ CREATE TABLE public.refunds (
 
 
 --
+-- Name: retention_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.retention_runs (
+    id text NOT NULL,
+    "startedAt" timestamp with time zone NOT NULL,
+    "finishedAt" timestamp with time zone,
+    status text NOT NULL,
+    counts jsonb DEFAULT '{}'::jsonb NOT NULL,
+    error text
+);
+
+
+--
 -- Name: reviews; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1007,7 +1021,8 @@ CREATE TABLE public.users (
     "stripeCustomerId" text,
     "pendingEmail" text,
     "restrictedAt" timestamp with time zone,
-    "objectedTo" text[] DEFAULT '{}'::text[] NOT NULL
+    "objectedTo" text[] DEFAULT '{}'::text[] NOT NULL,
+    "inactivityWarnedAt" timestamp with time zone
 );
 
 
@@ -1378,6 +1393,14 @@ ALTER TABLE ONLY public.refresh_tokens
 
 ALTER TABLE ONLY public.refunds
     ADD CONSTRAINT refunds_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: retention_runs retention_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.retention_runs
+    ADD CONSTRAINT retention_runs_pkey PRIMARY KEY (id);
 
 
 --
@@ -1861,6 +1884,13 @@ CREATE INDEX notification_outbox_due_idx ON public.notification_outbox USING btr
 
 
 --
+-- Name: notifications_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "notifications_createdAt_idx" ON public.notifications USING btree ("createdAt");
+
+
+--
 -- Name: notifications_userId_createdAt_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2015,6 +2045,13 @@ CREATE INDEX "rate_limit_hits_bucket_key_createdAt_idx" ON public.rate_limit_hit
 
 
 --
+-- Name: refresh_tokens_expiresAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "refresh_tokens_expiresAt_idx" ON public.refresh_tokens USING btree ("expiresAt");
+
+
+--
 -- Name: refresh_tokens_tokenHash_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2047,6 +2084,13 @@ CREATE UNIQUE INDEX "refunds_providerRef_key" ON public.refunds USING btree ("pr
 --
 
 CREATE INDEX refunds_status_idx ON public.refunds USING btree (status);
+
+
+--
+-- Name: retention_runs_startedAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "retention_runs_startedAt_idx" ON public.retention_runs USING btree ("startedAt" DESC);
 
 
 --
@@ -2127,6 +2171,13 @@ CREATE UNIQUE INDEX "users_stripeCustomerId_key" ON public.users USING btree ("s
 
 
 --
+-- Name: verification_tokens_expiresAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "verification_tokens_expiresAt_idx" ON public.verification_tokens USING btree ("expiresAt");
+
+
+--
 -- Name: verification_tokens_identifier_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2180,6 +2231,13 @@ CREATE INDEX "vet_availability_days_vetId_idx" ON public.vet_availability_days U
 --
 
 CREATE UNIQUE INDEX "vet_profiles_userId_key" ON public.vet_profiles USING btree ("userId");
+
+
+--
+-- Name: webhook_events_receivedAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "webhook_events_receivedAt_idx" ON public.webhook_events USING btree ("receivedAt");
 
 
 --
@@ -2528,7 +2586,7 @@ ALTER TABLE ONLY public.vet_profiles
 -- PostgreSQL database dump complete
 --
 
-\unrestrict ydpniUkwf5HLMGP7uwuNdYD2jIzkuaA4bwftPRcaS25ZcVRGfkpbqDGwGka93RN
+\unrestrict ale6LoO6xlynaYT3eb3wxstExJVjqEXaM2wWrc5m4lYDJwAF8efslYfWukUWABY
 
 
 
@@ -2550,5 +2608,6 @@ INSERT INTO public.schema_version (script) VALUES
   ('008_monitoring_filter_indexes'),
   ('009_own_images'),
   ('010_erasure'),
-  ('011_privacy_requests')
+  ('011_privacy_requests'),
+  ('012_retention')
 ON CONFLICT (script) DO NOTHING;
