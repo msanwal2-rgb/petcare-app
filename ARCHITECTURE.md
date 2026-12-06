@@ -547,6 +547,13 @@ web/src/
   `tsconfig.app.json`. Both are needed (`tsc -b` runs first in `npm run build`).
 - **Pages call `src/api/*`, never `fetch`.** That rule is what kept the reference
   frontend portable enough to move here.
+- **Navigation lives in `lib/nav.ts`.** The header is for the public pages
+  (Find care, Vets, Adopt, Store) and the way in. Every page a signed-in person
+  works in — dashboard, account, orders, the admin console — sits beside the
+  sidebar (`components/app/AppSidebar.tsx`), which `App.tsx` mounts for the
+  paths `hasSidebar` names. A new such page: add its path there, and a menu
+  item in the right group (for staff, with the role the API checks). Pages do
+  not draw their own section menus.
 - **Guards are UX, not security.** `RequireAuth` waits for `hasHydrated` before
   deciding, so a signed-in user reloading a guarded page sees a skeleton rather
   than a redirect. Every endpoint re-checks server-side.

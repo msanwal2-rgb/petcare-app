@@ -2,7 +2,7 @@
 
 Where the build is, and what to pick up next.
 
-Last updated: **2026-12-06**, GDPR Phase 7 — walk, load test and sign-off: every GDPR endpoint walked by role as a test (nine kinds of caller), the nine callers walked in the browser at 1280 and 390 px (854 checks), export and erasure run on a 1.8 GB load database with three very large histories, three fixes from it (erasure batches on the partitioned logs, profile look-ups, and `015`'s two indexes), and the sign-off report `docs/gdpr-signoff.md`. **Production sign-off is not met**: 11 of the 19 acceptance lines are true in the software; the rest wait on the host (U1), the lawyer, the accountant and two drills on staging (§3-GDPR). Phase 6 before it — security, transfers and breach readiness: every admin screen that shows a person's data now writes a staff access record (who, which screen, every account shown, when; append-only, 6 years, admins only, and shown on each user page), the processor and transfer register (`docs/processors.md`), the breach runbook with its templates and drill (`docs/breach-runbook.md`), the staff data-handling policy, an EU hosting checklist and server-log settings in `deploy/README.md`, and the privacy-by-design checklist in ARCHITECTURE; the drill and the owner's answers (U1–U3, U5, U8, U9) wait on people (§3-GDPR). Phase 2 before it — notices, acceptances and consents: versioned terms, privacy notice and cookie policy (all drafts marked DRAFT — PENDING LEGAL REVIEW, published from Admin → Legal), the exact version each person accepted or was shown recorded at signup, Google sign-up and guest booking with an age box, a one-time prompt when a version changes, new bookings and orders held until new terms are accepted, and consent records ready but not offered (§3-GDPR). Phase 5 before it — retention: a job that keeps every kind of personal data only for its period (the activity log no longer forever, D7), unclaimed guests and unused accounts erased, and a deleted-accounts register that stops a restored backup bringing an erased person back (§3-GDPR). Phase 4 before it — the privacy rights: "Your data" (a copy and a portable file, built at download and never stored), email change with a confirm link, and the staff privacy register with deadlines, restriction and objection (§3-GDPR); Phase 3 (erasure), Phases 0 (the personal data map) and 1 (third-party leaks) before it, and the admin monitoring dashboard (§3-MON) before that. **Every module in the plan is built, and every GDPR phase**; the GDPR sign-off (the owner's answers U1–U9, the lawyer's and accountant's, the restore and breach drills on staging — `docs/gdpr-signoff.md`) and deploying remain — see §4 and `NEXT_PROMPT.md`.
+Last updated: **2026-12-06**, the signed-in sidebar (§3-NAV): every signed-in page — the dashboard, account pages, orders and the admin console — now sits beside one sidebar built from `web/src/lib/nav.ts`, grouped by role, with the admin console in five groups instead of 15 flat tabs; a drawer on phones. Before it, GDPR Phase 7 — walk, load test and sign-off: every GDPR endpoint walked by role as a test (nine kinds of caller), the nine callers walked in the browser at 1280 and 390 px (854 checks), export and erasure run on a 1.8 GB load database with three very large histories, three fixes from it (erasure batches on the partitioned logs, profile look-ups, and `015`'s two indexes), and the sign-off report `docs/gdpr-signoff.md`. **Production sign-off is not met**: 11 of the 19 acceptance lines are true in the software; the rest wait on the host (U1), the lawyer, the accountant and two drills on staging (§3-GDPR). Phase 6 before it — security, transfers and breach readiness: every admin screen that shows a person's data now writes a staff access record (who, which screen, every account shown, when; append-only, 6 years, admins only, and shown on each user page), the processor and transfer register (`docs/processors.md`), the breach runbook with its templates and drill (`docs/breach-runbook.md`), the staff data-handling policy, an EU hosting checklist and server-log settings in `deploy/README.md`, and the privacy-by-design checklist in ARCHITECTURE; the drill and the owner's answers (U1–U3, U5, U8, U9) wait on people (§3-GDPR). Phase 2 before it — notices, acceptances and consents: versioned terms, privacy notice and cookie policy (all drafts marked DRAFT — PENDING LEGAL REVIEW, published from Admin → Legal), the exact version each person accepted or was shown recorded at signup, Google sign-up and guest booking with an age box, a one-time prompt when a version changes, new bookings and orders held until new terms are accepted, and consent records ready but not offered (§3-GDPR). Phase 5 before it — retention: a job that keeps every kind of personal data only for its period (the activity log no longer forever, D7), unclaimed guests and unused accounts erased, and a deleted-accounts register that stops a restored backup bringing an erased person back (§3-GDPR). Phase 4 before it — the privacy rights: "Your data" (a copy and a portable file, built at download and never stored), email change with a confirm link, and the staff privacy register with deadlines, restriction and objection (§3-GDPR); Phase 3 (erasure), Phases 0 (the personal data map) and 1 (third-party leaks) before it, and the admin monitoring dashboard (§3-MON) before that. **Every module in the plan is built, and every GDPR phase**; the GDPR sign-off (the owner's answers U1–U9, the lawyer's and accountant's, the restore and breach drills on staging — `docs/gdpr-signoff.md`) and deploying remain — see §4 and `NEXT_PROMPT.md`.
 
 - `REQUIREMENTS.md` — what to build
 - `BUILD_PLAN.md` — when, and the decisions
@@ -34,7 +34,8 @@ Last updated: **2026-12-06**, GDPR Phase 7 — walk, load test and sign-off: eve
 | — | **Publishing availability** (2026-11-08) | ✅ An editor on the vet and caretaker profile pages; the booking calendar is a real month calendar; vet booking times fixed to the owner’s zone; 14 tests. See §3-AV |
 | — | **Guest booking** (2026-11-08) | ✅ Book a caretaker or vet without an account; claim it with an emailed set-password link; every booking now checked against the published calendar on the server; 3 endpoints, 100 tests. See §3-G |
 | — | **Admin monitoring** (client, 2026-11-28) | ✅ **Done (Phases 0–5)**: schemas `006`, `007` and `008`, the partition and retention job, the trusted-proxy IP fix; the request log, the Monitoring page and the API requests page; the error log and the Errors tab; the activity log in every service's transaction, the Activity tab and the user timeline; the booking and money leaderboards and tiles; 10 endpoints; load-tested on 10M requests and 2M actions (every list read under 150 ms but one corner case at 342 ms; every chart the page offers under 300 ms). See §3-MON |
-| — | **GDPR** (client, 2026-11-28 plan) | 🟡 **All 8 phases built (0–7, 2026-12-06); production sign-off not met** — 11 of 19 acceptance lines true, the rest wait on the host, the lawyer, the accountant and two drills (`docs/gdpr-signoff.md`; the client-facing summary with the questions to ask is `docs/client/Leash-GDPR-changes-and-open-questions.pdf`): `PersonalDataMap` (575 columns, 17 external locations) with tests that fail the build on an unmapped column or integration, `docs/personal-data.md` and `docs/dpia-screening.md`; no third-party fonts, photos or user image links, Stripe.js on the card step only, mailer locked down, tokens out of URLs, CSP; **erasure** — self-service and admin deletion through one resumable, verified job, tested on an everything account and 70,000 activity rows; **the privacy rights** — a copy and a portable file from the account, email change, the staff register with deadlines; **retention** and the deleted-accounts register; **notices and acceptances** — versioned legal documents, acceptance and acknowledgement records, the update prompt, consents; **staff access records**, the processor register, the breach runbook and the staff policy. Phase 7 (the walk and sign-off) next; the breach drill and the owner's answers pending. See §3-GDPR |
+| — | **GDPR** (client, 2026-11-28 plan) | 🟡 **All 8 phases built (0–7, 2026-12-06); production sign-off not met** — 11 of 19 acceptance lines true, the rest wait on the host, the lawyer, the accountant and two drills (`docs/gdpr-signoff.md`; the client-facing summary with the questions to ask is `docs/client/Leash-GDPR-changes-and-open-questions.pdf`, and the three-page meeting brief `docs/client/Leash-GDPR-brief.pdf`): `PersonalDataMap` (575 columns, 17 external locations) with tests that fail the build on an unmapped column or integration, `docs/personal-data.md` and `docs/dpia-screening.md`; no third-party fonts, photos or user image links, Stripe.js on the card step only, mailer locked down, tokens out of URLs, CSP; **erasure** — self-service and admin deletion through one resumable, verified job, tested on an everything account and 70,000 activity rows; **the privacy rights** — a copy and a portable file from the account, email change, the staff register with deadlines; **retention** and the deleted-accounts register; **notices and acceptances** — versioned legal documents, acceptance and acknowledgement records, the update prompt, consents; **staff access records**, the processor register, the breach runbook and the staff policy. Phase 7 (the walk and sign-off) next; the breach drill and the owner's answers pending. See §3-GDPR |
+| — | **Signed-in sidebar** (2026-12-06) | ✅ One sidebar for every signed-in page, by role; the admin console grouped; a drawer below `lg`. Walked for nine kinds of user at 1280 and 390 px (642 checks). Dashboards unchanged (option A). See §3-NAV |
 
 **M0 → M1 → M2 are strictly sequential, and M2 comes before anything that
 touches data.**
@@ -217,7 +218,7 @@ The route tree is the reference project's `app/` directory, path for path
 /                    the landing page — hero search (city picker), pillars, featured caretakers
 /login  /signup  /forgot-password  /reset-password  /verify-email
 /onboarding          role selection                       [guarded]
-/dashboard           one role-aware page: owner · caretaker · vet · shelter ("Viewing as")  [guarded]
+/dashboard           one role-aware page: owner · caretaker · vet · shelter (role switch in the sidebar)  [guarded]
 /dashboard/pets/new  add a pet                            [guarded]
 /dashboard/pets/:id  Details / Health record tabs          [guarded]
 /dashboard/caretaker-profile   the caretaker's listing    [guarded]
@@ -325,6 +326,48 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 | `MobileTokenTests` | Dual auth, rotation, replay detection |
 
 ---
+
+## 3-NAV. The signed-in sidebar (2026-12-06)
+
+**Asked for:** the menus had grown in four places — the header, the
+dashboard's role toggle and its footer links ("Your data · Delete your
+account"), and 15 admin tabs in one wrapping row — and some pages (orders,
+Leash Plus, the profile pages) had no menu entry at all. The owner chose
+**option A**: one sidebar for every signed-in user now, the dashboards left as
+they are; splitting a dashboard into separate pages (option B) only if the
+client asks, since it reverses the one-page-per-role decision (§3-D).
+
+**What landed** (`web/` only; no API or database change):
+
+- `lib/nav.ts` — the whole menu in one place: `navGroups(user, view)`,
+  `dashboardView` (moved out of DashboardPage), `hasSidebar(pathname)`.
+  Groups: the role's own (Dashboard; Your listing / Clinic profile / Shelter
+  profile), Shopping (Orders; Leash Plus for owners), Account (Your data,
+  Delete account), then for staff, by role as the API enforces it:
+  Administration (Overview), People, Money, Operations, Privacy & compliance,
+  System.
+- `components/app/AppSidebar.tsx` — `SignedInFrame`: the sidebar beside the
+  page from `lg` up, a "Menu · <current page>" bar and a drawer below it; the
+  role switch ("Viewing as") at the top for multi-role people, which opens that
+  role's dashboard. App.tsx puts the frame outside PageTransition, so it stays
+  put while the page changes.
+- Removed: AdminShell's tab row (its role list moved to `lib/nav.ts`), the
+  header's role toggle (desktop and phone sheet), the dashboard footer links.
+  The dashboard keeps its "Viewing as" toggle below `lg` only.
+- The header highlights the most specific item: Admin, not Dashboard as well,
+  on `/dashboard/admin/*`.
+- Pages with the sidebar: `/dashboard/*`, `/account/data|delete|membership`,
+  `/store/orders/*`, `/booking/:id`, `/appointments/:id`, `/adoptions/:id`.
+  Not the public pages, sign-in, onboarding, `/booking/new` or `/vets/book`.
+
+**Checked:** `npm run build`, `oxlint --deny-warnings`; a walk in headless Edge
+against a production build and a scratch copy of the demo database — owner,
+owner+caretaker, vet, vet+owner, shelter, ops, support+finance, privacy and
+admin, at 1280 and 390 px: the exact menu each sees, the current item on every
+page they own and every admin page they can open, the role switch, the drawer
+(Escape closes it), the header's current item, no sidebar on a public page or
+signed out, no 5xx, no script error, no sideways scroll — 642 checks, 0 failed.
+`dotnet test` was not rerun: nothing outside `web/src` changed.
 
 ## 3-GDPR. GDPR (client, plan 2026-11-28) — Phases 0–6 done
 

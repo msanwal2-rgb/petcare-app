@@ -5,7 +5,6 @@ import { useSession } from "@/store/session";
 import { logout as endSession } from "@/auth/session";
 import { useScrolled } from "@/hooks/useScrolled";
 import { ButtonLink } from "./ui/Button";
-import { RoleToggle } from "./RoleToggle";
 import { Avatar } from "./Avatar";
 import { CartButton } from "./store/CartButton";
 import { NotificationBell } from "./notifications/NotificationBell";
@@ -54,7 +53,7 @@ const NAV = [
 const ADMIN_NAV = { to: "/dashboard/admin", label: "Admin" };
 
 /** A nav item is "current" for its whole section, not just its exact URL. */
-function isCurrent(pathname: string, to: string): boolean {
+function isUnder(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
 }
 
@@ -73,10 +72,18 @@ export function SiteHeader() {
     [currentUser?.staffRoles],
   );
 
+  // The current section is the most specific match: /dashboard/admin/* is
+  // Admin, not Dashboard as well.
+  const currentTo =
+    nav
+      .filter((i) => isUnder(pathname, i.to))
+      .sort((a, b) => b.to.length - a.to.length)[0]?.to ?? null;
+  const isCurrent = (to: string) => to === currentTo;
+
   // What the sliding pill sits under: whatever is hovered, else the current
   // section. One shared element travels between items rather than five
   // independent underlines fading in and out.
-  const active = hovered ?? nav.find((i) => isCurrent(pathname, i.to))?.to ?? null;
+  const active = hovered ?? currentTo;
 
   async function handleLogout() {
     await endSession();
@@ -115,7 +122,7 @@ export function SiteHeader() {
             onMouseLeave={() => setHovered(null)}
           >
             {nav.map((item) => {
-              const current = isCurrent(pathname, item.to);
+              const current = isCurrent(item.to);
               return (
                 <Link
                   key={item.to}
@@ -153,8 +160,6 @@ export function SiteHeader() {
             <div className="h-9 w-40" />
           ) : currentUser ? (
             <>
-              {/* renders nothing for single-role users */}
-              <RoleToggle />
               <Link
                 to="/dashboard"
                 className="group flex items-center gap-2 rounded-full border border-mist bg-white py-1 pl-1 pr-3 transition-all duration-300 hover:border-ink/30 hover:shadow-sm"
@@ -243,10 +248,10 @@ export function SiteHeader() {
                     <Link
                       to={item.to}
                       onClick={() => setMobileOpen(false)}
-                      aria-current={isCurrent(pathname, item.to) ? "page" : undefined}
+                      aria-current={isCurrent(item.to) ? "page" : undefined}
                       className={cn(
                         "block rounded-lg px-3 py-2.5 text-sm transition-colors",
-                        isCurrent(pathname, item.to)
+                        isCurrent(item.to)
                           ? "bg-white font-medium text-ink"
                           : "text-charcoal hover:bg-white",
                       )}
@@ -259,7 +264,6 @@ export function SiteHeader() {
               <div className="mt-3 flex items-center gap-3 border-t border-mist pt-3">
                 {hasHydrated && currentUser ? (
                   <>
-                    <RoleToggle />
                     <button
                       onClick={() => {
                         void handleLogout();

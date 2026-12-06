@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Outlet, ScrollRestoration } from "react-router";
+import { Outlet, ScrollRestoration, useLocation } from "react-router";
 import { Skeleton } from "./components/ui/Skeleton";
 import { SessionSync } from "./components/SessionSync";
 import { SiteHeader } from "./components/SiteHeader";
@@ -8,6 +8,9 @@ import { SiteFooter } from "./components/SiteFooter";
 import { PageTransition } from "./components/PageTransition";
 import { ToastProvider } from "./components/ToastProvider";
 import { LegalUpdatePrompt } from "./components/legal/LegalUpdatePrompt";
+import { SignedInFrame } from "./components/app/AppSidebar";
+import { useSession } from "./store/session";
+import { hasSidebar } from "./lib/nav";
 
 /**
  * The app shell — what `app/layout.tsx` was.
@@ -23,8 +26,24 @@ import { LegalUpdatePrompt } from "./components/legal/LegalUpdatePrompt";
  * `ScrollRestoration` does what Next.js did without being asked: a new page
  * starts at the top, Back returns to where you were, and a `#hash` link
  * (the footer's `/pet-health#emergencies`) scrolls to its target.
+ *
+ * A signed-in person's own pages (`hasSidebar`: the dashboard, account pages,
+ * orders, the admin console) sit beside the sidebar (`SignedInFrame`). It is
+ * outside PageTransition, so it stays put while the page changes.
  */
 export function AppShell() {
+  const { pathname } = useLocation();
+  const { currentUser } = useSession();
+
+  const page = (
+    <PageTransition>
+      {/* Pages load on first visit (routes.tsx); this shows while a chunk is in flight. */}
+      <Suspense fallback={<PageLoading />}>
+        <Outlet />
+      </Suspense>
+    </PageTransition>
+  );
+
   return (
     <div className="flex min-h-full flex-col bg-fog text-charcoal">
       <SessionSync />
@@ -33,12 +52,11 @@ export function AppShell() {
       <MaintenanceBanner />
 
       <main className="flex flex-1 flex-col">
-        <PageTransition>
-          {/* Pages load on first visit (routes.tsx); this shows while a chunk is in flight. */}
-          <Suspense fallback={<PageLoading />}>
-            <Outlet />
-          </Suspense>
-        </PageTransition>
+        {currentUser && hasSidebar(pathname) ? (
+          <SignedInFrame user={currentUser}>{page}</SignedInFrame>
+        ) : (
+          page
+        )}
       </main>
 
       <SiteFooter />

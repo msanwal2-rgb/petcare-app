@@ -184,3 +184,63 @@ export const ChatIcon = (p: P) => (
     <path d="M9 11h6M9 14h3" />
   </svg>
 );
+
+// ── Navigation (the signed-in sidebar, lib/nav.ts) ──
+export const GridIcon = (p: P) => (
+  <svg {...svg(p)}>
+    <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+    <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+    <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+  </svg>
+);
+export const UsersIcon = (p: P) => (
+  <svg {...svg(p)}>
+    <circle cx="9" cy="8.5" r="3" />
+    <path d="M3.5 19c0-3 2.5-4.8 5.5-4.8s5.5 1.8 5.5 4.8" />
+    <path d="M15.5 5.8a3 3 0 0 1 0 5.4M17.5 14.5c1.8.6 3 2 3 4.5" />
+  </svg>
+);
+export const ChartIcon = (p: P) => (
+  <svg {...svg(p)}>
+    <path d="M4 4v16h16" />
+    <path d="m8 15 3.5-4 3 2.5L19 8" />
+  </svg>
+);
+export const DocumentIcon = (p: P) => (
+  <svg {...svg(p)}>
+    <path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5l-5-5Z" />
+    <path d="M14 3.5v5h5M9 13h6M9 16.5h4" />
+  </svg>
+);
+export const GearIcon = (p: P) => (
+  <svg {...svg(p)}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6" />
+  </svg>
+);
+export const ListIcon = (p: P) => (
+  <svg {...svg(p)}>
+    <path d="M9 6h11M9 12h11M9 18h11" />
+    <path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+  </svg>
+);
+export const ArchiveIcon = (p: P) => (
+  <svg {...svg(p)}>
+    <rect x="3.5" y="4.5" width="17" height="4.5" rx="1.2" />
+    <path d="M5 9v9.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V9" />
+    <path d="M10 13h4" />
+  </svg>
+);
+export const PulseIcon = (p: P) => (
+  <svg {...svg(p)}>
+    <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />
+  </svg>
+);
+export const ServerIcon = (p: P) => (
+  <svg {...svg(p)}>
+    <rect x="4" y="4" width="16" height="6.5" rx="1.5" />
+    <rect x="4" y="13.5" width="16" height="6.5" rx="1.5" />
+    <path d="M8 7.25h.01M8 16.75h.01" />
+  </svg>
+);

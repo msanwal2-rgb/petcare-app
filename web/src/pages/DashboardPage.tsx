@@ -1,4 +1,3 @@
-import { Link } from "react-router";
 import type { UserRole } from "@/types";
 import { useSession } from "@/store/session";
 import { OwnerDashboard } from "@/components/dashboard/OwnerDashboard";
@@ -10,6 +9,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { RoleToggle } from "@/components/RoleToggle";
 import { VerifyEmailBanner } from "@/components/VerifyEmailBanner";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { dashboardView } from "@/lib/nav";
 
 /**
  * The reference's `app/dashboard/page.tsx`: one page that switches by role.
@@ -28,7 +28,8 @@ export default function DashboardPage() {
 
   if (!currentUser) return <AuthRequired />;
 
-  if (currentUser.roles.length === 0)
+  const view = dashboardView(currentUser, activeRole);
+  if (view === null)
     return (
       <div className="mx-auto w-full max-w-2xl px-4 py-16 sm:px-6">
         <EmptyState
@@ -40,14 +41,9 @@ export default function DashboardPage() {
       </div>
     );
 
-  // Which view: multi-role users follow the header toggle; single-role users
-  // see their only role. The `includes` guard matters because activeRole is a
-  // cached client value that can outlive a role being removed.
+  // Multi-role users switch in the sidebar; on a phone the sidebar is a
+  // drawer, so the switch is repeated here below `lg`.
   const canSwitch = currentUser.roles.length > 1;
-  const view =
-    canSwitch && currentUser.roles.includes(activeRole)
-      ? activeRole
-      : currentUser.roles[0];
 
   const HEADINGS: Record<UserRole, string> = {
     owner: "Owner dashboard",
@@ -69,7 +65,7 @@ export default function DashboardPage() {
           </h1>
         </div>
         {canSwitch && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 lg:hidden">
             <span className="text-xs text-charcoal/50">Viewing as</span>
             <RoleToggle />
           </div>
@@ -80,16 +76,6 @@ export default function DashboardPage() {
       {view === "caretaker" && <CaretakerDashboard user={currentUser} />}
       {view === "vet" && <VetDashboard user={currentUser} />}
       {view === "shelter" && <ShelterDashboard user={currentUser} />}
-
-      <p className="mt-12 border-t border-mist pt-5 text-xs text-charcoal/50">
-        <Link to="/account/data" className="hover:text-ink hover:underline">
-          Your data
-        </Link>
-        <span className="mx-2">·</span>
-        <Link to="/account/delete" className="hover:text-ink hover:underline">
-          Delete your account
-        </Link>
-      </p>
     </div>
   );
 }

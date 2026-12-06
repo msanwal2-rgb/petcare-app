@@ -1,8 +1,31 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0) and the signed-in sidebar was added (§0-NAV).
 
 ---
+
+## 0-NAV. The signed-in sidebar (2026-12-06, branch `sidebar-nav`)
+
+Every signed-in page now sits beside one sidebar; STATUS §3-NAV has what
+landed and how it was checked. What to know before touching it:
+
+- **A new page a signed-in person works in** needs two things in
+  `web/src/lib/nav.ts`: its path in `APP_PATHS` (or it renders full width,
+  without the sidebar) and, if it deserves a menu item, an entry in the right
+  group. A new admin page goes in `ADMIN_GROUPS` with the staff role the API
+  checks — the menu is courtesy, the endpoint is the guard.
+- **"Current" is a prefix by default.** An item whose path is the parent of
+  other items (`/dashboard`, `/dashboard/admin`, `/dashboard/admin/monitoring`)
+  needs its own `current` test, or two items light up at once.
+- **AdminShell no longer draws a menu.** Its job is the guard ladder and the
+  heading.
+- **The dashboards are unchanged** (option A). Splitting them into pages
+  (option B) is the client's call: it reverses §3-D's one-page-per-role design.
+- **Walking it locally:** the scratch API must be built to its own folder
+  (`dotnet build -o …`) while another API runs — a second `dotnet run` fails to
+  copy over the locked DLLs and leaves `bin/` without its runtimeconfig. More
+  than about 18 sign-ins from one address in a few minutes trip the login rate
+  limit; clear `rate_limit_hits` on the scratch database between accounts.
 
 ## 0. The 2026-12-03 to 06 sessions — GDPR Phases 0–7 — read this first
 
