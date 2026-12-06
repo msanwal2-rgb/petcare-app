@@ -56,6 +56,10 @@ public sealed record ExportSection(
 /// </summary>
 public static class ExportPlan
 {
+    // A person has at most one profile of each kind (unique "userId"), so these
+    // are scalar: compared with =, Postgres works each out once and can use the
+    // index on the other side even inside an OR. As IN (…) inside an OR it
+    // scanned the whole table (Phase 7 load run).
     private const string OwnCaretaker = """(SELECT c.id FROM caretaker_profiles c WHERE c."userId" = @userId)""";
     private const string OwnVet = """(SELECT v.id FROM vet_profiles v WHERE v."userId" = @userId)""";
     private const string OwnShelter = """(SELECT s.id FROM shelter_profiles s WHERE s."userId" = @userId)""";
@@ -91,14 +95,14 @@ public static class ExportPlan
         new("caretaker-profile", "caretaker_profiles", "Your caretaker profile",
             """t."userId" = @userId""", "t.id", Provided: true),
         new("caretaker-rates", "pricing_entries", "Your rates",
-            $"""t."caretakerId" IN {OwnCaretaker}""", "t.id", Provided: true),
+            $"""t."caretakerId" = {OwnCaretaker}""", "t.id", Provided: true),
         new("caretaker-availability", "availability_days", "Your availability as a caretaker",
-            $"""t."caretakerId" IN {OwnCaretaker}""", "t.date, t.id", Provided: true),
+            $"""t."caretakerId" = {OwnCaretaker}""", "t.date, t.id", Provided: true),
 
         new("bookings-made", "bookings", "Bookings you made",
             """t."ownerId" = @userId""", """t."startDateTime", t.id""", Provided: true),
         new("bookings-received", "bookings", "Bookings you took as a caretaker",
-            $"""t."caretakerId" IN {OwnCaretaker} AND t."ownerId" <> @userId""", """t."startDateTime", t.id""", Provided: false,
+            $"""t."caretakerId" = {OwnCaretaker} AND t."ownerId" <> @userId""", """t."startDateTime", t.id""", Provided: false,
             Only: ["serviceType", "startDateTime", "endDateTime", "status", "createdAt", "priceTotalCents"]),
 
         new("messages-sent", "messages", "Messages you sent",
@@ -106,7 +110,7 @@ public static class ExportPlan
         new("messages-received", "messages", "Messages sent to you",
             $"""
             t."fromUserId" <> @userId
-            AND t."bookingId" IN (SELECT b.id FROM bookings b WHERE b."ownerId" = @userId OR b."caretakerId" IN {OwnCaretaker})
+            AND t."bookingId" IN (SELECT b.id FROM bookings b WHERE b."ownerId" = @userId OR b."caretakerId" = {OwnCaretaker})
             """, """t."createdAt", t.id""", Provided: false,
             Only: ["body", "createdAt", "readAt"]),
 
@@ -119,23 +123,23 @@ public static class ExportPlan
         new("vet-profile", "vet_profiles", "Your vet profile",
             """t."userId" = @userId""", "t.id", Provided: true),
         new("vet-availability", "vet_availability_days", "Your availability as a vet",
-            $"""t."vetId" IN {OwnVet}""", "t.date, t.id", Provided: true),
+            $"""t."vetId" = {OwnVet}""", "t.date, t.id", Provided: true),
 
         new("appointments-made", "vet_appointments", "Vet visits you booked",
             """t."ownerId" = @userId""", """t."startDateTime", t.id""", Provided: true),
         new("appointments-received", "vet_appointments", "Visits booked with you as a vet",
-            $"""t."vetId" IN {OwnVet} AND t."ownerId" <> @userId""", """t."startDateTime", t.id""", Provided: false,
+            $"""t."vetId" = {OwnVet} AND t."ownerId" <> @userId""", """t."startDateTime", t.id""", Provided: false,
             Only: ["mode", "startDateTime", "endDateTime", "status", "priority", "createdAt", "discountPct", "baseFeeCents", "feeCents"]),
 
         new("shelter-profile", "shelter_profiles", "Your shelter profile",
             """t."userId" = @userId""", "t.id", Provided: true),
         new("listings", "adoption_listings", "Your adoption listings",
-            $"""t."shelterId" IN {OwnShelter}""", """t."createdAt", t.id""", Provided: true),
+            $"""t."shelterId" = {OwnShelter}""", """t."createdAt", t.id""", Provided: true),
 
         new("applications-made", "adoption_applications", "Adoption applications you made",
             """t."applicantId" = @userId""", """t."createdAt", t.id""", Provided: true),
         new("applications-received", "adoption_applications", "Adoption applications to your shelter",
-            $"""t."shelterId" IN {OwnShelter} AND t."applicantId" <> @userId""", """t."createdAt", t.id""", Provided: false,
+            $"""t."shelterId" = {OwnShelter} AND t."applicantId" <> @userId""", """t."createdAt", t.id""", Provided: false,
             Only: ["petName", "status", "decisionNote", "decidedAt", "completedAt", "createdAt", "updatedAt"]),
 
         new("orders", "orders", "Your orders",

@@ -2109,6 +2109,13 @@ CREATE INDEX "messages_bookingId_idx" ON public.messages USING btree ("bookingId
 
 
 --
+-- Name: messages_fromUserId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "messages_fromUserId_idx" ON public.messages USING btree ("fromUserId");
+
+
+--
 -- Name: notice_acknowledgements_documentId_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2337,6 +2344,13 @@ CREATE INDEX "retention_runs_startedAt_idx" ON public.retention_runs USING btree
 --
 
 CREATE INDEX "reviews_bookingId_idx" ON public.reviews USING btree ("bookingId");
+
+
+--
+-- Name: reviews_fromUserId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "reviews_fromUserId_idx" ON public.reviews USING btree ("fromUserId");
 
 
 --
@@ -2932,5 +2946,6 @@ INSERT INTO public.schema_version (script) VALUES
   ('011_privacy_requests'),
   ('012_retention'),
   ('013_legal'),
-  ('014_staff_access')
+  ('014_staff_access'),
+  ('015_privacy_lookup_indexes')
 ON CONFLICT (script) DO NOTHING;

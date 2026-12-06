@@ -117,7 +117,7 @@ owner before it ships, not after.
 | 4 | What does an access request return; is it portable? | the rule's export; an `ExportPlan` section | `ExportPlanCoverageTests` |
 | 5 | What does account deletion do to it? | the rule's erasure; an `ErasurePlan` step | `ErasurePlanCoverageTests` |
 | 6 | Does it leave Leash — a provider, an SDK, a host the browser calls? Which region, which contract? | an external rule in the map; a row in `docs/processors.md` | `PersonalDataCoverageTests`, `WebSecurityPolicyTests` |
-| 7 | Can staff see it? Through which screen, and which role? | the service's `StaffGate` role; a staff access record (below) | review; `StaffAccessTests` for the existing screens |
+| 7 | Can staff see it? Through which screen, and which role? | the service's `StaffGate` role; a staff access record (below) | review; `StaffAccessTests` for the existing screens; `GdprAuthorizationWalkTests` for every GDPR endpoint (a new GDPR route joins its lists) |
 | 8 | Does it change what the privacy notice says? | `docs/legal/privacy-notice.md`, then a new version (Admin → Legal) | review |
 | 9 | Does it raise the risk enough to revisit the DPIA screening? (new kind of data, a new kind of person, large scale, location, Art. 9 or 10) | `docs/dpia-screening.md` | review |
 
@@ -191,6 +191,19 @@ SQL in `ErasureRepository` already reaches it, or a new step is added:
   verification work; there is no progress key.
 - A deletion that would cascade into another person's records (a vet visit,
   a booking) is a scrub instead.
+- **The predicate must be served by an index on the person's column**
+  (`"ownerId"`, `"fromUserId"`, …). The job runs it once per batch and the
+  export once per section; without the index each run reads the whole table
+  — on the Phase 7 load database, 2 million message rows to erase a person
+  with 90 messages (`015`). Check it with `EXPLAIN (ANALYZE)` on a prepared
+  statement, since the app binds parameters.
+- **"This person's caretaker, vet or shelter profile"** is
+  `= (SELECT id … WHERE "userId" = @userId)`, not `IN (…)`: each person has
+  at most one, and inside an `OR` the `IN` form makes Postgres read the whole
+  table.
+- A step on a **partitioned** table (its `Key` includes the partition column)
+  gets its batch as an id array first (`RunBatchAsync`); keep it that way, or
+  each batch reads every partition.
 
 Two more rules:
 
@@ -565,7 +578,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1557 tests, ~10–20m
+cd API && dotnet test          # 1568 tests, ~10–20m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL

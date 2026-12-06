@@ -16,7 +16,7 @@ namespace Leash.Core.Repositories;
 ///
 /// <para>Each step is a table, a predicate and a change. The predicate selects
 /// only rows of this person that <b>still hold the data</b>, which makes three
-/// things one: the batch (<c>… WHERE key IN (SELECT key … WHERE predicate
+/// things one: the batch (<c>… WHERE id IN (SELECT id … WHERE predicate
 /// LIMIT n)</c>), idempotency (a finished step's predicate matches nothing),
 /// and verification (<c>count(*) … WHERE predicate</c> must be 0).</para>
 /// </summary>
@@ -59,6 +59,10 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
     private static readonly string LiteralCase =
         "CASE action " + string.Join(" ", LiteralFreeSummaries.Select(kv => $"WHEN '{kv.Key}' THEN '{kv.Value.Replace("'", "''")}'")) + " END";
 
+    // A person has at most one profile of each kind (unique "userId"), so these
+    // are scalar: compared with =, Postgres works each out once and can use the
+    // index on the other side even inside an OR. As IN (…) inside an OR it
+    // scanned the whole table (Phase 7 load run).
     private const string MyCaretaker = """(SELECT id FROM caretaker_profiles WHERE "userId" = @userId)""";
     private const string MyVet = """(SELECT id FROM vet_profiles WHERE "userId" = @userId)""";
     private const string MyShelter = """(SELECT id FROM shelter_profiles WHERE "userId" = @userId)""";
@@ -80,9 +84,9 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
               OR ("targetType" = 'subscription' AND "targetId" IN (SELECT id FROM subscriptions WHERE "userId" = @userId))
               OR ("targetType" = 'payment' AND "targetId" IN (SELECT id FROM payments WHERE "userId" = @userId))
               OR ("targetType" = 'adoption_application' AND "targetId" IN (SELECT id FROM adoption_applications WHERE "applicantId" = @userId))
-              OR ("targetType" = 'caretaker_profile' AND "targetId" IN {MyCaretaker})
-              OR ("targetType" = 'vet_profile' AND "targetId" IN {MyVet})
-              OR ("targetType" = 'shelter_profile' AND "targetId" IN {MyShelter}))
+              OR ("targetType" = 'caretaker_profile' AND "targetId" = {MyCaretaker})
+              OR ("targetType" = 'vet_profile' AND "targetId" = {MyVet})
+              OR ("targetType" = 'shelter_profile' AND "targetId" = {MyShelter}))
             """,
             $"""
             metadata = CASE WHEN metadata IS NULL THEN NULL ELSE metadata - 'note' - 'reason' END,
@@ -123,7 +127,7 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
             """),
 
         ["shelter-listings"] = new("adoption_listings",
-            $""" "shelterId" IN {MyShelter} """,
+            $""" "shelterId" = {MyShelter} """,
             null),
 
         ["medical-records"] = new("medical_records",
@@ -165,11 +169,11 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
             null),
 
         ["caretaker-pricing"] = new("pricing_entries",
-            $""" "caretakerId" IN {MyCaretaker} """,
+            $""" "caretakerId" = {MyCaretaker} """,
             null),
 
         ["caretaker-availability"] = new("availability_days",
-            $""" "caretakerId" IN {MyCaretaker} """,
+            $""" "caretakerId" = {MyCaretaker} """,
             null),
 
         ["caretaker-profile"] = new("caretaker_profiles",
@@ -187,7 +191,7 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
             """),
 
         ["vet-availability"] = new("vet_availability_days",
-            $""" "vetId" IN {MyVet} """,
+            $""" "vetId" = {MyVet} """,
             null),
 
         ["vet-profile"] = new("vet_profiles",
@@ -289,15 +293,15 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
                 $"""
                 SELECT
                   (SELECT count(*)::int FROM bookings
-                    WHERE ("ownerId" = @userId OR "caretakerId" IN {MyCaretaker}) AND status = ANY(@liveBookings)),
+                    WHERE ("ownerId" = @userId OR "caretakerId" = {MyCaretaker}) AND status = ANY(@liveBookings)),
                   (SELECT count(*)::int FROM vet_appointments
-                    WHERE ("ownerId" = @userId OR "vetId" IN {MyVet}) AND status = ANY(@liveAppointments)),
+                    WHERE ("ownerId" = @userId OR "vetId" = {MyVet}) AND status = ANY(@liveAppointments)),
                   (SELECT count(*)::int FROM orders
                     WHERE "userId" = @userId AND status = ANY(@undeliveredOrders)),
                   (SELECT count(*)::int FROM subscriptions
                     WHERE "userId" = @userId AND status = ANY(@liveMemberships) AND NOT "cancelAtPeriodEnd"),
                   (SELECT count(*)::int FROM adoption_applications
-                    WHERE ("applicantId" = @userId OR "shelterId" IN {MyShelter}) AND status = ANY(@openApplications)),
+                    WHERE ("applicantId" = @userId OR "shelterId" = {MyShelter}) AND status = ANY(@openApplications)),
                   (SELECT count(*)::int FROM refunds r JOIN payments p ON p.id = r."paymentId"
                     WHERE p."userId" = @userId AND r.status = @pendingRefund)
                 """,
@@ -471,9 +475,20 @@ public sealed class ErasureRepository(NpgsqlDataSource db) : IErasureRepository
             new { id = job.Id, lease, now }, scope.Transaction, cancellationToken: ct));
         if (held == 0) throw new ErasureLeaseLostException(job.Id);
 
+        // A partitioned table (its key includes the partition column) takes
+        // the batch's ids as one array, worked out first: each partition is
+        // then probed through its primary key. Matched as a row-value IN, the
+        // planner hashed the batch and read every row of every partition for
+        // a person with many rows, so each batch cost a scan of the whole
+        // activity log (Phase 7 load run, 700,000 rows: 365 ms a batch → 56 ms,
+        // and no longer growing with everybody else's rows). The predicate is
+        // repeated so only this person's rows are touched.
+        var rows = sql.Key == "id"
+            ? $"id IN (SELECT id FROM {sql.Table} WHERE {sql.Predicate} LIMIT @limit)"
+            : $"id = ANY(ARRAY(SELECT id FROM {sql.Table} WHERE {sql.Predicate} LIMIT @limit)) AND {sql.Predicate}";
         var batch = sql.Set is null
-            ? $"DELETE FROM {sql.Table} WHERE ({sql.Key}) IN (SELECT {sql.Key} FROM {sql.Table} WHERE {sql.Predicate} LIMIT @limit)"
-            : $"UPDATE {sql.Table} SET {sql.Set} WHERE ({sql.Key}) IN (SELECT {sql.Key} FROM {sql.Table} WHERE {sql.Predicate} LIMIT @limit)";
+            ? $"DELETE FROM {sql.Table} WHERE {rows}"
+            : $"UPDATE {sql.Table} SET {sql.Set} WHERE {rows}";
 
         var changed = await scope.Connection.ExecuteAsync(new CommandDefinition(
             batch, Parameters(job, now, limit), scope.Transaction, cancellationToken: ct));

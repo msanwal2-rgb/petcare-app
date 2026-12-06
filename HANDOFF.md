@@ -1,10 +1,57 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, and on **2026-12-05** when Phases 5, 2 and 6 were done (§0).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0).
 
 ---
 
-## 0. The 2026-12-03/04/05 sessions — GDPR Phases 0–6 — read this first
+## 0. The 2026-12-03 to 06 sessions — GDPR Phases 0–7 — read this first
+
+### Phase 7 — walk, load test and sign-off (built; sign-off not met)
+
+The last GDPR phase. **The software side is done; production sign-off is
+not**, and cannot be from code: 11 of the 19 Part F lines are true, the
+rest wait on the owner (U1–U9, the host), the lawyer, the accountant (D3)
+and two drills on staging. **`docs/gdpr-signoff.md` is the place to start**
+— each line, its evidence, who acts, the load numbers, and §5, the pack
+for the lawyer.
+
+**What changed:** `GdprAuthorizationWalkTests` (+11: nine callers × every
+GDPR endpoint, plus a guard that fails when a GDPR route is not in the
+walk); `ErasureRepository.RunBatchAsync` (a partitioned table's batch
+probes by primary key); "this person's profile" compared with `=` in
+`ExportPlan` and `ErasureRepository`; `015_privacy_lookup_indexes.sql`.
+**1568 tests** now.
+
+**Traps from Phase 7:**
+
+- **A GDPR route added to the erasure, privacy or legal controllers must
+  join `GdprAuthorizationWalkTests`** (a list entry with its role), or the
+  guard test fails. Admin-controller GDPR routes are listed by hand — add
+  them too.
+- **Validators answer 400 before the role check.** A walk or test that
+  wants to see a 403 must send a valid body.
+- **`My*`/`Own*` profile subqueries are scalar** (`= (SELECT …)`): fine
+  because `userId` is unique on the three profile tables. A profile kind
+  that allowed several per person would need `IN` back.
+- **Load numbers on this PC are disk-bound and noisy** — a fresh copy of a
+  database is cold. Compare plans (`EXPLAIN (ANALYZE)` with a prepared
+  statement, as the app binds parameters) before believing a timing.
+- **Stats-diff seq-scan counting needs >10 s waits**: an idle backend
+  flushes its statistics only after about 10 seconds.
+
+**Before the next review-server deploy (owner):** run `015` on
+`leash_review` after `014`.
+
+**For the client:** `docs/client/Leash-GDPR-changes-and-open-questions.pdf`
+(7 pages, no code) — what each phase changed, before and after, and the
+questions for the owner, the lawyer and the accountant. Its source is the `.html`
+beside it; after editing, print it again with
+`msedge --headless=new --no-pdf-header-footer --print-to-pdf=<pdf> <html>`.
+
+**What next:** `NEXT_PROMPT.md` was rewritten on 2026-12-06. The recommended
+next feature is **S, the shelter dashboard** in the 2026-11-08 layout, with
+the adoption gaps B1, B4 and B5 — its "short version" can be pasted as is.
+Branch from `gdpr`; the next change script is `016`.
 
 ### Phase 6 — security, transfers and breach readiness (built)
 

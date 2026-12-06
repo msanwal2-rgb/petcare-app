@@ -351,13 +351,18 @@ younger than 6 years; the retention job deletes older ones
 schema change). Deploy the frontend from the same build: admins get "Who
 opened this person's data" on each user page.
 
-`007` and `008` only add indexes and are quick at today's size. On a large
+**`015_privacy_lookup_indexes`** (GDPR Phase 7) indexes the messages and
+reviews a person wrote, for their copy and their erasure. Indexes only; the
+API runs with or without it (slower without), so it can go before or after
+the deploy.
+
+`007`, `008` and `015` only add indexes and are quick at today's size. On a large
 database, build each index by hand first so writes carry on, then run the
 script: it skips an index that already exists. Each script's header has the
 exact indexes.
 
 - **A plain table** (`007`'s `bookings`, `vet_appointments`, `payments`;
-  `008`'s `api_stats_hourly`): `CREATE INDEX CONCURRENTLY` under the same
+  `008`'s `api_stats_hourly`; `015`'s `messages` and `reviews`): `CREATE INDEX CONCURRENTLY` under the same
   name, outside a transaction.
 - **A partitioned table** (`008`'s other four, on `api_requests` and `activity_events`):
   `CONCURRENTLY` is not allowed on the parent, so create the parent's index

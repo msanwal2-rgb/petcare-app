@@ -1,15 +1,12 @@
 # Leash — GDPR plan
 
-**Status:** revision 4 (2026-12-03). **Phases 0 and 1 are done.** Phase 0:
-the personal data map, its coverage tests, the generated records-of-processing
-draft (`docs/personal-data.md`) and the DPIA screening
-(`docs/dpia-screening.md`). Phase 1: fonts and photos served by Leash, the
-image rule (Leash's own photos only, client-approved), Stripe.js on the card
-step only, the mailer locked down, emailed tokens out of URLs, and a
-Content-Security-Policy. See each phase below for what landed. **Phases 2–7
-are not built.** It is the
-roadmap the client, their lawyer and their accountant review; Part B lists
-what each of them must decide.
+**Status:** revision 5 (2026-12-06). **All eight phases are built** (0–7;
+see each phase below for what landed). **Production sign-off is not met**:
+11 of the 19 lines of Part F are true in the software; the rest wait on the
+host (U1), the lawyer, the accountant and two drills on staging.
+`docs/gdpr-signoff.md` has each line, the evidence and who must act. It is
+the roadmap the client, their lawyer and their accountant review; Part B
+lists what each of them must decide.
 
 **What this is.** A technical plan for making Leash able to meet its GDPR
 obligations when hosted in the EU: what personal data the system holds and
@@ -1509,7 +1506,29 @@ LEGAL REVIEW**, and the open questions are in
 11. **Dependencies.** U1–U5, U8, U9; lawyer for transfers, DPIA outcome,
     notification thresholds and the authority to notify.
 
-### Phase 7 — walk, load test and sign-off · S–M
+### Phase 7 — walk, load test and sign-off · S–M · ✅ built 2026-12-06 — sign-off not met
+
+**What landed** (one commit on `gdpr`; the report is `docs/gdpr-signoff.md`):
+
+- **The authorization walk** as a test, `GdprAuthorizationWalkTests`: nine
+  callers × every GDPR endpoint (19 staff, 12 self-service, 5 public); a
+  guard that fails when a GDPR route is added without joining the walk; one
+  person's request "not found" through everyone else's routes.
+- **The browser walk**: the same nine callers at 1280 and 390 px on a
+  production build, 144 screen visits, 854 checks, none failed.
+- **The load run** on a 1.8 GB scratch database with three very large
+  histories (one owner with ~375,000 rows). Every copy complete, every
+  erasure verified. Three fixes: the erasure batch on the partitioned logs
+  probes by primary key instead of reading the whole log per batch;
+  "this person's profile" compared with `=` (the `IN` form read whole tables
+  inside an `OR`); `db/changes/015` indexes `messages."fromUserId"` and
+  `reviews."fromUserId"`. Known costs recorded, not changed: "delete now"
+  for the largest account takes 15–30 s in the request; the largest JSON copy
+  is 141 MB, built in memory.
+- **Not done here:** the restore drill on staging (U1) and the breach
+  tabletop drill; handing the documents to the lawyer is the client's step —
+  `docs/gdpr-signoff.md` §5 is the pack.
+
 
 1. **Objective.** Prove the whole system end to end before production.
 2. **Scope.** Every new screen and job.
@@ -1561,12 +1580,13 @@ LEGAL REVIEW**, and the open questions are in
 
 ## Part F — acceptance checklist
 
-Production sign-off requires every line true:
+Production sign-off requires every line true. Status on 2026-12-06, with the
+evidence and who must act on each open line: `docs/gdpr-signoff.md`.
 
 - [x] Every database column is classified in `PersonalDataMap`; an unclassified column fails the build. *(Phase 0)*
 - [ ] Every external store, log, backup and processor is in the map, and every configured integration has an entry.
 - [ ] Every processing purpose has a recorded legal basis, approved by the lawyer.
-- [ ] Terms acceptance, privacy-notice acknowledgement and consent are separate records; consent can be withdrawn as easily as given.
+- [x] Terms acceptance, privacy-notice acknowledgement and consent are separate records; consent can be withdrawn as easily as given. *(Phase 2; the documents themselves await the lawyer)*
 - [x] No public page contacts a third-party host except Stripe on checkout; user-supplied image links cannot reach foreign hosts. *(Phase 1)*
 - [x] Development mail logging cannot run in production and never logs links. *(Phase 1)*
 - [x] The access package contains all of the person's data and nothing private about anyone else; portability contains only provided data. *(Phase 4; the Art. 15(4) limits await the lawyer)*
@@ -1577,7 +1597,7 @@ Production sign-off requires every line true:
 - [x] Every retention rule runs on schedule, in bounded batches, is idempotent, and is tested on both sides of its cut-off. *(Phase 5; finance periods per country wait on D3)*
 - [ ] Every indefinite retention has a written justification (none proposed).
 - [x] Privacy requests are tracked with due dates; overdue requests are visible; responses and refusals are recorded. *(Phase 4)*
-- [ ] Staff access to personal data is authorized by role and audited, reads included.
+- [x] Staff access to personal data is authorized by role and audited, reads included. *(Phase 6; every GDPR endpoint walked by role in Phase 7. Direct database access is outside the app: the staff policy, U9)*
 - [ ] International transfers are documented with mechanism and, where needed, a transfer impact assessment.
 - [ ] The breach runbook and register exist and the tabletop drill has been run.
 - [ ] The DPIA screening is complete and, if required, the DPIA is done.
