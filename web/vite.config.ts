@@ -15,6 +15,13 @@ export default defineConfig({
     alias: { "@": path.resolve(import.meta.dirname, "src") },
   },
 
+  css: {
+    // Tailwind runs through the Vite plugin above, so no PostCSS plugins are
+    // needed. An inline config also stops Vite from searching parent folders
+    // and loading ../postcss.config.mjs, which belongs to the root project.
+    postcss: {},
+  },
+
   server: {
     port: 5173,
     // No /api proxy: the frontend calls the API at the address in
