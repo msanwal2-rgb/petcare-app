@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Leash — GDPR: what changed and what we need (brief)</title>
+<style>
+  @page { size: A4; margin: 13mm 14mm 13mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1d2a26; font-size: 9.4pt; line-height: 1.35; margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 2px; color: #17352d; }
+  h2 { font-size: 11.5pt; color: #17352d; margin: 12px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #d9e4df; page-break-after: avoid; }
+  h3 { font-size: 9.8pt; color: #17352d; margin: 7px 0 2px; page-break-after: avoid; }
+  p { margin: 0 0 5px; }
+  .meta { font-size: 8.8pt; color: #52635d; margin-bottom: 7px; }
+  .note { background: #fff6e8; border-left: 4px solid #e2a23b; padding: 5px 9px; margin: 5px 0 6px; font-size: 8.8pt; }
+  table { width: 100%; border-collapse: collapse; margin: 2px 0 6px; font-size: 8.8pt; }
+  tr { page-break-inside: avoid; }
+  th { background: #17352d; color: #fff; text-align: left; padding: 4px 6px; font-weight: 600; }
+  td { border-bottom: 1px solid #dfe7e3; padding: 3px 6px; vertical-align: top; }
+  td.area { width: 17%; font-weight: 600; }
+  td.before { width: 33%; color: #5b4636; background: #fcf8f4; }
+  td.file { width: 38%; font-family: Consolas, monospace; font-size: 8.3pt; color: #33463f; }
+  ol { margin: 0 0 4px 18px; padding: 0; }
+  li { margin: 1.5px 0; }
+  .cols { display: flex; gap: 14px; }
+  .cols > div { flex: 1; }
+  .break { page-break-before: always; }
+  .tight td { padding: 2px 6px; }
+  .tight li { margin: 0.5px 0; }
+  .tight { font-size: 8.9pt; }
+  .small { font-size: 8.5pt; color: #52635d; }
+  i { color: #52635d; }
+</style>
+</head>
+<body>
+
+<h1>Leash — GDPR: what changed, and what we need</h1>
+<div class="meta">Brief version for the meeting · 6 December 2026 · The full version (7 pages) is available on request.</div>
+<div class="note"><b>Status:</b> the software work is complete. 11 of the 19 compliance checklist points are met; the other 8 need
+the answers below, a lawyer's review and two practice drills. Nothing here is legal advice, and no legal draft is lawyer-approved yet.
+No real customer data should be held until these are settled.</div>
+
+<h2>1. What changed</h2>
+<table>
+<tr><th>Area</th><th>Before</th><th>Now</th></tr>
+<tr><td class="area">Data inventory</td><td class="before">No list of what personal data is stored, why, or for how long.</td>
+  <td>A full inventory of every piece of personal data. The system will not build if new personal data is added without being listed.</td></tr>
+<tr><td class="area">Outside companies</td><td class="before">Fonts and photos loaded from Google and an image site, sharing every visitor's internet address.</td>
+  <td>Everything is served by Leash itself; outside sources are blocked. The payment script loads only at checkout.</td></tr>
+<tr><td class="area">Emails and links</td><td class="before">Test emails (with reset links) written to logs; secret codes in web addresses.</td>
+  <td>Logs keep only recipient and subject; the live server needs a real email service; codes moved out of addresses.</td></tr>
+<tr><td class="area">Terms and consent</td><td class="before">No record of what anyone agreed to. No age check. No consent records.</td>
+  <td>Versioned terms, privacy notice and cookie policy, with a record of who accepted which version and when. Age check (18 by default). Re-acceptance when terms change. Consent recorded separately and withdrawable.</td></tr>
+<tr><td class="area">Account deletion</td><td class="before">Staff only; cleared the profile but left pets, messages, reviews, notes and addresses.</td>
+  <td>People delete their own account (now, or with a 7-day undo). Every trace is removed, including at the payment provider, and checked. Others keep a correct history shown as "Deleted account". Invoices kept as the law requires.</td></tr>
+<tr><td class="area">Privacy rights</td><td class="before">No data copy, no self-service email change, no process for requests.</td>
+  <td>"Your data" page to download everything or a portable file. Email change confirmed by link. A staff register for requests with the one-month deadline, identity checks and every answer recorded.</td></tr>
+<tr><td class="area">Keeping data</td><td class="before">Logs, notifications and unused accounts kept forever. A backup restore could bring deleted people back.</td>
+  <td>Nightly clean-up with a set period for every kind of data. Inactive accounts warned, then deleted. After a restore, Leash will not start until deleted accounts are deleted again. Locations rounded to ~1 km.</td></tr>
+<tr><td class="area">Staff and breaches</td><td class="before">Staff viewing customer data was not recorded. No partner list, breach plan or staff rules.</td>
+  <td>Every staff view is recorded and cannot be altered for 6 years. A partner register, a 72-hour breach procedure, and a staff data policy to sign.</td></tr>
+<tr><td class="area">Testing</td><td class="before">—</td>
+  <td>Every privacy function tested for nine kinds of user, automatically on every change. All screens checked on desktop and phone. Tested on a large database; three slow spots fixed.</td></tr>
+</table>
+
+<div class="break tight">
+<h2>2. Documents we created</h2>
+<table>
+<tr><th>Document</th><th>What it is</th><th>File</th></tr>
+<tr><td>Privacy notice</td><td>What we collect and why (draft, for the lawyer)</td><td class="file">docs/legal/privacy-notice.md</td></tr>
+<tr><td>Terms of service</td><td>Terms for all users (draft)</td><td class="file">docs/legal/terms-of-service.md</td></tr>
+<tr><td>Cookie policy</td><td>Essential cookies only (draft)</td><td class="file">docs/legal/cookie-policy.md</td></tr>
+<tr><td>Partner agreements</td><td>Caretaker, vet and shelter agreements (drafts)</td><td class="file">docs/legal/caretaker-, vet-, shelter-agreement.md</td></tr>
+<tr><td>Lawyer review checklist</td><td>Every legal question with its evidence</td><td class="file">docs/legal/lawyer-review-checklist.md</td></tr>
+<tr><td>Personal data map</td><td>Inventory and draft record of processing</td><td class="file">docs/personal-data.md</td></tr>
+<tr><td>Risk (DPIA) screening</td><td>Whether a full impact assessment is needed</td><td class="file">docs/dpia-screening.md</td></tr>
+<tr><td>Partners and transfers</td><td>Who receives data, and where</td><td class="file">docs/processors.md</td></tr>
+<tr><td>Breach procedure</td><td>72-hour plan, templates, register, drill</td><td class="file">docs/breach-runbook.md</td></tr>
+<tr><td>Staff data policy</td><td>Rules every admin signs</td><td class="file">docs/staff-data-policy.md</td></tr>
+<tr><td>EU hosting checklist</td><td>What the host must meet before real data</td><td class="file">deploy/README.md (section 6)</td></tr>
+<tr><td>Sign-off status</td><td>The 19 checklist points, one by one</td><td class="file">docs/gdpr-signoff.md</td></tr>
+</table>
+
+<h2>3. Questions that need answers</h2>
+<p class="small">Each question starts with its topic in bold. Words in quotation marks are the legal terms, for when the lawyer reads it.</p>
+
+<h3>For you (the business owner)</h3>
+<ol>
+  <li><b>Company details.</b> What is the company's official registered name, address and registration number? Which email address should people use to contact you about their personal data? <i>(These must be printed in the privacy notice and terms.)</i></li>
+  <li><b>Where Leash will run.</b> Which hosting company will run the website and database, in which country? Where will the backup copies be kept? <i>(We suggest a company inside the EU, with backups encrypted (scrambled so only we can read them) and kept for 35 days.)</i></li>
+  <li><b>Launch countries.</b> Which countries will Leash open in first? <i>(The minimum age and how long records must be kept differ by country.)</i></li>
+  <li><b>Your team.</b> Who works on Leash (developers, support staff, contractors), and which country does each work from? <i>(If someone outside the EU can see customer data, the law treats that as sending the data abroad.)</i></li>
+  <li><b>Email service.</b> Leash sends its emails through a company called Resend. Can you set up the Resend account on their European servers and accept their standard data protection contract?</li>
+  <li><b>Card payments.</b> Which Stripe company is your contract with (for example, Stripe's company in Ireland)? Have you accepted Stripe's data protection contract in your Stripe account settings?</li>
+  <li><b>Caretaker background checks.</b> Who checks caretakers before they are approved? What does the check include (for example, a police certificate)? Where are the results kept?</li>
+  <li><b>Customer details kept elsewhere.</b> Does anyone keep customer details outside Leash, for example in spreadsheets, a shared mailbox or a shared drive? If so, who can open them, and for how long are they kept?</li>
+  <li><b>Server access.</b> Who can get into the servers and database directly, rather than through the admin screens?</li>
+  <li><b>If data leaks.</b> Who will be in charge if customer data leaks, and who is their backup? Please give both phone numbers. <i>(The law gives 72 hours to report a serious leak.)</i></li>
+  <li><b>Privacy requests and staff sign-in.</b> Who on your team will handle people asking for a copy of their data or asking for it to be deleted? Should staff also have to enter a code from their phone when they sign in?</li>
+  <li><b>Our default choices.</b> Do you agree with these? Everything is hosted in the EU. No marketing emails for now. Someone who asks for their data gets a readable page plus a data file.</li>
+  <li><b>Practice runs.</b> Once hosting is set up, can we book two short sessions with you: one to restore a backup, and one to walk through a pretend data leak?</li>
+</ol>
+
+<h3 style="page-break-before: always">For the lawyer</h3>
+<ol>
+  <li><b>Who is responsible.</b> Each party (Leash, caretakers, vets, shelters, Stripe, Google) has a role under GDPR: either it decides what is done with data ("controller") or it handles data for someone else ("processor"). Who has which role? In particular, who is responsible for pet health records that vets write in Leash?</li>
+  <li><b>Official roles.</b> Does the company need to appoint an official data protection person ("Data Protection Officer"), or a legal representative based in the EU?</li>
+  <li><b>Reasons for using data.</b> The law requires a valid reason for each use of personal data, such as bookings, messages, payments, reviews and security logs. Can you confirm the reason for each? Where the reason is the company's own business need ("legitimate interests"), the law expects a short written assessment. Can you write those?</li>
+  <li><b>Criminal-record checks.</b> Caretaker background checks may involve criminal records, which have extra legal protection. Are we allowed to collect them, and on what basis?</li>
+  <li><b>Our draft documents.</b> Please review and approve the privacy notice, terms of service, cookie policy, and the agreements for caretakers, vets and shelters.</li>
+  <li><b>Cookies.</b> Leash only uses the cookies it needs to work, so it shows no cookie pop-up. Is that correct in each launch country? Does the payment company's fraud-protection cookie need the user's permission?</li>
+  <li><b>Minimum age.</b> What is the minimum age to use Leash in each launch country? <i>(We set 18 for now.)</i></li>
+  <li><b>Changing the terms.</b> When we change the terms, which kinds of change mean people must accept them again? Is our record (which version they accepted, and when) enough proof?</li>
+  <li><b>How long we keep data.</b> Are these periods acceptable? Security events 12 months, account activity 24 months, staff actions 6 years, privacy request records 3 years.</li>
+  <li><b>Data handled outside the EU.</b> Stripe, Resend and Google may handle data outside the EU. What legal protection covers each, and are their standard contracts enough?</li>
+  <li><b>Risk assessment.</b> Do we need a full formal risk assessment ("DPIA")? We have prepared a first screening.</li>
+  <li><b>Reporting a leak.</b> If data leaks, which government authority do we report it to? Are our leak procedure and the messages we would send to people correct?</li>
+  <li><b>Recording what staff view.</b> Leash records every time a staff member opens a customer's details. Do we have to tell staff, or consult their representatives, about this?</li>
+</ol>
+
+<h3>For the accountant</h3>
+<ol>
+  <li><b>Financial records.</b> For each launch country, how many years must we keep invoices, payment records and refund records? <i>(Leash keeps them even after a customer deletes their account.)</i></li>
+</ol>
+
+<h2>4. Next steps</h2>
+<p>You answer the owner questions and choose the host → the lawyer reviews and approves the drafts → the accountant
+confirms record periods → we run the two practice sessions → staff sign the data policy → we confirm the remaining
+checklist points before any real customer data is held.</p>
+
+</div>
+</body>
+</html>
