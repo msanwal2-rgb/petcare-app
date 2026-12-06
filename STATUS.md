@@ -35,7 +35,7 @@ Last updated: **2026-12-06**, the signed-in sidebar (§3-NAV): every signed-in p
 | — | **Guest booking** (2026-11-08) | ✅ Book a caretaker or vet without an account; claim it with an emailed set-password link; every booking now checked against the published calendar on the server; 3 endpoints, 100 tests. See §3-G |
 | — | **Admin monitoring** (client, 2026-11-28) | ✅ **Done (Phases 0–5)**: schemas `006`, `007` and `008`, the partition and retention job, the trusted-proxy IP fix; the request log, the Monitoring page and the API requests page; the error log and the Errors tab; the activity log in every service's transaction, the Activity tab and the user timeline; the booking and money leaderboards and tiles; 10 endpoints; load-tested on 10M requests and 2M actions (every list read under 150 ms but one corner case at 342 ms; every chart the page offers under 300 ms). See §3-MON |
 | — | **GDPR** (client, 2026-11-28 plan) | 🟡 **All 8 phases built (0–7, 2026-12-06); production sign-off not met** — 11 of 19 acceptance lines true, the rest wait on the host, the lawyer, the accountant and two drills (`docs/gdpr-signoff.md`; the client-facing summary with the questions to ask is `docs/client/Leash-GDPR-changes-and-open-questions.pdf`, and the three-page meeting brief `docs/client/Leash-GDPR-brief.pdf`): `PersonalDataMap` (575 columns, 17 external locations) with tests that fail the build on an unmapped column or integration, `docs/personal-data.md` and `docs/dpia-screening.md`; no third-party fonts, photos or user image links, Stripe.js on the card step only, mailer locked down, tokens out of URLs, CSP; **erasure** — self-service and admin deletion through one resumable, verified job, tested on an everything account and 70,000 activity rows; **the privacy rights** — a copy and a portable file from the account, email change, the staff register with deadlines; **retention** and the deleted-accounts register; **notices and acceptances** — versioned legal documents, acceptance and acknowledgement records, the update prompt, consents; **staff access records**, the processor register, the breach runbook and the staff policy. Phase 7 (the walk and sign-off) next; the breach drill and the owner's answers pending. See §3-GDPR |
-| — | **Signed-in sidebar** (2026-12-06) | ✅ One sidebar for every signed-in page, by role; the admin console grouped; a drawer below `lg`. Walked for nine kinds of user at 1280 and 390 px (642 checks). Dashboards unchanged (option A). See §3-NAV |
+| — | **Signed-in sidebar** (2026-12-06) | ✅ One sidebar for every signed-in page, by role, docked left and collapsible, the page filling the window; the admin console grouped; a drawer below `lg`. Walked for nine kinds of user at 1280 and 390 px, and 1920 (687 checks). Dashboards unchanged (option A). See §3-NAV |
 
 **M0 → M1 → M2 are strictly sequential, and M2 comes before anything that
 touches data.**
@@ -356,6 +356,11 @@ client asks, since it reverses the one-page-per-role decision (§3-D).
   The dashboard keeps its "Viewing as" toggle below `lg` only.
 - The header highlights the most specific item: Admin, not Dashboard as well,
   on `/dashboard/admin/*`.
+- **Full width, docked, collapsible** (owner, same day): the sidebar sits on
+  the window's left edge and collapses to a 72 px icon rail (tooltips; the
+  choice kept in this browser); the page fills the rest of the window
+  (`.app-page` in `index.css` lifts each page's centred max width) and the
+  header spans the window on these pages. Public pages stay centred.
 - Pages with the sidebar: `/dashboard/*`, `/account/data|delete|membership`,
   `/store/orders/*`, `/booking/:id`, `/appointments/:id`, `/adoptions/:id`.
   Not the public pages, sign-in, onboarding, `/booking/new` or `/vets/book`.
@@ -366,7 +371,10 @@ owner+caretaker, vet, vet+owner, shelter, ops, support+finance, privacy and
 admin, at 1280 and 390 px: the exact menu each sees, the current item on every
 page they own and every admin page they can open, the role switch, the drawer
 (Escape closes it), the header's current item, no sidebar on a public page or
-signed out, no 5xx, no script error, no sideways scroll — 642 checks, 0 failed.
+signed out, no 5xx, no script error, no sideways scroll — 642 checks, 0 failed;
+with the docked layout, 687: the sidebar at the left edge, the page from the
+sidebar's edge to the window's at 1280 and 1920, collapse kept across pages
+and a reload.
 `dotnet test` was not rerun: nothing outside `web/src` changed.
 
 ## 3-GDPR. GDPR (client, plan 2026-11-28) — Phases 0–6 done

@@ -6,7 +6,7 @@ import { useSession } from "@/store/session";
 import { dashboardView, isCurrent, navGroups, type NavGroup } from "@/lib/nav";
 import { ROLE_LABELS } from "@/lib/utils";
 import { DURATION, EASE_GLIDE, EASE_OUT } from "@/lib/motion";
-import { MenuIcon, XIcon } from "@/components/ui/icons";
+import { ChevronRightIcon, MenuIcon, XIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 /**
@@ -16,25 +16,74 @@ import { cn } from "@/lib/utils";
  *
  * The frame sits outside PageTransition, so the sidebar stays put while the
  * page beside it changes.
+ *
+ * Like any web app's: the sidebar is docked to the left edge of the window and
+ * the page fills the rest. Pages are written with a centred max width (they
+ * also stand alone); inside the frame `.app-page` lifts it (index.css), so a
+ * page uses the whole width beside the sidebar.
+ *
+ * The sidebar collapses to a rail of icons; the choice is kept in this browser.
  */
+const COLLAPSED_KEY = "leash.sidebar.collapsed";
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function SignedInFrame({ user, children }: { user: User; children: ReactNode }) {
   const { activeRole } = useSession();
   const { pathname } = useLocation();
   const view = dashboardView(user, activeRole);
   const groups = navGroups(user, view);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+
+  function toggle() {
+    setCollapsed((was) => {
+      try {
+        localStorage.setItem(COLLAPSED_KEY, was ? "0" : "1");
+      } catch {
+        /* private mode: the choice lasts this visit */
+      }
+      return !was;
+    });
+  }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-1">
+    <div className="flex w-full flex-1">
       <aside
         aria-label="Your menu"
-        className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-64 shrink-0 overflow-y-auto border-r border-mist px-4 py-8 lg:block"
+        className={cn(
+          "sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 overflow-y-auto overflow-x-hidden border-r border-mist bg-fog py-5 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:block",
+          collapsed ? "w-[72px] px-3" : "w-64 px-4",
+        )}
       >
-        <SidebarNav user={user} view={view} groups={groups} pathname={pathname} />
+        <div className={cn("mb-4 flex", collapsed ? "justify-center" : "justify-end")}>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+            title={collapsed ? "Expand menu" : "Collapse menu"}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-charcoal/55 transition-colors hover:bg-white hover:text-ink"
+          >
+            <ChevronRightIcon
+              width={18}
+              height={18}
+              aria-hidden="true"
+              className={cn("transition-transform duration-300", !collapsed && "rotate-180")}
+            />
+          </button>
+        </div>
+        <SidebarNav user={user} view={view} groups={groups} pathname={pathname} collapsed={collapsed} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileMenu user={user} view={view} groups={groups} pathname={pathname} />
-        {children}
+        <div className="app-page flex flex-1 flex-col">{children}</div>
       </div>
     </div>
   );
@@ -47,19 +96,25 @@ type NavProps = {
   pathname: string;
   /** Called after a link or the role switch is used: the drawer closes. */
   onNavigate?: () => void;
+  /** The desktop rail: icons only, each named by its tooltip and for screen readers. */
+  collapsed?: boolean;
 };
 
-function SidebarNav({ user, view, groups, pathname, onNavigate }: NavProps) {
+function SidebarNav({ user, view, groups, pathname, onNavigate, collapsed = false }: NavProps) {
   return (
-    <nav className="flex flex-col gap-6 text-sm">
-      <RoleSwitch user={user} view={view} onNavigate={onNavigate} />
+    <nav className={cn("flex flex-col text-sm", collapsed ? "gap-3" : "gap-6")}>
+      {!collapsed && <RoleSwitch user={user} view={view} onNavigate={onNavigate} />}
 
       {groups.map((group) => (
         <div key={group.label}>
-          {group.admin && <div className="mb-6 border-t border-mist" />}
-          <p className="mb-1.5 px-3 font-mono text-[11px] uppercase tracking-widest text-charcoal/45">
-            {group.label}
-          </p>
+          {group.admin && <div className={cn("border-t border-mist", collapsed ? "mb-3" : "mb-6")} />}
+          {collapsed ? (
+            <span className="sr-only">{group.label}</span>
+          ) : (
+            <p className="mb-1.5 px-3 font-mono text-[11px] uppercase tracking-widest text-charcoal/45">
+              {group.label}
+            </p>
+          )}
           <ul className="flex flex-col gap-0.5">
             {group.items.map((item) => {
               const current = isCurrent(item, pathname);
@@ -70,8 +125,10 @@ function SidebarNav({ user, view, groups, pathname, onNavigate }: NavProps) {
                     to={item.to}
                     onClick={onNavigate}
                     aria-current={current ? "page" : undefined}
+                    title={collapsed ? item.label : undefined}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2 transition-colors duration-200",
+                      "flex items-center gap-3 rounded-lg py-2 transition-colors duration-200",
+                      collapsed ? "justify-center px-0" : "px-3",
                       current
                         ? "bg-white font-medium text-ink shadow-sm ring-1 ring-mist"
                         : "text-charcoal/70 hover:bg-white/70 hover:text-ink",
@@ -83,7 +140,7 @@ function SidebarNav({ user, view, groups, pathname, onNavigate }: NavProps) {
                       aria-hidden="true"
                       className={current ? "text-leash" : "text-charcoal/45"}
                     />
-                    {item.label}
+                    <span className={cn(collapsed && "sr-only")}>{item.label}</span>
                   </Link>
                 </li>
               );

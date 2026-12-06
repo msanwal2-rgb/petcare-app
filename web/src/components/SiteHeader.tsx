@@ -9,6 +9,7 @@ import { Avatar } from "./Avatar";
 import { CartButton } from "./store/CartButton";
 import { NotificationBell } from "./notifications/NotificationBell";
 import { DevAccountSwitcher } from "./DevAccountSwitcher";
+import { hasSidebar } from "@/lib/nav";
 import { MenuIcon, XIcon } from "./ui/icons";
 import { DURATION, EASE_GLIDE, EASE_OUT, layoutGlide } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,9 @@ export function SiteHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const scrolled = useScrolled(8);
+  // Beside the docked sidebar the bar spans the window too, the logo above the
+  // sidebar; on the public pages it stays centred with the page.
+  const wide = !!currentUser && hasSidebar(pathname);
 
   // Staff get one extra item. Derived with useMemo rather than state, so it
   // follows the session without an effect that sets state during render.
@@ -113,7 +117,10 @@ export function SiteHeader() {
         initial={false}
         animate={{ height: scrolled ? 56 : 64 }}
         transition={{ duration: DURATION.base, ease: EASE_OUT }}
-        className="mx-auto flex max-w-[1200px] items-center justify-between px-4 sm:px-6"
+        className={cn(
+          "mx-auto flex items-center justify-between px-4 sm:px-6",
+          wide ? "max-w-none lg:px-7" : "max-w-[1200px]",
+        )}
       >
         <div className="flex items-center gap-8">
           <Logo />

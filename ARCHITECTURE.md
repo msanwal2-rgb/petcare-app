@@ -554,6 +554,12 @@ web/src/
   paths `hasSidebar` names. A new such page: add its path there, and a menu
   item in the right group (for staff, with the role the API checks). Pages do
   not draw their own section menus.
+- **Signed-in pages fill the window.** The sidebar is docked to the left edge
+  and collapses to an icon rail (kept in `localStorage`). A page is still
+  written with its own centred `max-w-*` root; beside the sidebar,
+  `.app-page > div > *` in `index.css` lifts that cap so the page uses the full
+  width. It touches only the page's root element — give inner blocks their own
+  widths where a line would get too long.
 - **Guards are UX, not security.** `RequireAuth` waits for `hasHydrated` before
   deciding, so a signed-in user reloading a guarded page sees a skeleton rather
   than a redirect. Every endpoint re-checks server-side.

@@ -171,3 +171,21 @@
   scrollbar-width: thin;
   scrollbar-color: var(--color-mist) transparent;
 }
+
+/* ── The signed-in frame (components/app/AppSidebar.tsx) ─────────
+   Pages are written with a centred max width, which suits them on their own.
+   Beside the docked sidebar they fill the window instead: the page's own root
+   loses its cap and its centring. Unlayered on purpose, so it outranks the
+   utility classes on that root (max-w-*, mx-auto). Only the root: anything
+   inside a page keeps its own widths. */
+.app-page > div > * {
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
+}
+@media (min-width: 1024px) {
+  .app-page > div > * {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}

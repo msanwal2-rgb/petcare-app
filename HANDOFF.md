@@ -19,6 +19,11 @@ landed and how it was checked. What to know before touching it:
   needs its own `current` test, or two items light up at once.
 - **AdminShell no longer draws a menu.** Its job is the guard ladder and the
   heading.
+- **Pages fill the width beside the sidebar** through one CSS rule
+  (`.app-page > div > *` in `index.css`) that lifts the page root's
+  `max-w-*`/`mx-auto`. It relies on PageTransition's `motion.div` being the
+  only element between `.app-page` and the page: wrap a page in another
+  element there and the rule misses it.
 - **The dashboards are unchanged** (option A). Splitting them into pages
   (option B) is the client's call: it reverses §3-D's one-page-per-role design.
 - **Walking it locally:** the scratch API must be built to its own folder
