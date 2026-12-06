@@ -107,7 +107,7 @@ function SidebarNav({ user, view, groups, pathname, onNavigate, collapsed = fals
 
       {groups.map((group) => (
         <div key={group.label}>
-          {group.admin && <div className={cn("border-t border-mist", collapsed ? "mb-3" : "mb-6")} />}
+          {group.divider && <div className={cn("border-t border-mist", collapsed ? "mb-3" : "mb-6")} />}
           {collapsed ? (
             <span className="sr-only">{group.label}</span>
           ) : (

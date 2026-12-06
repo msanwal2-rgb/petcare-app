@@ -342,10 +342,11 @@ client asks, since it reverses the one-page-per-role decision (§3-D).
 - `lib/nav.ts` — the whole menu in one place: `navGroups(user, view)`,
   `dashboardView` (moved out of DashboardPage), `hasSidebar(pathname)`.
   Groups: the role's own (Dashboard; Your listing / Clinic profile / Shelter
-  profile), Shopping (Orders; Leash Plus for owners), Account (Your data,
-  Delete account), then for staff, by role as the API enforces it:
-  Administration (Overview), People, Money, Operations, Privacy & compliance,
-  System.
+  profile), Shopping (Orders; Leash Plus for owners), then for staff, by role
+  as the API enforces it: System (monitoring, settings), Administration
+  (Overview), People, Money, Operations, Privacy & compliance; Account (Your
+  data, Delete account) always last. System before Administration and Account
+  at the end: the owner's order, 2026-12-06.
 - `components/app/AppSidebar.tsx` — `SignedInFrame`: the sidebar beside the
   page from `lg` up, a "Menu · <current page>" bar and a drawer below it; the
   role switch ("Viewing as") at the top for multi-role people, which opens that

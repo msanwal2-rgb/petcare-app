@@ -51,8 +51,8 @@ export type NavItem = {
 export type NavGroup = {
   label: string;
   items: NavItem[];
-  /** The first admin group starts the "Administration" part of the menu. */
-  admin?: boolean;
+  /** Starts a new part of the menu: a line above it (the staff part, and Account after it). */
+  divider?: boolean;
 };
 
 /**
@@ -93,8 +93,22 @@ type StaffItem = NavItem & { role: ConsoleRole };
 
 const exactly = (path: string) => (pathname: string) => pathname === path;
 
-/** The admin console, grouped. Roles as the API enforces them (REQUIREMENTS.md D1). */
+/**
+ * The admin console, grouped. Roles as the API enforces them (REQUIREMENTS.md D1).
+ * System (monitoring) first: it opens the staff part of the menu (owner, 2026-12-06).
+ */
 const ADMIN_GROUPS: { label: string; items: StaffItem[] }[] = [
+  {
+    label: "System",
+    items: [
+      // Monitoring is admin only (owner, 2026-11-28) — STATUS §3-MON.
+      { to: "/dashboard/admin/monitoring", label: "Monitoring", icon: ChartIcon, role: "admin", current: exactly("/dashboard/admin/monitoring") },
+      { to: "/dashboard/admin/monitoring/errors", label: "Errors", icon: AlertIcon, role: "admin" },
+      { to: "/dashboard/admin/monitoring/activity", label: "Activity", icon: PulseIcon, role: "admin" },
+      { to: "/dashboard/admin/monitoring/requests", label: "API requests", icon: ServerIcon, role: "admin" },
+      { to: "/dashboard/admin/settings", label: "Settings", icon: GearIcon, role: "admin" },
+    ],
+  },
   {
     label: "Administration",
     items: [
@@ -131,17 +145,6 @@ const ADMIN_GROUPS: { label: string; items: StaffItem[] }[] = [
       { to: "/dashboard/admin/audit", label: "Audit log", icon: ListIcon, role: "admin" },
     ],
   },
-  {
-    label: "System",
-    items: [
-      // Monitoring is admin only (owner, 2026-11-28) — STATUS §3-MON.
-      { to: "/dashboard/admin/monitoring", label: "Monitoring", icon: ChartIcon, role: "admin", current: exactly("/dashboard/admin/monitoring") },
-      { to: "/dashboard/admin/monitoring/errors", label: "Errors", icon: AlertIcon, role: "admin" },
-      { to: "/dashboard/admin/monitoring/activity", label: "Activity", icon: PulseIcon, role: "admin" },
-      { to: "/dashboard/admin/monitoring/requests", label: "API requests", icon: ServerIcon, role: "admin" },
-      { to: "/dashboard/admin/settings", label: "Settings", icon: GearIcon, role: "admin" },
-    ],
-  },
 ];
 
 /** The menu for this person, viewing this dashboard. */
@@ -163,22 +166,25 @@ export function navGroups(user: User, view: UserRole | null): NavGroup[] {
           : []),
       ],
     },
-    {
-      label: "Account",
-      items: [
-        { to: "/account/data", label: "Your data", icon: ShieldCheckIcon },
-        { to: "/account/delete", label: "Delete account", icon: TrashIcon },
-      ],
-    },
   ];
 
   let first = true;
   for (const group of ADMIN_GROUPS) {
     const items = group.items.filter((i) => holdsRole(user.staffRoles, i.role));
     if (items.length === 0) continue;
-    groups.push({ label: group.label, items, admin: first });
+    groups.push({ label: group.label, items, divider: first });
     first = false;
   }
+
+  // Account comes last, below the staff part when there is one.
+  groups.push({
+    label: "Account",
+    items: [
+      { to: "/account/data", label: "Your data", icon: ShieldCheckIcon },
+      { to: "/account/delete", label: "Delete account", icon: TrashIcon },
+    ],
+    divider: !first,
+  });
   return groups;
 }
 
