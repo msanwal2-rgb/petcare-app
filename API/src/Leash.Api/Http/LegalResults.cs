@@ -1,4 +1,5 @@
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Leash.Api.Http;
@@ -12,23 +13,21 @@ namespace Leash.Api.Http;
 /// </summary>
 public static class LegalResults
 {
-    public const string TermsRequiredCode = "terms_required";
-
     public static ObjectResult Refused(LegalRefusal refusal) => refusal.Kind switch
     {
-        LegalFailure.AgeNotConfirmed => ApiResults.ValidationFailed([new("agreement.ageConfirmed", refusal.Message)]),
-        LegalFailure.TermsNotAccepted => ApiResults.ValidationFailed([new("agreement.termsId", refusal.Message)]),
-        LegalFailure.NoticeNotShown => ApiResults.ValidationFailed([new("agreement.noticeId", refusal.Message)]),
+        LegalFailure.AgeNotConfirmed => ApiResults.ValidationFailed([new("agreement.ageConfirmed", refusal.Message, IssueCodes.Required)]),
+        LegalFailure.TermsNotAccepted => ApiResults.ValidationFailed([new("agreement.termsId", refusal.Message, IssueCodes.Required)]),
+        LegalFailure.NoticeNotShown => ApiResults.ValidationFailed([new("agreement.noticeId", refusal.Message, IssueCodes.Required)]),
         LegalFailure.NothingToRecord => ApiResults.BadRequest(refusal.Message),
-        LegalFailure.DocumentsChanged => ApiResults.Conflict(refusal.Message, new { code = "documents_changed" }),
+        LegalFailure.DocumentsChanged => ApiResults.Conflict(ConflictCode.DocumentsChanged, refusal.Message),
         LegalFailure.UnknownPurpose => ApiResults.NotFound(refusal.Message),
-        LegalFailure.PurposeNotOffered => ApiResults.Conflict(refusal.Message, new { code = "not_offered" }),
+        LegalFailure.PurposeNotOffered => ApiResults.Conflict(ConflictCode.NotOffered, refusal.Message),
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal.Kind, null),
     };
 
     /// <summary>The new terms were not accepted yet: 409, and the web app shows the prompt.</summary>
     public static ObjectResult TermsRequired()
         => ApiResults.Conflict(
-            "Our terms of service have changed. Please read and accept the new version to continue.",
-            new { code = TermsRequiredCode });
+            ConflictCode.TermsRequired,
+            "Our terms of service have changed. Please read and accept the new version to continue.");
 }

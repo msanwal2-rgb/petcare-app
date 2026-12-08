@@ -8,7 +8,7 @@ public sealed class CreatePrivacyRequestValidator : AbstractValidator<CreatePriv
 {
     public CreatePrivacyRequestValidator()
     {
-        RuleFor(r => r.Type).Must(t => PrivacyRequestTypes.SelfService.Contains(t))
+        RuleFor(r => r.Type).Must(t => PrivacyRequestTypes.SelfService.Contains(t)).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage("Choose what you're asking for: access, portability, rectification, restriction or objection.");
         // Staff need to know what is wrong, what to stop, or what to stop using it for.
         RuleFor(r => r.Details).NotEmpty().WithMessage("Tell us what you'd like us to do.")
@@ -37,9 +37,9 @@ public sealed class AdminCreatePrivacyRequestValidator : AbstractValidator<Admin
 {
     public AdminCreatePrivacyRequestValidator()
     {
-        RuleFor(r => r.Type).Must(t => PrivacyRequestTypes.All.Contains(t))
+        RuleFor(r => r.Type).Must(t => PrivacyRequestTypes.All.Contains(t)).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Type must be one of: {string.Join(", ", PrivacyRequestTypes.All)}.");
-        RuleFor(r => r.Channel).Must(c => PrivacyChannels.Staff.Contains(c))
+        RuleFor(r => r.Channel).Must(c => PrivacyChannels.Staff.Contains(c)).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Channel must be one of: {string.Join(", ", PrivacyChannels.Staff)}.");
         // Somebody to answer: an account, an address, or both.
         RuleFor(r => r.ContactEmail).NotEmpty().When(r => string.IsNullOrEmpty(r.UserId))
@@ -58,11 +58,11 @@ public sealed class AdminPrivacyActionRequestValidator : AbstractValidator<Admin
 
     public AdminPrivacyActionRequestValidator()
     {
-        RuleFor(r => r.Action).Must(a => Actions.Contains(a))
+        RuleFor(r => r.Action).Must(a => Actions.Contains(a)).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Action must be one of: {string.Join(", ", Actions)}.");
         RuleFor(r => r.Reason!).MaximumLength(1000).When(r => r.Reason is not null);
         RuleFor(r => r.Outcome!).MaximumLength(2000).When(r => r.Outcome is not null);
-        RuleFor(r => r.Purpose!).Must(p => ObjectablePurposes.All.Contains(p))
+        RuleFor(r => r.Purpose!).Must(p => ObjectablePurposes.All.Contains(p)).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Purpose must be one of: {string.Join(", ", ObjectablePurposes.All)}.")
             .When(r => r.Purpose is not null);
     }

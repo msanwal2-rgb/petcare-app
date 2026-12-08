@@ -1,8 +1,47 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0) and the signed-in sidebar was added (§0-NAV).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0) and the signed-in sidebar was added (§0-NAV), and on **2026-12-08** when phase 1 of validation owned by the API was done (§0-VAL).
 
 ---
+
+## 0-VAL. Validation owned by the API — phase 1 (2026-12-08, branch `api-validation`)
+
+The client wants the API to own validation so the mobile app needn't copy it.
+`VALIDATION_PLAN.md` has the analysis, the three phases and (§7) what phase
+1 landed; STATUS §3-VAL has how it was checked. Branched from `main_newDev`
+(`6803e2c`). What to know before touching it:
+
+- **A new 409 needs a `ConflictCode`.** `ApiResults.Conflict(code, message,
+  extra)` won't compile without one. Add a member to
+  `Leash.Core/Validation/ErrorCodes.cs`, and never put `code =` in `extra`
+  (a test fails if you do).
+- **A new `Must(...)` rule should name its code**:
+  `.WithErrorCode(IssueCodes.X)`, plus `.WithState(_ => new { max = N })` for
+  a count. Otherwise it answers `invalid`. Built-in rules need nothing.
+  ARCHITECTURE §2 Step 7 has the list.
+- **Default messages are global.** `DefaultMessages.Apply()` (called from
+  `AddLeashCore`) replaces FluentValidation's `LanguageManager` with an
+  English one, so messages never name the C# property. In FV 12 the global
+  manager is an interface without `AddTranslation`, so swap in a subclass;
+  don't try to add translations to the existing one.
+- **Never rename or remove a code.** `/config` publishes both lists, the web
+  reads eight 409 codes by name, and an app-store build can't follow a rename.
+- **A rule on `X!.Value` needs `.OverridePropertyName("X")`**, or its path is
+  `x.value`. Two pet-edit rules had this bug.
+- **Wrong-type errors are resolved by walking the body type**, not by reading
+  System.Text.Json's message, which names the record rather than the field
+  (ARCHITECTURE trap 18). A body parameter must be the action's
+  `[FromBody]`/inferred body for this to name the field.
+- **The validators are now a published contract.** They appear in the OpenAPI
+  document (MicroElements), so loosening or tightening one changes what a
+  generated mobile client accepts. Treat it like a DTO change.
+- **The pet rules are stricter (V2)**: breed and photo required, weight 1–400.
+  A test or seed that creates a pet over HTTP needs a breed and a photo.
+- **What's next** is phase 2 (V3: `actions` on bookings, appointments, orders
+  and adoptions, including the late-cancel warning; V4: check-without-saving),
+  then phase 3 (V6: every web form shows server issues on its field, and the
+  copied rules in `web/src/lib` are deleted). Q1 (what the mobile app is
+  built with) and Q2 (translation) in VALIDATION_PLAN §6 are still open.
 
 ## 0-NAV. The signed-in sidebar (2026-12-06, branch `sidebar-nav`)
 

@@ -54,12 +54,12 @@ public sealed class ApiRequestQueryValidator : AbstractValidator<ApiRequestQuery
         RuleFor(q => q.MinDurationMs!.Value).GreaterThanOrEqualTo(0).When(q => q.MinDurationMs is not null)
             .WithMessage("A duration cannot be negative").OverridePropertyName("minDurationMs");
 
-        RuleFor(q => q.Method!).Must(m => MonitoringFilters.Methods.Contains(m.ToUpperInvariant()))
+        RuleFor(q => q.Method!).Must(m => MonitoringFilters.Methods.Contains(m.ToUpperInvariant())).WithErrorCode(IssueCodes.InvalidChoice)
             .When(q => q.Method is not null)
             .WithMessage("Method is GET, POST, PUT, PATCH, DELETE or HEAD").OverridePropertyName("method");
-        RuleFor(q => q.Source!).Must(s => MonitoringFilters.Sources.Contains(s)).When(q => q.Source is not null)
+        RuleFor(q => q.Source!).Must(s => MonitoringFilters.Sources.Contains(s)).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Source is not null)
             .WithMessage("Source is web, ios, android, mobile or unknown").OverridePropertyName("source");
-        RuleFor(q => q.Ip!).Must(ip => IPAddress.TryParse(ip, out _)).When(q => q.Ip is not null)
+        RuleFor(q => q.Ip!).Must(ip => IPAddress.TryParse(ip, out _)).WithErrorCode(IssueCodes.InvalidFormat).When(q => q.Ip is not null)
             .WithMessage("Not an IP address").OverridePropertyName("ip");
 
         RuleFor(q => q.Route!).MaximumLength(300).When(q => q.Route is not null).OverridePropertyName("route");
@@ -75,7 +75,7 @@ public sealed class ApiStatsQueryValidator : AbstractValidator<ApiStatsQuery>
         // The hourly summaries are kept 13 months.
         MonitoringFilters.Window(this, q => q.From, q => q.To, maxDays: 400);
 
-        RuleFor(q => q.Source!).Must(s => MonitoringFilters.Sources.Contains(s)).When(q => q.Source is not null)
+        RuleFor(q => q.Source!).Must(s => MonitoringFilters.Sources.Contains(s)).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Source is not null)
             .WithMessage("Source is web, ios, android, mobile or unknown").OverridePropertyName("source");
     }
 }
@@ -105,13 +105,13 @@ public sealed class ActivityQueryValidator : AbstractValidator<ActivityQuery>
 
         RuleFor(q => q.Limit!.Value).InclusiveBetween(1, 100).When(q => q.Limit is not null)
             .WithMessage("Limit is 1 to 100").OverridePropertyName("limit");
-        RuleFor(q => q.Role!).Must(r => ActorRoles.All.Contains(r)).When(q => q.Role is not null)
+        RuleFor(q => q.Role!).Must(r => ActorRoles.All.Contains(r)).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Role is not null)
             .WithMessage($"Role is {string.Join(", ", ActorRoles.All)}").OverridePropertyName("role");
-        RuleFor(q => q.Category!).Must(c => ActivityCategories.All.Contains(c)).When(q => q.Category is not null)
+        RuleFor(q => q.Category!).Must(c => ActivityCategories.All.Contains(c)).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Category is not null)
             .WithMessage("Not a category").OverridePropertyName("category");
-        RuleFor(q => q.Action!).Must(a => ActivityActions.Find(a) is not null).When(q => q.Action is not null)
+        RuleFor(q => q.Action!).Must(a => ActivityActions.Find(a) is not null).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Action is not null)
             .WithMessage("Not an action").OverridePropertyName("action");
-        RuleFor(q => q.Source!).Must(s => Sources.Contains(s)).When(q => q.Source is not null)
+        RuleFor(q => q.Source!).Must(s => Sources.Contains(s)).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Source is not null)
             .WithMessage("Source is web, ios, android, mobile, unknown or system").OverridePropertyName("source");
         RuleFor(q => q.TargetType).NotEmpty().When(q => q.TargetId is not null)
             .WithMessage("A target id needs its type").OverridePropertyName("targetType");
@@ -135,7 +135,7 @@ public sealed class ClientErrorReportValidator : AbstractValidator<ClientErrorRe
         // A path on this site, never a full URL: the page is recorded, and a
         // report must not be able to plant a link to somewhere else.
         RuleFor(r => r.Page).NotEmpty().WithMessage("Which page it happened on")
-            .Must(p => p!.StartsWith('/') && !p.StartsWith("//", StringComparison.Ordinal))
+            .Must(p => p!.StartsWith('/') && !p.StartsWith("//", StringComparison.Ordinal)).WithErrorCode(IssueCodes.InvalidFormat)
             .WithMessage("A path on this site, starting with /")
             .MaximumLength(2_000).OverridePropertyName("page");
 
@@ -151,9 +151,9 @@ public sealed class ErrorGroupQueryValidator : AbstractValidator<ErrorGroupQuery
 {
     public ErrorGroupQueryValidator()
     {
-        RuleFor(q => q.Status!).Must(s => ErrorStatuses.All.Contains(s)).When(q => q.Status is not null)
+        RuleFor(q => q.Status!).Must(s => ErrorStatuses.All.Contains(s)).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Status is not null)
             .WithMessage("Status is open, resolved or ignored").OverridePropertyName("status");
-        RuleFor(q => q.Origin!).Must(o => ErrorOrigins.All.Contains(o)).When(q => q.Origin is not null)
+        RuleFor(q => q.Origin!).Must(o => ErrorOrigins.All.Contains(o)).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Origin is not null)
             .WithMessage("Origin is server, job or browser").OverridePropertyName("origin");
         RuleFor(q => q.Q!).MaximumLength(200).When(q => q.Q is not null).OverridePropertyName("q");
         RuleFor(q => q.To).Must((q, to) => q.From is not { } from || to is not { } end || end > from)
@@ -178,7 +178,7 @@ public sealed class ErrorStatusRequestValidator : AbstractValidator<ErrorStatusR
 {
     public ErrorStatusRequestValidator()
     {
-        RuleFor(r => r.Status).NotEmpty().Must(s => ErrorStatuses.All.Contains(s!))
+        RuleFor(r => r.Status).NotEmpty().Must(s => ErrorStatuses.All.Contains(s!)).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage("Status is open, resolved or ignored").OverridePropertyName("status");
     }
 }

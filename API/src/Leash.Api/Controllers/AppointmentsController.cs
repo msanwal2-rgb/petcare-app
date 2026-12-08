@@ -3,6 +3,7 @@ using Leash.Api.Http;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Models.Enums;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -150,7 +151,7 @@ public sealed class AppointmentsController(
             null => StatusCode(StatusCodes.Status201Created, review),
             ReviewFailure.NotFound => ApiResults.NotFound($"Appointment {id} not found"),
             ReviewFailure.NotCompleted => ApiResults.Conflict(
-                "This visit hasn't been completed yet, so there's nothing to review.",
+                ConflictCode.NotCompleted, "This visit hasn't been completed yet, so there's nothing to review.",
                 new { appointmentId = id }),
             ReviewFailure.NotParticipant => ApiResults.Forbidden(
                 "Only the person who booked a visit can review it"),
@@ -159,7 +160,7 @@ public sealed class AppointmentsController(
             ReviewFailure.WrongRecipient => ApiResults.Forbidden(
                 "That person wasn't the vet on this visit"),
             ReviewFailure.AlreadyReviewed => ApiResults.Conflict(
-                "You've already reviewed this visit.", new { appointmentId = id }),
+                ConflictCode.AlreadyReviewed, "You've already reviewed this visit.", new { appointmentId = id }),
             _ => ApiResults.Forbidden("Not permitted"),
         };
     }
@@ -179,26 +180,26 @@ public sealed class AppointmentsController(
                 ApiResults.Forbidden("You can only book appointments for your own pets"),
 
             AppointmentFailure.SpeciesNotAccepted => ApiResults.Conflict(
-                "This vet doesn't treat that species.", new { vetId = id }),
+                ConflictCode.SpeciesNotAccepted, "This vet doesn't treat that species.", new { vetId = id }),
 
             AppointmentFailure.ModeNotOffered => ApiResults.Conflict(
-                "This vet doesn't offer that kind of consultation.", new { vetId = id }),
+                ConflictCode.ModeNotOffered, "This vet doesn't offer that kind of consultation.", new { vetId = id }),
 
             AppointmentFailure.NotAvailable => ApiResults.Conflict(
-                "The clinic isn't open then. Choose a time from their calendar.",
-                new { code = "not_available", vetId = id }),
+                ConflictCode.NotAvailable, "The clinic isn't open then. Choose a time from their calendar.",
+                new { vetId = id }),
 
             AppointmentFailure.BadDates =>
                 ApiResults.BadRequest("The end time must be after the start time"),
 
             AppointmentFailure.LeadTime => ApiResults.Conflict(
-                $"Appointments need at least {Core.Services.LeadTime.StandardHours} "
+                ConflictCode.LeadTime, $"Appointments need at least {Core.Services.LeadTime.StandardHours} "
                 + "hours' notice.",
                 new { leadTimeHours = Core.Services.LeadTime.StandardHours }),
 
             // The rule is about the appointment, so 409.
             AppointmentFailure.InvalidTransition => ApiResults.Conflict(
-                "That status change isn't allowed from where this appointment is now.",
+                ConflictCode.InvalidTransition, "That status change isn't allowed from where this appointment is now.",
                 new { appointmentId = id }),
 
             // The rule is about the person, so 403. This is the one that stops
@@ -207,7 +208,7 @@ public sealed class AppointmentsController(
                 ApiResults.Forbidden("Only the vet can do that"),
 
             AppointmentFailure.NotInProgress => ApiResults.Conflict(
-                "A visit summary is written while the visit is in progress.",
+                ConflictCode.NotInProgress, "A visit summary is written while the visit is in progress.",
                 new { appointmentId = id }),
 
             AppointmentFailure.NotTheVet =>
@@ -217,7 +218,7 @@ public sealed class AppointmentsController(
                 ApiResults.BadRequest("A visit summary needs at least one valid entry"),
 
             AppointmentFailure.NotReschedulable => ApiResults.Conflict(
-                "Only a requested or confirmed appointment can be moved to a new time.",
+                ConflictCode.NotReschedulable, "Only a requested or confirmed appointment can be moved to a new time.",
                 new { appointmentId = id }),
 
             AppointmentFailure.RescheduleInPast =>

@@ -4,6 +4,7 @@ using Leash.Core.Models.Dtos;
 using Leash.Core.Persistence;
 using Leash.Core.Services;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Leash.Api.Controllers;
@@ -86,8 +87,8 @@ public sealed class GuestController(
     private string? DevLink(string? link) => devMode.Enabled ? link : null;
 
     private static IActionResult AccountExists() => ApiResults.Conflict(
-        "You already have a Leash account with this email. Log in to book.",
-        new { code = "account_exists" });
+        ConflictCode.AccountExists,
+        "You already have a Leash account with this email. Log in to book.");
 
     /// <summary>
     /// The signed-in routes' 409 shape (<c>Http/LeadTimeRefusal</c>), for
@@ -97,6 +98,7 @@ public sealed class GuestController(
     {
         var now = Ids.Now();
         return ApiResults.Conflict(
+            ConflictCode.LeadTime,
             $"{what} need at least {LeadTime.StandardHours} hours' notice.",
             new
             {

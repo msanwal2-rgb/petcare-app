@@ -34,7 +34,7 @@ public sealed class SignupRequestValidator : AbstractValidator<SignupRequest>
         // them is what enforces that, so this list must never grow to include
         // one.
         RuleForEach(r => r.Roles)
-            .Must(UserRoles.IsValid)
+            .Must(UserRoles.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage("Unknown role.")
             .When(r => r.Roles is not null);
     }

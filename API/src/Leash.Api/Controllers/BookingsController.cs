@@ -2,6 +2,7 @@ using Leash.Api.Auth;
 using Leash.Api.Http;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -132,14 +133,14 @@ public sealed class BookingsController(
             null => StatusCode(StatusCodes.Status201Created, review),
             ReviewFailure.NotFound => ApiResults.NotFound($"Booking {id} not found"),
             ReviewFailure.NotCompleted => ApiResults.Conflict(
-                "This booking hasn't been completed yet, so there's nothing to review.",
+                ConflictCode.NotCompleted, "This booking hasn't been completed yet, so there's nothing to review.",
                 new { bookingId = id }),
             ReviewFailure.NotParticipant => ApiResults.Forbidden(
                 "Only the people on a booking can review it"),
             ReviewFailure.WrongRecipient => ApiResults.Forbidden(
                 "That person wasn't part of this booking"),
             ReviewFailure.AlreadyReviewed => ApiResults.Conflict(
-                "You've already reviewed this booking.", new { bookingId = id }),
+                ConflictCode.AlreadyReviewed, "You've already reviewed this booking.", new { bookingId = id }),
             _ => ApiResults.Forbidden("Not permitted"),
         };
     }
@@ -156,17 +157,17 @@ public sealed class BookingsController(
             ApiResults.NotFound($"Caretaker {id} not found"),
 
         BookingFailure.ServiceNotOffered => ApiResults.Conflict(
-            "This caretaker doesn't offer that service.", new { caretakerId = id }),
+            ConflictCode.ServiceNotOffered, "This caretaker doesn't offer that service.", new { caretakerId = id }),
 
         BookingFailure.BadDates =>
             ApiResults.BadRequest("The end time must be after the start time"),
 
         BookingFailure.NotAvailable => ApiResults.Conflict(
-            "The caretaker isn't available then. Choose a time from their calendar.",
-            new { code = "not_available", caretakerId = id }),
+            ConflictCode.NotAvailable, "The caretaker isn't available then. Choose a time from their calendar.",
+            new { caretakerId = id }),
 
         BookingFailure.LeadTime => ApiResults.Conflict(
-            $"Bookings need at least {Core.Services.LeadTime.StandardHours} "
+            ConflictCode.LeadTime, $"Bookings need at least {Core.Services.LeadTime.StandardHours} "
             + "hours' notice.",
             new { leadTimeHours = Core.Services.LeadTime.StandardHours }),
 
@@ -175,7 +176,7 @@ public sealed class BookingsController(
 
         // The rule is about the booking, so 409.
         BookingFailure.InvalidTransition => ApiResults.Conflict(
-            "That status change isn't allowed from where this booking is now.",
+            ConflictCode.InvalidTransition, "That status change isn't allowed from where this booking is now.",
             new { bookingId = id }),
 
         // The rule is about the person, so 403. This is the one that stops an

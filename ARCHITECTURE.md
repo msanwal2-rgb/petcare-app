@@ -426,7 +426,26 @@ public sealed class PetsController(IPetService pets) : ControllerBase
 its own arguments.
 
 Messages are written for the person filling in the form. Paths are translated to
-the JSON contract (`roles[0]`, not `Roles[0]`) by the filter.
+the JSON contract (`roles[0]`, not `Roles[0]`) by `Http/ValidationIssues.cs`.
+
+Every issue also carries a **code** from `IssueCodes` (VALIDATION_PLAN.md V1),
+the thing a client — the mobile app above all — reacts to or translates:
+
+- **Built-in rules need nothing.** `NotEmpty` → `required`, `MaximumLength` →
+  `too_long` with `params.max`, `InclusiveBetween` → `out_of_range` with
+  `params.min`/`max`, `EmailAddress`/`Matches` → `invalid_format`.
+- **A `Must(...)` rule names its code**: `.WithErrorCode(IssueCodes.InvalidChoice)`
+  for "one of these values", `InvalidFormat`, `OutOfRange`, `Duplicate`; a
+  count limit is `TooMany` **with its number as state**:
+  `.Must(a => a.Length <= 20).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = 20 })`.
+  An untagged `Must` answers `invalid`, which is correct but tells a client
+  nothing.
+- **A rule with no `.WithMessage` gets a plain-English default** without the
+  C# name (`Validation/DefaultMessages.cs`): "Use at most 80 characters".
+- **A rule on a nullable's `.Value` needs `.OverridePropertyName("X")`**, or
+  its path is `x.value`, which no form field is called.
+- The rules also land in the OpenAPI document (MicroElements, `Program.cs`), so a
+  validator change is a contract change for any generated client.
 
 ---
 
@@ -436,7 +455,11 @@ One shape, everywhere. `Leash.Api/Http/ApiResults.cs`.
 
 ```jsonc
 { "error": "Validation failed",
-  "issues": [{ "path": "items.0.quantity", "message": "Expected number" }] }
+  "issues": [{ "path": "pet.weightLbs", "message": "Weight must be between 1 and 400 lb",
+               "code": "out_of_range", "params": { "min": 1, "max": 400 } }] }
+
+{ "error": "Bookings need at least 24 hours' notice.", "code": "lead_time",
+  "leadTimeHours": 24, "earliestAt": "…", "memberEarliestAt": "…", "isMember": false }
 ```
 
 | Status | Helper | Meaning |
@@ -445,7 +468,7 @@ One shape, everywhere. `Leash.Api/Http/ApiResults.cs`.
 | 401 | `Unauthorized` | Not signed in, or session no longer valid |
 | 403 | `Forbidden` | Signed in, not permitted |
 | 404 | `NotFound` | — |
-| 409 | `Conflict(msg, extra)` | Illegal transition, or no longer satisfiable |
+| 409 | `Conflict(code, msg, extra)` | Illegal transition, or no longer satisfiable |
 | 429 | `TooManyRequests(msg, limit)` | Rate limited |
 | 500 | *(the exception handler)* | An exception escaped: `{ error, requestId }`, recorded in the error log. Never thrown on purpose — answer a refusal with one of the above |
 | 502 | `BadGateway(msg, extra)` | Payment provider failed |
@@ -454,6 +477,23 @@ One shape, everywhere. `Leash.Api/Http/ApiResults.cs`.
 `Conflict` and `BadGateway` merge `extra` in **beside** `error` rather than
 nesting it, because that is what the client reads (`quote`, `productId`,
 `orderId`).
+
+**Codes** (VALIDATION_PLAN.md V1; `Leash.Core/Validation/ErrorCodes.cs`):
+
+- Every **issue** has a `code` from `IssueCodes` and, where the rule has
+  numbers, `params`. See Step 7 for how a validator sets them.
+- Every **409** has a `code` from `ConflictCode`, a closed set. `Conflict`
+  takes one as its first argument, so a refusal can't be written without one.
+  A new refusal adds a member there and never puts `code =` in `extra`
+  (`ValidationContractTests` fails the build if it does).
+- **A value of the wrong JSON type names its field**: `weightLbs: 12.5` is
+  `{ path: "weightLbs", code: "invalid_type", message: "Enter a whole number" }`,
+  not a bare "Invalid JSON body". That message stays for a body that isn't JSON.
+- Both lists are published in `GET /config` (`rules.issueCodes`,
+  `rules.conflictCodes`), beside the rule numbers a client needs
+  (lead time, the late-cancel window, slots per day).
+- **Never rename or remove a code.** The web reads several by name, and an
+  installed app can't be force-updated. Add new ones instead.
 
 Drift here presents as unrelated UI bugs across every form in the app. Do not
 add a second error shape.
@@ -591,7 +631,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1568 tests, ~10–20m
+cd API && dotnet test          # 1596 tests, ~25m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL
@@ -720,3 +760,9 @@ Anything damaging if published goes in an environment variable, not in a file.
     with the change. A column whose name sounds like prose (`reason`,
     `notes`, `title`) but holds a code needs `structuredBecause:` on its
     rule.
+18. **System.Text.Json names the record, not the field, when binding fails.**
+    Every request type here binds through its constructor, so a decimal into
+    `int WeightLbs` reports "could not be converted to …PetInputRequest". The
+    filter therefore reads the field's type from the body type along the JSON
+    path (`ValidationIssues.FromBinding`), and doesn't parse the message.
+    Query-string type errors (`?limit=abc`) aren't mapped to a field yet.

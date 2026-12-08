@@ -3,6 +3,7 @@ using Leash.Api.Http;
 using Leash.Core.Email;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -108,7 +109,7 @@ public sealed class PrivacyController(
         return await privacy.ConfirmEmailAsync(request.Token, ct) switch
         {
             ConfirmEmailOutcome.Changed => Ok(new OkResponse(true)),
-            ConfirmEmailOutcome.Taken => ApiResults.Conflict("Another account started using that email in the meantime."),
+            ConfirmEmailOutcome.Taken => ApiResults.Conflict(ConflictCode.EmailTaken, "Another account started using that email in the meantime."),
             _ => ApiResults.BadRequest("This link is invalid or has expired."),
         };
     }
@@ -125,7 +126,7 @@ public sealed class PrivacyController(
         PrivacyFailure.Invalid => ApiResults.BadRequest(refusal.Message),
         PrivacyFailure.WrongPassword or PrivacyFailure.SignInAgain => ApiResults.Forbidden(refusal.Message),
         PrivacyFailure.Expired => ApiResults.Gone(refusal.Message),
-        _ => ApiResults.Conflict(refusal.Message),
+        _ => ApiResults.Conflict(ConflictCode.InvalidState, refusal.Message),
     };
 }
 

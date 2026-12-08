@@ -2,6 +2,7 @@ using Leash.Api.Auth;
 using Leash.Api.Http;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -73,10 +74,10 @@ public sealed class MembershipController(
     {
         // M14: fails closed rather than pretending.
         MembershipFailure.NotAvailable => ApiResults.Unavailable("That isn't available on this site just now."),
-        MembershipFailure.AlreadyMember => ApiResults.Conflict("You're already a member"),
-        MembershipFailure.NoMembership => ApiResults.Conflict("You don't have an active membership"),
-        MembershipFailure.NothingToResume => ApiResults.Conflict("There's no scheduled cancellation to undo"),
-        MembershipFailure.NoBillingHistory => ApiResults.Conflict("You don't have any billing history yet"),
+        MembershipFailure.AlreadyMember => ApiResults.Conflict(ConflictCode.AlreadyMember, "You're already a member"),
+        MembershipFailure.NoMembership => ApiResults.Conflict(ConflictCode.NoMembership, "You don't have an active membership"),
+        MembershipFailure.NothingToResume => ApiResults.Conflict(ConflictCode.NothingToResume, "There's no scheduled cancellation to undo"),
+        MembershipFailure.NoBillingHistory => ApiResults.Conflict(ConflictCode.NoBillingHistory, "You don't have any billing history yet"),
         MembershipFailure.ProviderFailed => ApiResults.BadGateway("We couldn't reach our payment provider. Please try again."),
         _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, null),
     };

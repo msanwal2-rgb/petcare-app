@@ -32,22 +32,38 @@ export const BASE = (
 export const API_PREFIX = "/api/v1";
 
 /**
+ * One refused field of a 400: the JSON path of the field, the message for the
+ * person, a code from the server's published list (`/config` →
+ * `rules.issueCodes`: `required`, `too_long`, `out_of_range`, `invalid_type`…)
+ * and, where the rule has them, its numbers (`{ min: 1, max: 400 }`).
+ * VALIDATION_PLAN.md V1.
+ */
+export type ApiIssue = {
+  path: string;
+  message: string;
+  code: string;
+  params?: Record<string, unknown>;
+};
+
+/**
  * A failed request, carrying the server's own message and status.
  *
  * `issues` is populated on a 400 from the validation filter; `details` carries
  * the structured extras some endpoints attach to a 409 or 502 (the re-quoted
  * cart, the product that sold out, the order whose payment could not start).
- * Both are part of the error envelope contract — see REQUIREMENTS.md §2.1.
+ * Every 409's `details.code` says which refusal it is (`/config` →
+ * `rules.conflictCodes`). Both are part of the error envelope contract — see
+ * REQUIREMENTS.md §2.1.
  */
 export class ApiError extends Error {
   status: number;
-  issues?: { path: string; message: string }[];
+  issues?: ApiIssue[];
   details?: Record<string, unknown>;
 
   constructor(
     message: string,
     status: number,
-    issues?: { path: string; message: string }[],
+    issues?: ApiIssue[],
     details?: Record<string, unknown>,
   ) {
     super(message);
@@ -78,7 +94,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 /** The error envelope of a failed response, as an ApiError. */
 async function failure(res: Response): Promise<ApiError> {
   let message = `Request failed (${res.status})`;
-  let issues: { path: string; message: string }[] | undefined;
+  let issues: ApiIssue[] | undefined;
   let details: Record<string, unknown> | undefined;
   try {
     const data = await res.json();

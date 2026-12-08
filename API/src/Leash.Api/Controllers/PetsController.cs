@@ -2,6 +2,7 @@ using Leash.Api.Auth;
 using Leash.Api.Http;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -135,7 +136,7 @@ public sealed class PetsController(
         PetFailure.NotFound => ApiResults.NotFound($"Pet {id} not found"),
         PetFailure.NotOwner => ApiResults.Forbidden("Only the pet's owner can do that"),
         PetFailure.HasHistory => ApiResults.Conflict(
-            "This pet has vet visits or health records, so it can't be deleted. "
+            ConflictCode.HasHistory, "This pet has vet visits or health records, so it can't be deleted. "
             + "Deleting it would remove records its vets wrote.",
             new { petId = id }),
         _ => ApiResults.NotFound($"Pet {id} not found"),

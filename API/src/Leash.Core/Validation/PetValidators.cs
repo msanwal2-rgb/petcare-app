@@ -28,16 +28,19 @@ public sealed class PetInputValidator : AbstractValidator<PetInputRequest>
             .MaximumLength(80);
 
         RuleFor(p => p.Species)
-            .Must(Species.IsValid)
+            .Must(Species.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Species must be one of: {string.Join(", ", Species.All)}");
 
         RuleFor(p => p.Sex)
-            .Must(PetSex.IsValid)
+            .Must(PetSex.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Sex must be one of: {string.Join(", ", PetSex.All)}");
 
-        RuleFor(p => p.Breed).NotNull().MaximumLength(120);
-        RuleFor(p => p.PhotoUrl).NotNull()
-            .Must(OwnImages.IsAllowed).WithMessage(OwnImages.Message);
+        // Breed and photo are required, as the add-pet form has always asked
+        // (VALIDATION_PLAN.md V2, decided 2026-12-08): the API holds the rule
+        // so the mobile app gets it without copying the web's.
+        RuleFor(p => p.Breed).NotEmpty().WithMessage(BreedRequired).MaximumLength(120);
+        RuleFor(p => p.PhotoUrl).NotEmpty().WithMessage(PhotoRequired)
+            .Must(OwnImages.IsAllowed).WithErrorCode(IssueCodes.InvalidFormat).WithMessage(OwnImages.Message);
         RuleFor(p => p.BehaviorNotes).NotNull().MaximumLength(4000);
         RuleFor(p => p.FeedingInstructions).NotNull().MaximumLength(4000);
 
@@ -45,11 +48,11 @@ public sealed class PetInputValidator : AbstractValidator<PetInputRequest>
         // typo. Both are worth catching at the boundary rather than showing a
         // life stage of "senior" for a puppy.
         RuleFor(p => p.Dob)
-            .Must(BeAPlausibleBirthday)
+            .Must(BeAPlausibleBirthday).WithErrorCode(IssueCodes.OutOfRange)
             .WithMessage("Date of birth must be in the past, and within the last 50 years");
 
-        RuleFor(p => p.WeightLbs).InclusiveBetween(0, 400)
-            .WithMessage("Weight must be between 0 and 400 lb");
+        RuleFor(p => p.WeightLbs).InclusiveBetween(MinWeightLbs, MaxWeightLbs)
+            .WithMessage(WeightMessage);
 
         RuleFor(p => p.Allergies).NotNull();
         RuleFor(p => p.Medications).NotNull();
@@ -59,6 +62,19 @@ public sealed class PetInputValidator : AbstractValidator<PetInputRequest>
 
         RuleFor(p => p.VetContact).NotNull().SetValidator(new VetContactValidator()!);
     }
+
+    internal const string BreedRequired = "Add a breed (or “Mixed”).";
+    internal const string PhotoRequired = "Pick a photo.";
+
+    /// <summary>
+    /// Whole pounds, more than nothing. The add-pet form's "greater than 0";
+    /// the column is an integer, so a decimal is refused at binding with
+    /// <c>invalid_type</c> before this rule runs. The guest form keeps 0–400
+    /// (<see cref="GuestPetValidator"/>), as its form does.
+    /// </summary>
+    internal const int MinWeightLbs = 1;
+    internal const int MaxWeightLbs = 400;
+    internal const string WeightMessage = "Weight must be between 1 and 400 lb";
 
     internal static bool BeAPlausibleBirthday(DateOnly dob)
     {
@@ -81,34 +97,44 @@ public sealed class PetPatchValidator : AbstractValidator<PetPatchRequest>
 {
     public PetPatchValidator()
     {
-        RuleFor(p => p.Name!).NotEmpty().MaximumLength(80)
-            .WithMessage("Give your pet a name")
+        RuleFor(p => p.Name!).NotEmpty().WithMessage("Give your pet a name")
+            .MaximumLength(80)
             .When(p => p.Name is not null);
 
         RuleFor(p => p.Species!)
-            .Must(Species.IsValid)
+            .Must(Species.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Species must be one of: {string.Join(", ", Species.All)}")
             .When(p => p.Species is not null);
 
         RuleFor(p => p.Sex!)
-            .Must(PetSex.IsValid)
+            .Must(PetSex.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Sex must be one of: {string.Join(", ", PetSex.All)}")
             .When(p => p.Sex is not null);
 
-        RuleFor(p => p.Breed!).MaximumLength(120).When(p => p.Breed is not null);
-        RuleFor(p => p.PhotoUrl!).Must(OwnImages.IsAllowed).WithMessage(OwnImages.Message)
+        // Sent means set, so sent blank is refused as on create; omitted still
+        // means "leave it as it is", which is what keeps an older pet with no
+        // breed editable.
+        RuleFor(p => p.Breed!).NotEmpty().WithMessage(PetInputValidator.BreedRequired)
+            .MaximumLength(120).When(p => p.Breed is not null);
+        RuleFor(p => p.PhotoUrl!).NotEmpty().WithMessage(PetInputValidator.PhotoRequired)
+            .Must(OwnImages.IsAllowed).WithErrorCode(IssueCodes.InvalidFormat).WithMessage(OwnImages.Message)
             .When(p => p.PhotoUrl is not null);
         RuleFor(p => p.BehaviorNotes!).MaximumLength(4000).When(p => p.BehaviorNotes is not null);
         RuleFor(p => p.FeedingInstructions!).MaximumLength(4000)
             .When(p => p.FeedingInstructions is not null);
 
         RuleFor(p => p.Dob!.Value)
-            .Must(PetInputValidator.BeAPlausibleBirthday)
+            .Must(PetInputValidator.BeAPlausibleBirthday).WithErrorCode(IssueCodes.OutOfRange)
             .WithMessage("Date of birth must be in the past, and within the last 50 years")
+            .OverridePropertyName("Dob")
             .When(p => p.Dob is not null);
 
-        RuleFor(p => p.WeightLbs!.Value).InclusiveBetween(0, 400)
-            .WithMessage("Weight must be between 0 and 400 lb")
+        // OverridePropertyName: `.Value` on a nullable would otherwise report
+        // the path as "weightLbs.value", which no form field is called.
+        RuleFor(p => p.WeightLbs!.Value)
+            .InclusiveBetween(PetInputValidator.MinWeightLbs, PetInputValidator.MaxWeightLbs)
+            .WithMessage(PetInputValidator.WeightMessage)
+            .OverridePropertyName("WeightLbs")
             .When(p => p.WeightLbs is not null);
 
         RuleForEach(p => p.Allergies!).NotEmpty().MaximumLength(120)
@@ -136,7 +162,7 @@ public sealed class MedicalRecordValidator : AbstractValidator<MedicalRecordRequ
     public MedicalRecordValidator()
     {
         RuleFor(r => r.Type)
-            .Must(MedicalRecordTypes.IsValid)
+            .Must(MedicalRecordTypes.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Type must be one of: {string.Join(", ", MedicalRecordTypes.All)}");
 
         RuleFor(r => r.Title).NotEmpty().WithMessage("Give this entry a title")

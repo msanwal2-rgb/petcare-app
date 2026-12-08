@@ -47,21 +47,32 @@ Every error response uses one shape. The frontend's fetch layer parses it.
 
 ```jsonc
 { "error": "Validation failed",
-  "issues": [{ "path": "items.0.quantity", "message": "Expected number" }] }
+  "issues": [{ "path": "items[0].quantity", "message": "Quantity is between 1 and 99",
+               "code": "out_of_range", "params": { "min": 1, "max": 99 } }] }
 ```
 
 | Status | Meaning | Extra fields |
 |---|---|---|
-| 400 | Validation failed | `issues[]` |
+| 400 | Validation failed | `issues[]`: `path`, `message`, `code`, `params?` |
 | 401 | Not signed in, or session no longer valid | — |
 | 403 | Signed in, not permitted | — |
 | 404 | Not found | — |
-| 409 | Illegal state transition, or request no longer satisfiable | `quote`, `productId` |
+| 409 | Illegal state transition, or request no longer satisfiable | **`code`** always; `quote`, `productId`, … |
 | 502 | Payment provider failed | `orderId` |
 | 503 | Feature not configured | — |
 
 Deviating from this breaks forms and the cart across the whole app in ways that
 present as unrelated UI bugs.
+
+**The API owns validation for every client** (client request, 2026-12-06,
+for the mobile app; VALIDATION_PLAN.md). Each issue and each 409 carries a
+stable machine-readable `code` (the lists are in `GET /config` →
+`rules.issueCodes` / `rules.conflictCodes`), so a client reacts to or
+translates a code instead of matching English text. A value of the wrong JSON
+type is an issue on its field (`invalid_type`), not a bare "Invalid JSON
+body". Codes are only ever added, never renamed or removed. Field constraints
+are published in the OpenAPI document, and the rule numbers (lead time,
+late-cancel window) in `/config`.
 
 ### 2.2 Money
 

@@ -26,7 +26,13 @@ const schema = z.object({
   breed: z.string().min(1, "Add a breed (or “Mixed”)."),
   sex: z.enum(["male", "female"]),
   dob: z.string().min(1, "Add a date of birth."),
-  weightLbs: z.coerce.number().positive("Weight must be greater than 0."),
+  // Whole pounds, 1–400: the API's rule (VALIDATION_PLAN.md V2). A decimal
+  // used to pass here and fail there with no field named.
+  weightLbs: z.coerce
+    .number()
+    .int("Whole pounds only.")
+    .min(1, "Weight must be between 1 and 400 lb")
+    .max(400, "Weight must be between 1 and 400 lb"),
   photoUrl: z.string().min(1, "Pick a photo."),
   vaccinated: z.boolean(),
   allergies: z.string(),
@@ -138,7 +144,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
   const gallery = PHOTOS[species] ?? DOG_PHOTOS;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
       {/* Photo picker */}
       <div>
         <p className="mb-2 text-sm font-medium text-ink">Photo</p>
@@ -213,7 +219,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
           <Input id="dob" type="date" {...register("dob")} />
         </Field>
         <Field label="Weight (lbs)" htmlFor="weight" error={errors.weightLbs?.message}>
-          <Input id="weight" type="number" step="0.1" {...register("weightLbs")} />
+          <Input id="weight" type="number" step="1" min="1" max="400" {...register("weightLbs")} />
         </Field>
       </div>
 

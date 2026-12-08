@@ -399,6 +399,23 @@ export interface PublicConfig {
    * unconfigured.
    */
   googleEnabled: boolean;
+  /**
+   * The numbers behind the server's rules and every error code it can send
+   * (VALIDATION_PLAN.md V5). Read these rather than hard-coding a number the
+   * server owns; field limits are in the OpenAPI document.
+   */
+  rules: PublicRules;
+}
+
+export interface PublicRules {
+  leadTimeHours: { standard: number; member: number };
+  lateCancellationHours: number;
+  maxSlotsPerDay: number;
+  maxAvailabilityDays: number;
+  /** Every `code` a 400's issues can carry. Only ever added to. */
+  issueCodes: string[];
+  /** Every `code` a 409 can carry. Only ever added to. */
+  conflictCodes: string[];
 }
 
 export interface AdminAuditEntry {

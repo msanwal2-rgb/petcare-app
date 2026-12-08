@@ -61,7 +61,30 @@ public sealed record PublicConfigDto(
     bool SignupsOpen,
     string MaintenanceBanner,
     bool DemoLoginVisible,
-    bool GoogleEnabled);
+    bool GoogleEnabled,
+    PublicRulesDto Rules);
+
+/// <summary>
+/// The numbers behind the rules that are not a single field's constraint
+/// (VALIDATION_PLAN.md V5), so a client can explain or pre-check a rule —
+/// grey out tomorrow for a non-member, warn before a late cancellation —
+/// without hard-coding a number the server owns. Field constraints (lengths,
+/// ranges, required) are in the OpenAPI document instead.
+///
+/// The two code lists are every <c>code</c> a 400 issue or a 409 can carry,
+/// so a client can check its translations cover them. Codes are only ever
+/// added, never renamed.
+/// </summary>
+public sealed record PublicRulesDto(
+    LeadTimeHoursDto LeadTimeHours,
+    int LateCancellationHours,
+    int MaxSlotsPerDay,
+    int MaxAvailabilityDays,
+    IReadOnlyList<string> IssueCodes,
+    IReadOnlyList<string> ConflictCodes);
+
+/// <summary>The minimum notice before a booking or appointment may start, by membership.</summary>
+public sealed record LeadTimeHoursDto(int Standard, int Member);
 
 /// <summary>Why a Google sign-in was refused.</summary>
 public enum OAuthFailure

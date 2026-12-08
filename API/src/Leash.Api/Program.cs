@@ -4,6 +4,7 @@ using Leash.Api.Http;
 using Leash.Api.Json;
 using Leash.Core;
 using Leash.Core.Services.Interfaces;
+using MicroElements.Swashbuckle.FluentValidation.AspNetCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -110,6 +111,12 @@ if (corsOrigins.Length > 0)
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+// The validators' rules — required, lengths, ranges, patterns — written into
+// the OpenAPI schemas, so a client generated from the document (the mobile
+// app) knows "name: required, at most 80" without copying the rule
+// (VALIDATION_PLAN.md V5). Reads the same validators the filter runs.
+builder.Services.AddFluentValidationRulesToSwagger();
 
 var app = builder.Build();
 
