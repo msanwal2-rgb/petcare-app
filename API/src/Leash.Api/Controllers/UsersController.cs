@@ -138,5 +138,6 @@ public sealed class ConfigController(
         AvailabilityDayValidator.MaxSlotsPerDay,
         AvailabilityRules.MaxDays,
         IssueCodes.All,
-        ConflictCode.All.Select(c => c.Value).ToArray());
+        ConflictCode.All.Select(c => c.Value).ToArray(),
+        ActionCodes.All);
 }

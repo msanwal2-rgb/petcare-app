@@ -1,8 +1,44 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0) and the signed-in sidebar was added (§0-NAV), and on **2026-12-08** when phase 1 of validation owned by the API was done (§0-VAL).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0) and the signed-in sidebar was added (§0-NAV), and on **2026-12-08** and **2026-12-09** when phases 1 and 2 of validation owned by the API were done (§0-VAL, §0-VAL2).
 
 ---
+
+## 0-VAL2. Validation owned by the API — phase 2 (2026-12-09, branch `api-validation`)
+
+`actions` on lifecycle records (V3) and check-without-saving (V4).
+VALIDATION_PLAN.md §8 has what landed, and STATUS §3-VAL2 how it was
+checked. What to know before touching it:
+
+- **A status rule lives in `CheckMove`, once.** The bookings, appointments
+  and applications services each have one `CheckMove` (plus
+  `CheckReschedule`), called by the write and by `ActionsFor`. Editing a
+  transition table or `ActorAllowed` changes both, which is the point. Never
+  write a second copy of the rule for the action.
+- **`ActionsContractTests` is a table.** A new status, move or role needs its
+  row, or the "allowed ⇔ write succeeds" guarantee quietly stops covering it.
+  The application table resets the listing and rival approvals before each
+  case, because `actions` doesn't model those (they're the write's 409s).
+- **Actions are absent, not empty, where they don't apply**: staff reading an
+  order, a caretaker or vet reading a pet, a guest's booking confirmation.
+  `WhenWritingNull`, so the JSON simply has no `actions`.
+- **Validate-only short-circuits in the global filter**, which runs before
+  action filters like `[RequiresCurrentTerms]`. So a plain write's `204`
+  doesn't check terms; a `[RunsRulesWhenValidating]` action runs those
+  filters too, as the write would.
+- **A check that runs a create must not commit or send anything.**
+  `CheckAsync` disposes an uncommitted scope. Anything the create does
+  outside the scope (an email, a provider call) would escape. Today
+  `CreateInAsync` does neither for bookings and appointments; keep it so, or
+  don't call it from a check.
+- **Guest checks never touch the account** (enumeration). If you're asked to
+  check "is this email taken" early, that's a product decision with a rate
+  limit attached, not a refactor.
+- **What's next** is phase 3 (V6): the web reads `actions` instead of
+  comparing `status`, shows server issues on each field, and deletes
+  `lib/cancellation.ts`, `canCustomerCancel` in `lib/delivery.ts`,
+  `lib/booking-priority.ts` and `stayProblem`. Q1, Q2 and Q4 in
+  VALIDATION_PLAN §6 are still open. Q4 is built as recommended.
 
 ## 0-VAL. Validation owned by the API — phase 1 (2026-12-08, branch `api-validation`)
 
@@ -37,11 +73,7 @@ The client wants the API to own validation so the mobile app needn't copy it.
   generated mobile client accepts. Treat it like a DTO change.
 - **The pet rules are stricter (V2)**: breed and photo required, weight 1–400.
   A test or seed that creates a pet over HTTP needs a breed and a photo.
-- **What's next** is phase 2 (V3: `actions` on bookings, appointments, orders
-  and adoptions, including the late-cancel warning; V4: check-without-saving),
-  then phase 3 (V6: every web form shows server issues on its field, and the
-  copied rules in `web/src/lib` are deleted). Q1 (what the mobile app is
-  built with) and Q2 (translation) in VALIDATION_PLAN §6 are still open.
+- **Phase 2 is done** (§0-VAL2); phase 3 (V6) is next.
 
 ## 0-NAV. The signed-in sidebar (2026-12-06, branch `sidebar-nav`)
 

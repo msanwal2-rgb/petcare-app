@@ -165,6 +165,7 @@ public sealed class OrdersController(IOrderService orders, IRateLimitService rat
             ["deliveredAt"] = o.DeliveredAt,
             ["items"] = o.Items,
             ["events"] = o.Events,
+            ["actions"] = o.Actions,
             ["payment"] = placed.Payment,
         };
     }

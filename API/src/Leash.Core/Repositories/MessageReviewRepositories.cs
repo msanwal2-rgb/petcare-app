@@ -129,6 +129,25 @@ public sealed class ReviewRepository(NpgsqlDataSource db) : IReviewRepository
                 session.Transaction, cancellationToken: ct));
     }
 
+    public async Task<IReadOnlySet<string>> ListReviewedSubjectsAsync(
+        string fromUserId, string kind, IReadOnlyCollection<string> subjectIds,
+        ITransactionScope? scope = null, CancellationToken ct = default)
+    {
+        if (subjectIds.Count == 0) return new HashSet<string>();
+
+        await using var session = await DbSession.OpenAsync(db, scope, ct);
+        var rows = await session.Connection.QueryAsync<string>(
+            new CommandDefinition(
+                """
+                SELECT "bookingId" FROM reviews
+                WHERE "fromUserId" = @fromUserId AND kind = @kind
+                  AND "bookingId" = ANY(@ids)
+                """,
+                new { fromUserId, kind, ids = subjectIds.ToArray() },
+                session.Transaction, cancellationToken: ct));
+        return rows.ToHashSet();
+    }
+
     public async Task<ReviewEntity> CreateAsync(
         ReviewEntity review, ITransactionScope? scope = null, CancellationToken ct = default)
     {

@@ -48,9 +48,21 @@ public sealed class BookingsController(
 
     [HttpPost("bookings")]
     [RequiresCurrentTerms]
+    [RunsRulesWhenValidating]
     public async Task<IActionResult> Create(
         [FromBody] CreateBookingRequest input, CancellationToken ct)
     {
+        if (ValidateOnly.IsRequested(Request))
+        {
+            var refused = await bookings.CheckAsync(User.RequireUserId(), input, ct);
+            return refused switch
+            {
+                null => NoContent(),
+                BookingFailure.LeadTime => await LeadTimeRefusal.For(entitlements, User.RequireUserId(), "Bookings", ct),
+                _ => BookingError(refused.Value, input.CaretakerId),
+            };
+        }
+
         var (booking, failure) = await bookings.CreateAsync(User.RequireUserId(), input, ct);
 
         if (failure == BookingFailure.LeadTime)

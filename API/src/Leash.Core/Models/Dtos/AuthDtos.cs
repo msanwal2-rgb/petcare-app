@@ -71,9 +71,10 @@ public sealed record PublicConfigDto(
 /// without hard-coding a number the server owns. Field constraints (lengths,
 /// ranges, required) are in the OpenAPI document instead.
 ///
-/// The two code lists are every <c>code</c> a 400 issue or a 409 can carry,
-/// so a client can check its translations cover them. Codes are only ever
-/// added, never renamed.
+/// The code lists are every <c>code</c> a 400 issue or a 409 can carry, and
+/// the two an <c>actions</c> entry adds (<c>not_permitted</c>,
+/// <c>late_cancellation</c>), so a client can check its translations cover
+/// them. Codes are only ever added, never renamed.
 /// </summary>
 public sealed record PublicRulesDto(
     LeadTimeHoursDto LeadTimeHours,
@@ -81,7 +82,8 @@ public sealed record PublicRulesDto(
     int MaxSlotsPerDay,
     int MaxAvailabilityDays,
     IReadOnlyList<string> IssueCodes,
-    IReadOnlyList<string> ConflictCodes);
+    IReadOnlyList<string> ConflictCodes,
+    IReadOnlyList<string> ActionCodes);
 
 /// <summary>The minimum notice before a booking or appointment may start, by membership.</summary>
 public sealed record LeadTimeHoursDto(int Standard, int Member);

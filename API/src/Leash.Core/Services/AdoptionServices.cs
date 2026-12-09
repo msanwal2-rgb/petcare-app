@@ -5,6 +5,7 @@ using Leash.Core.Payments;
 using Leash.Core.Persistence;
 using Leash.Core.Repositories.Interfaces;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Npgsql;
 
 namespace Leash.Core.Services;
@@ -312,24 +313,97 @@ public sealed class AdoptionApplicationService(
             new { listingId = listing.Id, petId = pet.Id, feeCents = listing.FeeCents }), scope, ct);
 
         await scope.CommitAsync(ct);
-        return (application.ToDto(), null);
+        return (application.ToDto() with { Actions = ActionsFor(application, Actor.Applicant, paymentStatus: null) }, null);
+    }
+
+    /// <summary>
+    /// The rule a status move answers to — used by the move itself and by
+    /// <see cref="ActionsFor"/>, so a button and the write cannot disagree.
+    /// Legality first, then authority.
+    /// </summary>
+    private static AdoptionFailure? CheckMove(string from, string to, Actor actor)
+    {
+        if (!Transitions.TryGetValue(from, out var allowed) || !allowed.Contains(to))
+            return AdoptionFailure.InvalidTransition;
+
+        return ActorAllowed.TryGetValue(to, out var who) && who.Contains(actor) ? null : AdoptionFailure.WrongActor;
+    }
+
+    /// <summary>
+    /// What <paramref name="side"/> may do to <paramref name="application"/>
+    /// now (VALIDATION_PLAN.md V3), by the rules the writes use: the status
+    /// moves here, <see cref="StartPaymentAsync"/>, and
+    /// <c>AdoptionTransferService.CompleteAsync</c>. What those check on
+    /// <i>other</i> records — a rival already approved, the listing taken, the
+    /// animal still booked — is left to the write and its 409.
+    /// </summary>
+    private static ApplicationActionsDto ActionsFor(
+        AdoptionApplicationEntity application, Actor side, string? paymentStatus)
+    {
+        ActionState Move(string to) =>
+            application.Status == to
+                ? ActionState.No(ConflictCode.InvalidTransition)
+                : CheckMove(application.Status, to, side) switch
+                {
+                    null => ActionState.Yes,
+                    AdoptionFailure.InvalidTransition => ActionState.No(ConflictCode.InvalidTransition),
+                    _ => ActionState.NotPermitted,
+                };
+
+        var approved = application.Status == ApplicationStatuses.Approved;
+        var paid = paymentStatus == PaymentStatuses.Paid;
+
+        var pay = side != Actor.Applicant ? ActionState.NotPermitted
+            : !approved ? ActionState.No(ConflictCode.NotApproved)
+            : application.FeeCents <= 0 ? ActionState.No(ConflictCode.NoFee)
+            : paid ? ActionState.No(ConflictCode.AlreadyPaid)
+            : ActionState.Yes;
+
+        var complete = side != Actor.Shelter ? ActionState.NotPermitted
+            : !approved ? ActionState.No(ConflictCode.InvalidTransition)
+            : application.FeeCents > 0 && !paid ? ActionState.No(ConflictCode.FeeUnpaid)
+            : ActionState.Yes;
+
+        return new ApplicationActionsDto(
+            Review: Move(ApplicationStatuses.UnderReview),
+            Approve: Move(ApplicationStatuses.Approved),
+            Reject: Move(ApplicationStatuses.Rejected),
+            Withdraw: Move(ApplicationStatuses.Withdrawn),
+            Pay: pay,
+            Complete: complete);
+    }
+
+    /// <summary>
+    /// One application with its actions. The fee's payment is read only when
+    /// it decides something: an approved application with a fee.
+    /// </summary>
+    private async Task<AdoptionApplicationDto> WithActionsAsync(
+        AdoptionApplicationEntity application, Actor side, ITransactionScope? scope, CancellationToken ct)
+    {
+        var paymentStatus = application.Status == ApplicationStatuses.Approved && application.FeeCents > 0
+            ? (await payments.GetForAdoptionAsync(application.Id, scope, ct))?.Status
+            : null;
+
+        return application.ToDto() with { Actions = ActionsFor(application, side, paymentStatus) };
     }
 
     public async Task<(AdoptionApplicationDto? Application, AdoptionRefusal? Refusal)> GetAsync(
         string callerId, string applicationId, CancellationToken ct = default)
     {
         var application = await adoptions.GetApplicationAsync(applicationId, ct: ct);
-        if (application is null || await ActorForAsync(callerId, application, null, ct) is null)
+        if (application is null || await ActorForAsync(callerId, application, null, ct) is not { } side)
             return (null, AdoptionFailure.NotFound);
 
-        return (application.ToDto(), null);
+        return (await WithActionsAsync(application, side, null, ct), null);
     }
 
     public async Task<AdoptionApplicationPage> ListMineAsync(
         string callerId, string? cursor, int limit, CancellationToken ct = default)
     {
         var (rows, next) = await adoptions.ListByApplicantAsync(callerId, cursor, limit, ct);
-        return new AdoptionApplicationPage([.. rows.Select(r => r.ToDto())], next);
+        var items = new List<AdoptionApplicationDto>(rows.Count);
+        foreach (var row in rows) items.Add(await WithActionsAsync(row, Actor.Applicant, null, ct));
+        return new AdoptionApplicationPage([.. items], next);
     }
 
     public async Task<(ShelterQueuePage? Page, AdoptionRefusal? Refusal)> ListForShelterAsync(
@@ -339,7 +413,12 @@ public sealed class AdoptionApplicationService(
         if (shelter is null) return (null, AdoptionFailure.NoShelterProfile);
 
         var (rows, next) = await adoptions.ListQueueAsync(shelter.Id, status, cursor, limit, ct);
-        return (new ShelterQueuePage([.. rows.Select(r => r.ToDto())], next), null);
+        // The queue row already carries the fee's payment status.
+        return (new ShelterQueuePage([.. rows.Select(r =>
+        {
+            var dto = r.ToDto();
+            return dto with { Application = dto.Application with { Actions = ActionsFor(r.Application, Actor.Shelter, r.PaymentStatus) } };
+        })], next), null);
     }
 
     public async Task<(AdoptionApplicationDto? Application, AdoptionRefusal? Refusal)> UpdateStatusAsync(
@@ -347,6 +426,7 @@ public sealed class AdoptionApplicationService(
     {
         AdoptionApplicationEntity updated;
         bool refund;
+        Actor side;
 
         await using (var scope = await unitOfWork.BeginAsync(ct))
         {
@@ -359,13 +439,16 @@ public sealed class AdoptionApplicationService(
             if (actor is null) return (null, AdoptionFailure.NotFound);
 
             var from = application.Status;
-            if (from == status) return (application.ToDto(), null);
+            side = actor.Value;
+            if (from == status) return (await WithActionsAsync(application, side, scope, ct), null);
 
-            if (!Transitions.TryGetValue(from, out var allowed) || !allowed.Contains(status))
-                return (null, new AdoptionRefusal(AdoptionFailure.InvalidTransition) { From = from, To = status });
-
-            if (!ActorAllowed.TryGetValue(status, out var who) || !who.Contains(actor.Value))
-                return (null, new AdoptionRefusal(AdoptionFailure.WrongActor) { To = status });
+            switch (CheckMove(from, status, side))
+            {
+                case AdoptionFailure.InvalidTransition:
+                    return (null, new AdoptionRefusal(AdoptionFailure.InvalidTransition) { From = from, To = status });
+                case AdoptionFailure.WrongActor:
+                    return (null, new AdoptionRefusal(AdoptionFailure.WrongActor) { To = status });
+            }
 
             var now = Ids.Now();
 
@@ -421,7 +504,7 @@ public sealed class AdoptionApplicationService(
             }
         }
 
-        return (updated.ToDto(), null);
+        return (await WithActionsAsync(updated, side, null, ct), null);
     }
 
     public async Task<(AdoptionPaymentDto? Payment, AdoptionRefusal? Refusal)> StartPaymentAsync(

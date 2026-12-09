@@ -22,13 +22,33 @@ namespace Leash.Api.Controllers;
 [Route("api/v1/guest")]
 public sealed class GuestController(
     IGuestBookingService guests,
+    IBookingService bookings,
+    IAppointmentService appointments,
     ILegalService legal,
     IRateLimitService rateLimits,
     EmailDevMode devMode) : ControllerBase
 {
     [HttpPost("bookings")]
+    [RunsRulesWhenValidating]
     public async Task<IActionResult> BookCaretaker(GuestBookingRequest request, CancellationToken ct)
     {
+        // Check without saving (VALIDATION_PLAN.md V4): the booking's rules only.
+        // Not the account — that would tell anyone whether an email has one —
+        // and not the agreement, which a form asks for on its last step. Both
+        // are the write's. Nothing is spent from the guest throttle.
+        if (ValidateOnly.IsRequested(Request))
+        {
+            var d = request.Booking;
+            var refused = await bookings.CheckForGuestAsync(new CreateBookingRequest(
+                d.CaretakerId, [], d.ServiceType, d.StartDateTime, d.EndDateTime, d.Notes, d.UtcOffsetMinutes), ct);
+            return refused switch
+            {
+                null => NoContent(),
+                BookingFailure.LeadTime => LeadTimeRefusal("Bookings"),
+                _ => BookingsController.BookingError(refused.Value, d.CaretakerId),
+            };
+        }
+
         if (await ThrottleAsync(request.Guest.Email, ct) is { } limited) return limited;
 
         var (agreement, legalRefusal) = await legal.ValidateAgreementAsync(request.Agreement, ct);
@@ -57,8 +77,24 @@ public sealed class GuestController(
     }
 
     [HttpPost("appointments")]
+    [RunsRulesWhenValidating]
     public async Task<IActionResult> BookVet(GuestAppointmentRequest request, CancellationToken ct)
     {
+        // As for a guest booking: the visit's rules only, never the account.
+        if (ValidateOnly.IsRequested(Request))
+        {
+            var d = request.Appointment;
+            var refused = await appointments.CheckForGuestAsync(new CreateAppointmentRequest(
+                d.VetId, "", d.Mode, d.Reason, d.Symptoms, d.StartDateTime, d.EndDateTime, d.Notes, d.UtcOffsetMinutes),
+                request.Pet.Species, ct);
+            return refused switch
+            {
+                null => NoContent(),
+                AppointmentFailure.LeadTime => LeadTimeRefusal("Appointments"),
+                _ => AppointmentsController.AppointmentError(refused.Value, d.VetId),
+            };
+        }
+
         if (await ThrottleAsync(request.Guest.Email, ct) is { } limited) return limited;
 
         var (agreement, legalRefusal) = await legal.ValidateAgreementAsync(request.Agreement, ct);

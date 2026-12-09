@@ -4,6 +4,7 @@ using Leash.Core.Models.Entities;
 using Leash.Core.Persistence;
 using Leash.Core.Repositories.Interfaces;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 
 namespace Leash.Core.Services;
 
@@ -22,7 +23,9 @@ public sealed class PetService(
         string callerId, CancellationToken ct = default)
     {
         var rows = await pets.ListByOwnerAsync(callerId, ct: ct);
-        return [.. rows.Select(p => p.ToDto())];
+        var items = new List<PetDto>(rows.Count);
+        foreach (var pet in rows) items.Add(await WithActionsAsync(callerId, pet, null, ct));
+        return items;
     }
 
     public async Task<PetDto?> GetAsync(
@@ -31,7 +34,23 @@ public sealed class PetService(
         if (!await access.CanViewPetAsync(callerId, petId, ct: ct)) return null;
 
         var pet = await pets.GetByIdAsync(petId, ct: ct);
-        return pet?.ToDto();
+        return pet is null ? null : await WithActionsAsync(callerId, pet, null, ct);
+    }
+
+    /// <summary>
+    /// The owner's pet with its actions (VALIDATION_PLAN.md V3): <c>delete</c>
+    /// by <see cref="DeleteAsync"/>'s own rule, a pet with history is kept.
+    /// A caretaker or vet reading the pet gets no actions; nothing here is
+    /// theirs to do.
+    /// </summary>
+    private async Task<PetDto> WithActionsAsync(
+        string callerId, PetEntity pet, ITransactionScope? scope, CancellationToken ct)
+    {
+        if (pet.OwnerId != callerId) return pet.ToDto();
+
+        var history = await pets.CountHistoryAsync(pet.Id, scope, ct);
+        var delete = history.Any ? ActionState.No(ConflictCode.HasHistory) : ActionState.Yes;
+        return pet.ToDto() with { Actions = new PetActionsDto(delete) };
     }
 
     public async Task<IReadOnlyList<PetDto>> GetManyAsync(
@@ -92,7 +111,8 @@ public sealed class PetService(
             $"{{actor}} added {ActivityText.Literal(created.Name)} ({created.Species})",
             Metadata: new { species = created.Species }), scope, ct);
         await scope.CommitAsync(ct);
-        return created.ToDto();
+        // New, so nothing in its history yet.
+        return created.ToDto() with { Actions = new PetActionsDto(Delete: ActionState.Yes) };
     }
 
     public async Task<(PetDto? Pet, PetFailure? Failure)> UpdateAsync(
@@ -125,7 +145,7 @@ public sealed class PetService(
             Metadata: new { fields = ActivityText.FieldsSent(patch) }), scope, ct);
 
         await scope.CommitAsync(ct);
-        return (updated.ToDto(), null);
+        return (await WithActionsAsync(callerId, updated, null, ct), null);
     }
 
     /// <summary>

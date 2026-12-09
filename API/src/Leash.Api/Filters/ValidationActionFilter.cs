@@ -1,5 +1,6 @@
 using FluentValidation;
 using Leash.Api.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
@@ -94,6 +95,16 @@ public sealed class ValidationActionFilter(IServiceProvider services) : IAsyncAc
         if (issues.Count > 0)
         {
             context.Result = ApiResults.ValidationFailed(issues);
+            return;
+        }
+
+        // Check without saving (VALIDATION_PLAN.md V4): the shape passed, and
+        // that is all this write checks without running. An action that also
+        // checks its database rules runs, and saves nothing itself.
+        if (ValidateOnly.IsRequested(context.HttpContext.Request)
+            && !context.ActionDescriptor.EndpointMetadata.OfType<RunsRulesWhenValidatingAttribute>().Any())
+        {
+            context.Result = new NoContentResult();
             return;
         }
 

@@ -4,6 +4,7 @@ using Leash.Core.Models.Enums;
 using Leash.Core.Persistence;
 using Leash.Core.Repositories.Interfaces;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 
 namespace Leash.Core.Services;
 
@@ -20,6 +21,7 @@ public sealed class BookingService(
     IEntitlementService entitlements,
     IUserRepository users,
     IActivityLog activity,
+    IReviewRepository reviews,
     IUnitOfWork unitOfWork) : IBookingService
 {
     /// <summary>
@@ -77,11 +79,76 @@ public sealed class BookingService(
 
         // The caretaker reading a guest's booking (STATUS §3-G): a guest cannot
         // read messages, so this is how to reach them.
-        var dto = booking.ToDto();
+        // The participant check above means: the owner, or else the caretaker —
+        // the same order ActorFor resolves a write in.
+        var side = booking.OwnerId == callerId ? BookingActor.Owner : BookingActor.Caretaker;
+        var dto = (await WithActionsAsync(callerId, side, [booking], ct: ct))[0];
         if (booking.OwnerId != callerId && await GuestContactAsync(booking.OwnerId, ct) is { } contact)
             dto = dto with { GuestContact = contact };
 
         return (dto, null);
+    }
+
+    /// <summary>
+    /// The rule a status move answers to — used by the move itself and by
+    /// <see cref="ActionsFor"/>, so a button and the write cannot disagree.
+    /// Legality first, then authority (see <see cref="UpdateStatusAsync"/>).
+    /// </summary>
+    private static BookingFailure? CheckMove(string from, string to, BookingActor actor)
+    {
+        if (!Transitions.TryGetValue(from, out var allowed) || !allowed.Contains(to))
+            return BookingFailure.InvalidTransition;
+
+        return ActorAllowed[to].Contains(actor) ? null : BookingFailure.WrongActor;
+    }
+
+    /// <summary>
+    /// What <paramref name="side"/> may do to <paramref name="booking"/> now
+    /// (VALIDATION_PLAN.md V3), by the rules the writes use. A move to the
+    /// status it already has is a harmless no-op for the write, but nothing to
+    /// offer as a button, so it reads as not allowed.
+    /// </summary>
+    public static BookingActionsDto ActionsFor(
+        BookingEntity booking, BookingActor side, DateTimeOffset now, bool reviewed)
+    {
+        ActionState Move(string to) =>
+            booking.Status == to
+                ? ActionState.No(ConflictCode.InvalidTransition)
+                : CheckMove(booking.Status, to, side) switch
+                {
+                    null => ActionState.Yes,
+                    BookingFailure.InvalidTransition => ActionState.No(ConflictCode.InvalidTransition),
+                    _ => ActionState.NotPermitted,
+                };
+
+        // ReviewService.CreateAsync: completed first, then once per author.
+        // Both sides review a booking.
+        var review = booking.Status != BookingStatuses.Completed ? ActionState.No(ConflictCode.NotCompleted)
+            : reviewed ? ActionState.No(ConflictCode.AlreadyReviewed)
+            : ActionState.Yes;
+
+        return new BookingActionsDto(
+            Accept: Move(BookingStatuses.Accepted),
+            Decline: Move(BookingStatuses.Declined),
+            Start: Move(BookingStatuses.InProgress),
+            Complete: Move(BookingStatuses.Completed),
+            Cancel: ActionState.Cancel(Move(BookingStatuses.Cancelled), booking.StartDateTime, now),
+            Review: review);
+    }
+
+    /// <summary>
+    /// Bookings as <paramref name="side"/> sees them, each with its actions.
+    /// One query for the whole page finds which ones the caller has reviewed.
+    /// </summary>
+    private async Task<BookingDto[]> WithActionsAsync(
+        string callerId, BookingActor side, IReadOnlyList<BookingEntity> rows,
+        ITransactionScope? scope = null, CancellationToken ct = default)
+    {
+        var completed = rows.Where(b => b.Status == BookingStatuses.Completed).Select(b => b.Id).ToArray();
+        var reviewed = await reviews.ListReviewedSubjectsAsync(callerId, ReviewKinds.Booking, completed, scope, ct);
+        var now = Ids.Now();
+
+        return [.. rows.Select(b => b.ToDto() with { Actions = ActionsFor(b, side, now, reviewed.Contains(b.Id)) })];
     }
 
     private async Task<GuestContactDto?> GuestContactAsync(string ownerId, CancellationToken ct)
@@ -96,7 +163,7 @@ public sealed class BookingService(
         string callerId, string? cursor, int limit, CancellationToken ct = default)
     {
         var (rows, next) = await bookings.ListByOwnerAsync(callerId, cursor, limit, ct: ct);
-        return new BookingPage([.. rows.Select(b => b.ToDto())], next);
+        return new BookingPage(await WithActionsAsync(callerId, BookingActor.Owner, rows, ct: ct), next);
     }
 
     public async Task<BookingPage?> ListForCaretakerAsync(
@@ -112,7 +179,7 @@ public sealed class BookingService(
         var (rows, next) = await bookings.ListByCaretakerAsync(
             caretakerId, cursor, limit, ct: ct);
 
-        return new BookingPage([.. rows.Select(b => b.ToDto())], next);
+        return new BookingPage(await WithActionsAsync(callerId, BookingActor.Caretaker, rows, ct: ct), next);
     }
 
     public async Task<BookingPage> ListMyScheduleAsync(
@@ -121,7 +188,7 @@ public sealed class BookingService(
     {
         var (rows, next) = await bookings.ListByOwnerInWindowAsync(
             callerId, window, cursor, limit, ct: ct);
-        return new BookingPage([.. rows.Select(b => b.ToDto())], next);
+        return new BookingPage(await WithActionsAsync(callerId, BookingActor.Owner, rows, ct: ct), next);
     }
 
     public async Task<BookingPage?> ListCaretakerScheduleAsync(
@@ -134,7 +201,7 @@ public sealed class BookingService(
 
         var (rows, next) = await bookings.ListByCaretakerInWindowAsync(
             caretakerId, window, cursor, limit, ct: ct);
-        return new BookingPage([.. rows.Select(b => b.ToDto())], next);
+        return new BookingPage(await WithActionsAsync(callerId, BookingActor.Caretaker, rows, ct: ct), next);
     }
 
     /// <summary>
@@ -185,29 +252,9 @@ public sealed class BookingService(
                 return (null, BookingFailure.NotYourPet);
         }
 
-        // A caretaker whose account is being deleted takes no new work (GDPR_PLAN.md Phase 3).
-        var caretaker = await caretakers.GetByIdAsync(input.CaretakerId, scope, ct);
-        if (caretaker is null
-            || await users.GetByIdAsync(caretaker.UserId, scope, ct) is not { } caretakerUser
-            || AccountStatus.IsGone(caretakerUser.Status))
-            return (null, BookingFailure.CaretakerNotFound);
-
-        var rate = await caretakers.GetPricingForServiceAsync(
-            input.CaretakerId, input.ServiceType, scope, ct);
-
-        // Both halves matter: a rate card line without the service listed is a
-        // leftover, and a listed service without a rate has no honest price.
-        if (rate is null || !caretaker.ServicesOffered.Contains(input.ServiceType))
-            return (null, BookingFailure.ServiceNotOffered);
-
-        // STATUS §3-G: the drop-off and the pick-up must fall in hours the
-        // caretaker published. The form only offers those, but the form is a
-        // courtesy; this is the rule.
-        var calendar = await caretakers.ListAvailabilityAsync(input.CaretakerId, scope, ct);
-        if (!PublishedHours.CoversStay(
-                calendar.Select(d => d.ToDto()), input.StartDateTime, input.EndDateTime,
-                input.UtcOffsetMinutes ?? 0))
-            return (null, BookingFailure.NotAvailable);
+        var (refused, caretaker, rate) = await ProviderRulesAsync(input, scope, ct);
+        if (refused is not null || caretaker is null || rate is null)
+            return (null, refused ?? BookingFailure.CaretakerNotFound);
 
         var booking = new BookingEntity
         {
@@ -244,7 +291,74 @@ public sealed class BookingService(
                 start = created.StartDateTime, end = created.EndDateTime, newAccount = guest?.NewAccount,
             }), scope, ct);
 
-        return (created.ToDto(), null);
+        // A guest has no account to act from, so their confirmation carries no actions.
+        return (guest is null
+            ? created.ToDto() with { Actions = ActionsFor(created, BookingActor.Owner, Ids.Now(), reviewed: false) }
+            : created.ToDto(), null);
+    }
+
+    /// <summary>
+    /// The rules about the caretaker rather than the customer: they exist and
+    /// take work, offer the service at a price, and published the hours. Shared
+    /// by <see cref="CreateInAsync"/> and <see cref="CheckForGuestAsync"/>.
+    /// </summary>
+    private async Task<(BookingFailure? Failure, CaretakerProfileEntity? Caretaker, PricingEntryEntity? Rate)>
+        ProviderRulesAsync(CreateBookingRequest input, ITransactionScope? scope, CancellationToken ct)
+    {
+        // A caretaker whose account is being deleted takes no new work (GDPR_PLAN.md Phase 3).
+        var caretaker = await caretakers.GetByIdAsync(input.CaretakerId, scope, ct);
+        if (caretaker is null
+            || await users.GetByIdAsync(caretaker.UserId, scope, ct) is not { } caretakerUser
+            || AccountStatus.IsGone(caretakerUser.Status))
+            return (BookingFailure.CaretakerNotFound, null, null);
+
+        var rate = await caretakers.GetPricingForServiceAsync(
+            input.CaretakerId, input.ServiceType, scope, ct);
+
+        // Both halves matter: a rate card line without the service listed is a
+        // leftover, and a listed service without a rate has no honest price.
+        if (rate is null || !caretaker.ServicesOffered.Contains(input.ServiceType))
+            return (BookingFailure.ServiceNotOffered, null, null);
+
+        // STATUS §3-G: the drop-off and the pick-up must fall in hours the
+        // caretaker published. The form only offers those, but the form is a
+        // courtesy; this is the rule.
+        var calendar = await caretakers.ListAvailabilityAsync(input.CaretakerId, scope, ct);
+        if (!PublishedHours.CoversStay(
+                calendar.Select(d => d.ToDto()), input.StartDateTime, input.EndDateTime,
+                input.UtcOffsetMinutes ?? 0))
+            return (BookingFailure.NotAvailable, null, null);
+
+        return (null, caretaker, rate);
+    }
+
+    /// <summary>
+    /// Every rule of <see cref="CreateAsync"/>, saving nothing
+    /// (VALIDATION_PLAN.md V4): the booking is written inside a transaction
+    /// that is never committed, so the answer is the write's own.
+    /// </summary>
+    public async Task<BookingFailure?> CheckAsync(
+        string callerId, CreateBookingRequest input, CancellationToken ct = default)
+    {
+        await using var scope = await unitOfWork.BeginAsync(ct);
+        var (_, failure) = await CreateInAsync(callerId, input, scope, ct);
+        return failure;   // disposed uncommitted: nothing is kept
+    }
+
+    /// <summary>
+    /// The booking rules a guest booking would meet, before there is a guest
+    /// (VALIDATION_PLAN.md V4): the dates, the standard lead time — a guest is
+    /// never a member — and <see cref="ProviderRulesAsync"/>. Nothing about
+    /// the account, so this cannot be used to ask whether an email is taken.
+    /// </summary>
+    public async Task<BookingFailure?> CheckForGuestAsync(
+        CreateBookingRequest input, CancellationToken ct = default)
+    {
+        if (input.EndDateTime <= input.StartDateTime) return BookingFailure.BadDates;
+        if (!LeadTime.IsMet(input.StartDateTime, Ids.Now(), member: false)) return BookingFailure.LeadTime;
+
+        var (failure, _, _) = await ProviderRulesAsync(input, null, ct);
+        return failure;
     }
 
     /// <summary>
@@ -271,13 +385,9 @@ public sealed class BookingService(
         if (actor is null) return (null, BookingFailure.NotParticipant);
 
         var from = booking.Status;
-        if (from == status) return (booking.ToDto(), null);
+        if (from == status) return ((await WithActionsAsync(callerId, actor.Value, [booking], scope, ct))[0], null);
 
-        if (!Transitions.TryGetValue(from, out var allowed) || !allowed.Contains(status))
-            return (null, BookingFailure.InvalidTransition);
-
-        if (!ActorAllowed[status].Contains(actor.Value))
-            return (null, BookingFailure.WrongActor);
+        if (CheckMove(from, status, actor.Value) is { } refused) return (null, refused);
 
         var updated = await bookings.UpdateStatusAsync(bookingId, status, scope, ct);
         if (updated is null) return (null, BookingFailure.NotFound);
@@ -292,7 +402,7 @@ public sealed class BookingService(
             await notifier.NotifyAsync(updated.OwnerId, notice, scope, ct);
 
         await scope.CommitAsync(ct);
-        return (updated.ToDto(), null);
+        return ((await WithActionsAsync(callerId, actor.Value, [updated], ct: ct))[0], null);
     }
 
     /// <summary>

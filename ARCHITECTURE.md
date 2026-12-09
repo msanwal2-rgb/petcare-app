@@ -447,6 +447,39 @@ the thing a client — the mobile app above all — reacts to or translates:
 - The rules also land in the OpenAPI document (MicroElements, `Program.cs`), so a
   validator change is a contract change for any generated client.
 
+### Step 7b — Actions, if the record has a lifecycle
+
+A record a person moves through states (bookings, appointments, orders,
+adoption applications, and pets for delete) carries `actions`: what the caller
+may do next, so no client re-derives the lifecycle from `status`
+(VALIDATION_PLAN.md V3). To add one, or a new move to an existing one:
+
+- **Put the rule in one method the write and the action both call.** The
+  services have `CheckMove(from, to, actor)` (and `CheckReschedule`), used by
+  the status write and by `ActionsFor`. Never copy the transition table into
+  the action, or the two drift.
+- **A refused action carries the write's code**: `ActionState.No(ConflictCode.X)`
+  when the write would 409, `ActionState.NotPermitted` when it would 403.
+  Rules about other records (a rival, a listing, live bookings) stay out of
+  `actions`: the write refuses those itself.
+- **Attach actions on the caller's own reads and on the write's answer**
+  (`dto with { Actions = … }`), never for staff reading someone else's record.
+  Anything that needs the database per row (already reviewed, a fee's
+  payment) is one query per page, not per row.
+- Extend the table in `ActionsContractTests`: for every status and side,
+  `allowed` must equal "the write succeeds and changes something".
+
+### Step 7c — Check without saving
+
+`X-Leash-Validate-Only: true` on any write answers `204` or the same `400`,
+without running the action (`Http/ValidateOnly.cs`, the validation filter).
+A create whose database rules a multi-step form needs early marks itself
+`[RunsRulesWhenValidating]`, reads `ValidateOnly.IsRequested(Request)`, and
+asks its service for a check. Bookings and appointments run the real create
+in a transaction that is never committed. Guest checks run only the
+provider's rules (`ProviderRulesAsync`), never the account: an account check
+would tell anyone whether an email is registered.
+
 ---
 
 ## 3. The error envelope
@@ -492,6 +525,9 @@ nesting it, because that is what the client reads (`quote`, `productId`,
 - Both lists are published in `GET /config` (`rules.issueCodes`,
   `rules.conflictCodes`), beside the rule numbers a client needs
   (lead time, the late-cancel window, slots per day).
+- A refused **action** (`actions.X.reason.code`, Step 7b) uses the same
+  conflict codes, plus `not_permitted` and the `late_cancellation` warning
+  (`ActionCodes`, published as `rules.actionCodes`).
 - **Never rename or remove a code.** The web reads several by name, and an
   installed app can't be force-updated. Add new ones instead.
 
@@ -631,7 +667,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1596 tests, ~25m
+cd API && dotnet test          # 1636 tests, ~25m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL

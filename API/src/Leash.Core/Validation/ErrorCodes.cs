@@ -145,3 +145,24 @@ public sealed class ConflictCode
             .Select(f => (ConflictCode)f.GetValue(null)!)
             .ToArray();
 }
+
+/// <summary>
+/// The codes on an <c>actions</c> entry that are not conflict codes
+/// (VALIDATION_PLAN.md V3). A refused action's <c>reason.code</c> is otherwise
+/// the <see cref="ConflictCode"/> the write would answer with. Published in
+/// <c>GET /config</c> as <c>rules.actionCodes</c>. <b>Never rename one.</b>
+/// </summary>
+public static class ActionCodes
+{
+    /// <summary><c>reason</c>: the move is the other party's to make; the write would be a 403.</summary>
+    public const string NotPermitted = "not_permitted";
+
+    /// <summary><c>warning</c> on a cancel: it starts within <c>hours</c>. Cancelling stays free.</summary>
+    public const string LateCancellation = "late_cancellation";
+
+    public static IReadOnlyList<string> All { get; } =
+        typeof(ActionCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f.IsLiteral)
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .ToArray();
+}

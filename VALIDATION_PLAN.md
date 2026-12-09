@@ -3,10 +3,12 @@
 **Asked for (2026-12-06):** the client wants the API, not the React app, to own
 validation, so the mobile app gets it for free instead of rebuilding it.
 
-**Status (2026-12-08):** **phase 1 is built**: V1, V2 and V5, on branch
-`api-validation`. §7 has what landed and what was left for later. Phase 2
-(V3, V4) and phase 3 (V6) are not started. §6 lists the decisions; Q3 is
-answered.
+**Status (2026-12-09):** **phases 1 and 2 are built**, on branch
+`api-validation`: V1, V2 and V5 (§7), then V3 and V4 (§8). Phase 3 (V6, the
+web switch-over) is not started. §6 lists the decisions; Q3 is answered. Q4 is
+built as recommended — the late-cancel warning stays a warning, as C14 already
+says — but hasn't been confirmed by the client.
+
 
 ---
 
@@ -381,3 +383,96 @@ your pet a name", and weight and date-of-birth errors had the path
 - A wrong type in a query string (`?limit=abc`) isn't mapped to a field.
 - The web is unchanged apart from the pet form's weight field and the types
   (`ApiIssue`, `PublicRules`). Showing server issues on every form is V6.
+
+---
+
+## 8. Phase 2 — what landed (2026-12-09, branch `api-validation`)
+
+**V3: `actions` on lifecycle records.** Bookings, vet appointments, orders,
+adoption applications and pets now say what the caller may do next:
+
+```jsonc
+"actions": {
+  "accept": { "allowed": false, "reason": { "code": "not_permitted" } },
+  "cancel": { "allowed": true, "warning": { "code": "late_cancellation", "hours": 12 } },
+  "review": { "allowed": false, "reason": { "code": "not_completed" } }
+}
+```
+
+| Record | Actions | Where |
+|---|---|---|
+| Booking | accept, decline, start, complete, cancel, review | the participants' reads (one, lists, schedules) and every write's answer |
+| Vet appointment | confirm, decline, start, complete, cancel, reschedule, review | the same |
+| Order | cancel, pay | the customer's reads and writes; not store operations |
+| Adoption application | review, approve, reject, withdraw, pay, complete | the applicant's and the shelter's reads and writes |
+| Pet | delete | the owner's reads and writes; not a caretaker or vet reading it |
+
+- **One rule, two callers.** Each service's status-move check
+  (`CheckMove`, plus `CheckReschedule` for appointments) is now one method
+  that the write calls and that `ActionsFor` calls. A button and the write
+  can't disagree about the record's own state.
+- **`reason.code`** is the 409 code the write would answer with, or
+  `not_permitted` when the write would be a 403 (the other side's move).
+  **`warning`** is the late-cancellation warning: cancelling inside 12 hours,
+  or after the start, stays allowed and free (C14; Q4 built as recommended, not yet confirmed).
+- A move to the status the record already has is a harmless no-op for the
+  write but reads as not allowed: it's nothing to offer as a button.
+- **What `actions` doesn't model**, on purpose: rules about *other* records —
+  a rival application already approved, the listing taken, the animal still
+  booked when completing an adoption — and races. The write stays the
+  authority and refuses those with its usual 409 code.
+- `order.actions.pay` means "there's a payment to finish" (pending payment).
+  The retry endpoint also answers for a settled order, but there's nothing to
+  offer then.
+- Cost: a page of bookings or appointments finds "already reviewed" with one
+  extra query (`IReviewRepository.ListReviewedSubjectsAsync`). A pet costs one
+  history count; an approved application with a fee, one payment read.
+- `/config`'s `rules.actionCodes` lists the two non-conflict codes
+  (`not_permitted`, `late_cancellation`).
+
+**V4: check without saving.** Any write sent with `X-Leash-Validate-Only: true`
+saves nothing:
+
+- **Every write** checks its body's shape: `204`, or the same `400` with the
+  same issues. The validation filter answers before the action runs, so no
+  rate limit is spent and no row is touched. A `204` here says nothing about
+  the database rules.
+- **`POST /bookings` and `POST /appointments`** also run every database rule:
+  the create runs in a transaction that is never committed, so the answer is
+  the write's own (`lead_time` with `earliestAt`, `not_available`,
+  `service_not_offered`, `mode_not_offered`, …) or `204`.
+- **`POST /guest/bookings` and `POST /guest/appointments`** run the booking's
+  rules (dates, standard lead time, provider, service or species and mode,
+  open hours), never the account or the agreement. Checking the account would
+  tell anyone whether an email is registered. The agreement is the last step
+  of a form, so checking it would block every earlier step. Both stay the
+  write's. No guest throttle is spent.
+- The provider rules were moved into one method per service
+  (`ProviderRulesAsync`) that the write and the guest check share.
+
+**What V4 replaces, and what it doesn't.** The planned
+`GET /bookings/window` read wasn't built. The check covers what it was for:
+it answers lead time with `earliestAt`, and open hours with `not_available`,
+from the same code the write runs. `/config` already has the lead-time hours,
+and `GET /caretakers/{id}/availability` already lists the published hours for
+drawing a picker. So `stayProblem` and `booking-priority.ts` can go in V6.
+
+**Checked by:**
+
+- **The tables** in `ActionsContractTests`. For every status and both sides,
+  each action's `allowed` equals "the write succeeds and changes something",
+  and each refusal's code is the write's. This covers bookings, appointments
+  (including reschedule), orders (every status) and applications.
+- Reviews both ways and once; the late warning at 11 h but not 13 h, on both
+  sides, after the start, never on a finished booking.
+- The fee before and after paying, and completing an adoption only once it's
+  paid.
+- A pet's delete; store operations reading an order without buttons.
+- The JSON shape.
+- Validate-only on a pet, a booking, an appointment and a guest booking,
+  confirming each saves nothing.
+
+**Left for V6 (phase 3, the web):** the web still decides its buttons from
+`status`, and still has `lib/cancellation.ts`, `lib/delivery.ts`
+(`canCustomerCancel`), `lib/booking-priority.ts` and `stayProblem`. The types
+for `actions` and `actionCodes` are in `web/src/types`; nothing reads them yet.

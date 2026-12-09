@@ -56,9 +56,21 @@ public sealed class AppointmentsController(
 
     [HttpPost("appointments")]
     [RequiresCurrentTerms]
+    [RunsRulesWhenValidating]
     public async Task<IActionResult> Create(
         [FromBody] CreateAppointmentRequest input, CancellationToken ct)
     {
+        if (ValidateOnly.IsRequested(Request))
+        {
+            var refused = await appointments.CheckAsync(User.RequireUserId(), input, ct);
+            return refused switch
+            {
+                null => NoContent(),
+                AppointmentFailure.LeadTime => await LeadTimeRefusal.For(entitlements, User.RequireUserId(), "Appointments", ct),
+                _ => AppointmentError(refused.Value, input.VetId),
+            };
+        }
+
         var (appointment, failure) = await appointments.CreateAsync(
             User.RequireUserId(), input, ct);
 

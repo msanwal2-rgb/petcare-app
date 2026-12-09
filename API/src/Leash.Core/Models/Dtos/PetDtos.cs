@@ -31,7 +31,16 @@ public sealed record PetDto(
     string[] Medications,
     string BehaviorNotes,
     string FeedingInstructions,
-    VetContactDto VetContact);
+    VetContactDto VetContact)
+{
+    /// <summary>
+    /// What the owner may do (VALIDATION_PLAN.md V3), on their own reads and
+    /// writes; absent for a caretaker or vet reading the pet.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PetActionsDto? Actions { get; init; }
+}
 
 /// <summary>
 /// A new pet. <b>No <c>ownerId</c>, by construction</b> — the route owns it.

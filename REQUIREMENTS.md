@@ -74,6 +74,16 @@ body". Codes are only ever added, never renamed or removed. Field constraints
 are published in the OpenAPI document, and the rule numbers (lead time,
 late-cancel window) in `/config`.
 
+Records with a lifecycle (bookings, appointments, orders, adoption
+applications, pets) carry **`actions`**: what the caller may do next, worked
+out by the same rule the write uses, with the write's 409 code when refused
+(or `not_permitted`), and the late-cancellation warning on `cancel` inside
+12 hours. Clients show buttons from `actions`, not from `status`. Any write
+sent with **`X-Leash-Validate-Only: true`** saves nothing and answers `204`
+or the error the write would give. Bookings and appointments check their
+database rules too. Guest bookings check the booking's rules but never the
+account.
+
 ### 2.2 Money
 
 - **Integer cents everywhere in storage.** Never `double`/`float` for money.

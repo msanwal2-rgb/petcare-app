@@ -177,6 +177,21 @@ public interface IAppointmentService
         string callerId, CreateAppointmentRequest input, Leash.Core.Persistence.ITransactionScope scope,
         CancellationToken ct = default, GuestOrigin? guest = null);
 
+    /// <summary>
+    /// Every rule of <see cref="CreateAsync"/>, saving nothing — the answer to
+    /// <c>X-Leash-Validate-Only</c> (VALIDATION_PLAN.md V4). Null means the
+    /// appointment would be accepted.
+    /// </summary>
+    Task<AppointmentFailure?> CheckAsync(
+        string callerId, CreateAppointmentRequest input, CancellationToken ct = default);
+
+    /// <summary>
+    /// The appointment rules a guest visit meets, without the guest: dates,
+    /// standard lead time, the clinic's species, mode and hours. Never the account.
+    /// </summary>
+    Task<AppointmentFailure?> CheckForGuestAsync(
+        CreateAppointmentRequest input, string species, CancellationToken ct = default);
+
     /// <summary>Move an appointment. Legality first, then authority.</summary>
     Task<(AppointmentTimelineDto? Appointment, AppointmentFailure? Failure)> UpdateStatusAsync(
         string callerId, string appointmentId, string status,
