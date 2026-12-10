@@ -434,6 +434,8 @@ the thing a client — the mobile app above all — reacts to or translates:
 - **Built-in rules need nothing.** `NotEmpty` → `required`, `MaximumLength` →
   `too_long` with `params.max`, `InclusiveBetween` → `out_of_range` with
   `params.min`/`max`, `EmailAddress`/`Matches` → `invalid_format`.
+- **An email field uses `.ValidEmail()`** (`Validation/EmailRule.cs`), never
+  `EmailAddress()`, which lets `sam@nowhere` through.
 - **A `Must(...)` rule names its code**: `.WithErrorCode(IssueCodes.InvalidChoice)`
   for "one of these values", `InvalidFormat`, `OutOfRange`, `Duplicate`; a
   count limit is `TooMany` **with its number as state**:
@@ -636,6 +638,21 @@ web/src/
   `.app-page > div > *` in `index.css` lifts that cap so the page uses the full
   width. It touches only the page's root element — give inner blocks their own
   widths where a line would get too long.
+- **Rules are the server's; the web only places its answers** (VALIDATION_PLAN.md
+  V6). A new form:
+  - zod checks only that required fields are filled;
+  - the `catch` calls `applyServerIssues` (react-hook-form) or
+    `serverProblems` (`lib/serverErrors.ts`), with a map for any server path
+    that isn't a field name;
+  - a step that moves on before saving sends the body with `check*`
+    (`X-Leash-Validate-Only`);
+  - booking-like refusals go through `requestProblems`;
+  - a limit shown in the UI comes from `usePublicRules` (`/config`).
+
+  A button for a lifecycle move shows on `can(record.actions?.x)`
+  (`lib/actions.ts`), never on `status`. A late cancel asks via
+  `confirmCancel`. **Never copy a server rule into `lib/`.** `lib/pricing.ts`
+  is an estimate only, and `lib/delivery.ts` is help-page copy.
 - **Guards are UX, not security.** `RequireAuth` waits for `hasHydrated` before
   deciding, so a signed-in user reloading a guarded page sees a skeleton rather
   than a redirect. Every endpoint re-checks server-side.
@@ -667,7 +684,7 @@ is a REQUIREMENTS.md §12 fix — and then it is listed in `STATUS.md`.
 ## 7. Testing
 
 ```bash
-cd API && dotnet test          # 1636 tests, ~25m
+cd API && dotnet test          # 1643 tests, ~25m
 cd web && npm run build        # tsc -b && vite build
 cd web && npx oxlint src
 ./db/verify.sh                 # must print ✓ IDENTICAL

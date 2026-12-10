@@ -172,6 +172,68 @@ public sealed class ValidationContractTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal(20, issue.Params!["max"]);
     }
 
+    [Theory]
+    [InlineData("", IssueCodes.Required, "An allergy cannot be blank")]
+    [InlineData("long", IssueCodes.TooLong, "Use at most 120 characters")]
+    public void An_allergy_says_what_is_wrong_with_it(string value, string code, string message)
+    {
+        // The blank-allergy message used to sit on the length rule, so a long
+        // allergy was told it was blank (VALIDATION_PLAN.md phase 3).
+        DefaultMessages.Apply();
+        var allergy = value == "long" ? new string('a', 121) : value;
+        var pet = new PetInputRequest(
+            "Rex", "dog", "Beagle", "male", new DateOnly(2022, 1, 1), 30,
+            "/photos/photo-1517849845537-4d257902454a.jpg", true, [allergy], [], "", "",
+            new VetContactDto("Dr. Vet", "(555) 000-0000"));
+        var guestPet = new GuestPetRequest("Rex", "dog", "", "male", new DateOnly(2022, 1, 1), 30, [allergy], null);
+
+        foreach (var failure in new[]
+                 {
+                     new PetInputValidator().Validate(pet).Errors.Single(),
+                     new GuestPetValidator().Validate(guestPet).Errors.Single(),
+                 })
+        {
+            var issue = ValidationIssues.From(failure);
+            Assert.Equal(code, issue.Code);
+            Assert.Equal(message, issue.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("sam@nowhere", false)]
+    [InlineData("sam nowhere@x.com", false)]
+    [InlineData("@x.com", false)]
+    [InlineData("sam@x.com", true)]
+    [InlineData("  sam@x.com  ", true)]
+    public void Every_email_field_has_the_same_rule(string email, bool valid)
+    {
+        // FluentValidation's EmailAddress() let "sam@nowhere" through; the web
+        // caught it until phase 3 made the server the only judge (VALIDATION_PLAN.md V6).
+        DefaultMessages.Apply();
+        var results = new[]
+        {
+            new SignupRequestValidator().Validate(new SignupRequest("Sam", email, "longenough1", null, null)),
+            new ForgotPasswordRequestValidator().Validate(new ForgotPasswordRequest(email)),
+            new GuestContactValidator().Validate(new GuestContactRequest("Sam", email, "(555) 000-0000")),
+            new ChangeEmailRequestValidator().Validate(new ChangeEmailRequest(email)),
+        };
+
+        foreach (var result in results)
+        {
+            var issues = result.Errors.Where(e => e.PropertyName.EndsWith("Email")).Select(ValidationIssues.From).ToList();
+            if (valid)
+            {
+                Assert.Empty(issues);
+            }
+            else
+            {
+                var issue = Assert.Single(issues);
+                Assert.Equal(IssueCodes.InvalidFormat, issue.Code);
+                Assert.Equal("Enter a valid email.", issue.Message);
+            }
+        }
+    }
+
     [Fact]
     public void A_count_limit_on_a_real_validator_is_too_many_with_its_max()
     {

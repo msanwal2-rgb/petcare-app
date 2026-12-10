@@ -4,16 +4,16 @@ import { toast } from "sonner";
 import type { ConsultMode } from "@/types";
 import { getVet } from "@/api/vets";
 import { listMyPets } from "@/api/pets";
-import { createAppointment } from "@/api/appointments";
-import { bookVetAsGuest } from "@/api/guest";
-import { ApiError } from "@/api/_client";
+import { checkAppointment, createAppointment, type CreateAppointmentInput } from "@/api/appointments";
+import { bookVetAsGuest, checkGuestAppointment, type GuestAppointmentInput } from "@/api/guest";
 import { GuestDetailsForm } from "@/components/guest/GuestDetailsForm";
 import { AgreementFields } from "@/components/legal/AgreementFields";
 import { useLegalAgreement } from "@/components/legal/useLegalAgreement";
 import {
   EMPTY_GUEST,
+  GUEST_FIELDS,
+  GUEST_SERVER_FIELDS,
   guestProblems,
-  issueErrors,
   toGuestContact,
   toGuestPet,
   type GuestErrors,
@@ -23,6 +23,8 @@ import { useAsync } from "@/hooks/useAsync";
 import { useSession } from "@/store/session";
 import { fromDateTimeInputs } from "@/lib/calendar";
 import { utcOffsetMinutesAt } from "@/lib/availability";
+import { refusalCode } from "@/lib/serverErrors";
+import { requestProblems, type RequestProblems } from "@/lib/requestProblems";
 import { AuthRequired } from "@/components/AuthRequired";
 import { Avatar } from "@/components/Avatar";
 import { AvailabilityCalendar } from "@/components/AvailabilityCalendar";
@@ -40,6 +42,20 @@ import {
 } from "@/lib/utils";
 
 const STEPS = ["Details", "Review", "Confirm"];
+
+/** The request's own fields, and where its paths land (signed-in and guest alike). */
+const REQUEST_FIELDS = ["petId", "mode", "reason", "symptoms", "startDateTime", "endDateTime", "notes"];
+const REQUEST_PATHS: Record<string, string> = {
+  ...GUEST_SERVER_FIELDS,
+  "appointment.mode": "mode",
+  "appointment.reason": "reason",
+  "appointment.symptoms": "symptoms",
+  "appointment.startDateTime": "startDateTime",
+  "appointment.endDateTime": "endDateTime",
+  "appointment.notes": "notes",
+};
+/** Refusals about one field rather than the time. */
+const BY_CODE = { mode_not_offered: "mode", species_not_accepted: "species" };
 
 /** Common presenting signs, offered as chips so owners don't face a blank box. */
 const COMMON_SYMPTOMS = [
@@ -76,6 +92,11 @@ function isoAt(date: string, time: string): string {
  * **As a guest** (`guest=1`, from the login page; STATUS §3-G) "Which pet?" is
  * "Your details & your pet" instead, the request goes to
  * `POST /guest/appointments`, and the guest lands on /booking/requested.
+ *
+ * **"Review request" asks the server first** (VALIDATION_PLAN.md V4, V6): the
+ * request goes as a check, and the notice it needs, the clinic's hours, the
+ * species and formats it takes and every field answer from the server, on
+ * their fields. The form itself only says which boxes are empty.
  */
 export function AppointmentBookingClient() {
   const [params] = useSearchParams();
@@ -105,6 +126,9 @@ export function AppointmentBookingClient() {
   const agreement = useLegalAgreement();
   const [accountExists, setAccountExists] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  // The server's answer to the last check or send, until the person changes something.
+  const [problems, setProblems] = useState<RequestProblems | null>(null);
+  const [checking, setChecking] = useState(false);
 
   if (!hasHydrated) return <BookingSkeleton />;
   // The vet is in the query string; coming back without it is a dead end.
@@ -133,30 +157,71 @@ export function AppointmentBookingClient() {
     vet.profile.acceptedSpecies.includes(p.species)
   );
   const pet = eligiblePets.find((p) => p.id === petId);
-  const speciesProblem =
-    guestMode && !vet.profile.acceptedSpecies.includes(guest.species)
-      ? `${vet.user.name} treats ${vet.profile.acceptedSpecies.map((s) => `${SPECIES_LABELS[s]}s`).join(", ")} only.`
-      : null;
   const guestErrors: GuestErrors = guestMode
-    ? {
-        ...(attempted ? guestProblems(guest) : {}),
-        ...(speciesProblem ? { species: speciesProblem } : {}),
-        ...guestServerErrors,
-      }
+    ? { ...(attempted ? guestProblems(guest) : {}), ...guestServerErrors }
     : {};
-  const whoValid = guestMode
-    ? Object.keys(guestProblems(guest)).length === 0 && !speciesProblem
-    : Boolean(pet);
+  const whoValid = guestMode ? Object.keys(guestProblems(guest)).length === 0 : Boolean(pet);
   const canReview = Boolean(whoValid && mode && reason.trim() && date && slot);
   const loginAgain = `/login?callbackUrl=${encodeURIComponent(`/vets/book?vetId=${vetId}`)}`;
+  const fieldProblem = (name: string) => problems?.fields[name];
 
-  function goReview() {
+  /** The request as the server takes it: the slot read in the owner's zone. */
+  function appointmentInput(): CreateAppointmentInput {
+    const startDateTime = isoAt(date, slot!.start);
+    return {
+      vetId: vet!.profile.id,
+      petId: pet?.id ?? "",
+      mode: mode as ConsultMode,
+      reason: reason.trim(),
+      symptoms,
+      startDateTime,
+      endDateTime: isoAt(date, slot!.end),
+      notes: notes.trim(),
+      // So the server reads the clinic's published hours in this zone (STATUS §3-G).
+      utcOffsetMinutes: utcOffsetMinutesAt(startDateTime),
+    };
+  }
+
+  function guestInput(): GuestAppointmentInput {
+    const { petId: _petId, ...rest } = appointmentInput();
+    return {
+      guest: toGuestContact(guest),
+      pet: toGuestPet(guest),
+      appointment: { ...rest, utcOffsetMinutes: utcOffsetMinutesAt(rest.startDateTime) },
+      saveAccount: guest.saveAccount,
+      agreement: agreement.value(),
+    };
+  }
+
+  /** Put the server's answer on the form. True when something landed on a details-step field. */
+  function showProblems(e: unknown): boolean {
+    const found = requestProblems(e, [...GUEST_FIELDS, ...REQUEST_FIELDS], REQUEST_PATHS, BY_CODE);
+    setProblems(found);
+    setGuestServerErrors(
+      Object.fromEntries(Object.entries(found.fields).filter(([k]) => (GUEST_FIELDS as string[]).includes(k))),
+    );
+    if (found.other) toast.error("Couldn't request that appointment", { description: found.other });
+    return found.when !== null || Object.keys(found.fields).length > 0;
+  }
+
+  async function goReview() {
     setAttempted(true);
     if (!canReview) {
-      toast.error("Check your details and your pet’s, then pick a format, a reason and a time.");
+      toast.error("Fill in your details and your pet’s, then pick a format, a reason and a time.");
       return;
     }
-    setStep(1);
+    // The server checks the whole request now and saves nothing.
+    setChecking(true);
+    try {
+      await (guestMode ? checkGuestAppointment(guestInput()) : checkAppointment(appointmentInput()));
+      setProblems(null);
+      setGuestServerErrors({});
+      setStep(1);
+    } catch (e) {
+      showProblems(e);
+    } finally {
+      setChecking(false);
+    }
   }
 
   function toggleSymptom(s: string) {
@@ -169,24 +234,8 @@ export function AppointmentBookingClient() {
     if (!mode || !slot || !vet) return;
     if (!agreement.check()) return;
     setSubmitting(true);
-    const startDateTime = isoAt(date, slot.start);
     try {
-      const result = await bookVetAsGuest({
-        guest: toGuestContact(guest),
-        pet: toGuestPet(guest),
-        appointment: {
-          vetId: vet.profile.id,
-          mode,
-          reason: reason.trim(),
-          symptoms,
-          startDateTime,
-          endDateTime: isoAt(date, slot.end),
-          notes: notes.trim(),
-          utcOffsetMinutes: utcOffsetMinutesAt(startDateTime),
-        },
-        saveAccount: guest.saveAccount,
-        agreement: agreement.value(),
-      });
+      const result = await bookVetAsGuest(guestInput());
       const state: GuestRequestedState = {
         what: "visit",
         providerName: result.vetName,
@@ -204,19 +253,13 @@ export function AppointmentBookingClient() {
     } catch (e) {
       setSubmitting(false);
       if (agreement.handle(e)) return;
-      if (e instanceof ApiError && e.details?.code === "account_exists") {
+      if (refusalCode(e) === "account_exists") {
         setAccountExists(true);
         setStep(0);
         return;
       }
-      const fieldErrors = issueErrors(e);
-      if (Object.keys(fieldErrors).length > 0) {
-        setGuestServerErrors(fieldErrors);
-        setStep(0);
-      }
-      toast.error("Couldn't request that appointment", {
-        description: e instanceof Error ? e.message : undefined,
-      });
+      // Something changed since the check (the hours, the clock): back to the field.
+      if (showProblems(e)) setStep(0);
     }
   }
 
@@ -225,27 +268,14 @@ export function AppointmentBookingClient() {
     if (!pet || !mode || !slot || !currentUser || !vet) return;
     setSubmitting(true);
     try {
-      const appointment = await createAppointment({
-        vetId: vet.profile.id,
-        petId: pet.id,
-        mode,
-        reason: reason.trim(),
-        symptoms,
-        startDateTime: isoAt(date, slot.start),
-        endDateTime: isoAt(date, slot.end),
-        notes: notes.trim(),
-        // So the server reads the clinic's published hours in this zone (STATUS §3-G).
-        utcOffsetMinutes: utcOffsetMinutesAt(isoAt(date, slot.start)),
-      });
+      const appointment = await createAppointment(appointmentInput());
       toast.success("Appointment requested", {
         description: `${vet.user.name} will confirm shortly.`,
       });
       navigate(`/appointments/${appointment.id}`);
     } catch (e) {
-      toast.error("Couldn't request that appointment", {
-        description: e instanceof Error ? e.message : undefined,
-      });
       setSubmitting(false);
+      if (showProblems(e)) setStep(0);
     }
   }
 
@@ -330,7 +360,10 @@ export function AppointmentBookingClient() {
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => setPetId(p.id)}
+                    onClick={() => {
+                      setPetId(p.id);
+                      setProblems(null);
+                    }}
                     aria-pressed={petId === p.id}
                     className={cn(
                       "flex items-center gap-3 rounded-xl border p-3 text-left transition-colors",
@@ -355,11 +388,14 @@ export function AppointmentBookingClient() {
           </div>
           )}
 
-          <Field label="Consultation format" htmlFor="a-mode">
+          <Field label="Consultation format" htmlFor="a-mode" error={fieldProblem("mode")}>
             <Select
               id="a-mode"
               value={mode}
-              onChange={(e) => setMode(e.target.value as ConsultMode)}
+              onChange={(e) => {
+                setMode(e.target.value as ConsultMode);
+                setProblems(null);
+              }}
             >
               <option value="">Choose a format</option>
               {vet.profile.consultModes.map((m) => (
@@ -374,11 +410,15 @@ export function AppointmentBookingClient() {
             label="What's the reason for the visit?"
             htmlFor="a-reason"
             hint="Required"
+            error={fieldProblem("reason")}
           >
             <Input
               id="a-reason"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setProblems(null);
+              }}
               placeholder="e.g. Recurrent itching and hair loss"
             />
           </Field>
@@ -406,6 +446,9 @@ export function AppointmentBookingClient() {
                 </button>
               ))}
             </div>
+            {fieldProblem("symptoms") && (
+              <p role="alert" className="mt-1.5 text-xs text-leash">{fieldProblem("symptoms")}</p>
+            )}
           </div>
 
           <div>
@@ -416,18 +459,41 @@ export function AppointmentBookingClient() {
               onSelectDate={(d) => {
                 setDate(d);
                 setSlot(undefined);
+                setProblems(null);
               }}
-              onSelectSlot={setSlot}
+              onSelectSlot={(s) => {
+                setSlot(s);
+                setProblems(null);
+              }}
               selectedSlot={slot}
               emptyLabel="This clinic hasn't published its availability yet."
             />
+            {(problems?.when || fieldProblem("startDateTime") || fieldProblem("endDateTime")) && (
+              <p role="alert" className="mt-1.5 text-xs text-leash">
+                {problems?.when ?? fieldProblem("startDateTime") ?? fieldProblem("endDateTime")}
+                {problems?.offerPlus && !guestMode && (
+                  <>
+                    {" "}
+                    <Link to="/plus" className="font-medium underline">
+                      Leash Plus members can book at shorter notice.
+                    </Link>
+                  </>
+                )}
+              </p>
+            )}
+            {attempted && !slot && (
+              <p className="mt-1.5 text-xs text-leash">Pick a day and a time.</p>
+            )}
           </div>
 
-          <Field label="Anything else the vet should know?" htmlFor="a-notes">
+          <Field label="Anything else the vet should know?" htmlFor="a-notes" error={fieldProblem("notes")}>
             <Textarea
               id="a-notes"
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => {
+                setNotes(e.target.value);
+                setProblems(null);
+              }}
               placeholder="How long it's been going on, what you've already tried…"
             />
           </Field>
@@ -435,10 +501,10 @@ export function AppointmentBookingClient() {
           <div className="flex justify-end">
             <Button
               variant="cta"
-              disabled={!guestMode && !canReview}
+              disabled={(!guestMode && !canReview) || checking}
               onClick={goReview}
             >
-              Review request
+              {checking ? "Checking…" : "Review request"}
             </Button>
           </div>
         </div>

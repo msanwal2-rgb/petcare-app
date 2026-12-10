@@ -3,7 +3,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { HomeType } from "@/types";
 import { applyToAdopt, getListingById } from "@/api/adoptions";
-import { ApiError } from "@/api/_client";
 import { useAsync } from "@/hooks/useAsync";
 import { useSession } from "@/store/session";
 import { AuthRequired } from "@/components/AuthRequired";
@@ -15,6 +14,13 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { BLUR_DATA_URL } from "@/lib/photos";
 import { formatCents, formatDate, petAge } from "@/lib/utils";
+import { serverProblems } from "@/lib/serverErrors";
+
+/** The application form's fields, named as the request names them. */
+const FIELDS = [
+  "householdAdults", "householdChildren", "homeType", "hoursAlonePerDay",
+  "otherPetsNotes", "experience", "message",
+];
 
 /**
  * One animal, and the form to ask for them — the reference's `app/adopt/[id]/page.tsx`.
@@ -30,6 +36,8 @@ export default function AdoptionListingPage() {
   const navigate = useNavigate();
   const { currentUser, hasHydrated } = useSession();
   const [applying, setApplying] = useState(false);
+  // The server's messages from the last try, by field (VALIDATION_PLAN.md V6).
+  const [problems, setProblems] = useState<Record<string, string>>({});
   const [showForm, setShowForm] = useState(false);
 
   const [householdAdults, setHouseholdAdults] = useState("2");
@@ -72,6 +80,7 @@ export default function AdoptionListingPage() {
 
   async function submit() {
     setApplying(true);
+    setProblems({});
     try {
       const application = await applyToAdopt({
         listingId: id,
@@ -89,9 +98,10 @@ export default function AdoptionListingPage() {
       toast.success("Application sent", { description: `${shelterName} will be in touch.` });
       navigate(`/adoptions/${application.id}`);
     } catch (e) {
-      toast.error("Couldn't send that", {
-        description: e instanceof ApiError ? e.message : "Please try again in a moment.",
-      });
+      // The household rules are the server's; its messages go on their fields.
+      const { fields, other } = serverProblems(e, FIELDS);
+      setProblems(fields);
+      if (other) toast.error("Couldn't send that", { description: other });
       setApplying(false);
     }
   }
@@ -223,7 +233,7 @@ export default function AdoptionListingPage() {
             </p>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Adults in the household" htmlFor="adults">
+              <Field label="Adults in the household" htmlFor="adults" error={problems.householdAdults}>
                 <Input
                   id="adults"
                   inputMode="numeric"
@@ -232,7 +242,7 @@ export default function AdoptionListingPage() {
                 />
               </Field>
               {/* Counts only (GDPR_PLAN.md D16, Phase 6): nobody in the household is named. */}
-              <Field label="Children" htmlFor="children" hint="How many. No names or ages needed.">
+              <Field label="Children" htmlFor="children" error={problems.householdChildren} hint="How many. No names or ages needed.">
                 <Input
                   id="children"
                   inputMode="numeric"
@@ -240,7 +250,7 @@ export default function AdoptionListingPage() {
                   onChange={(e) => setHouseholdChildren(e.target.value.replace(/\D/g, ""))}
                 />
               </Field>
-              <Field label="Home" htmlFor="home-type">
+              <Field label="Home" htmlFor="home-type" error={problems.homeType}>
                 <Select id="home-type" value={homeType} onChange={(e) => setHomeType(e.target.value as HomeType)}>
                   <option value="house">House</option>
                   <option value="apartment">Apartment</option>
@@ -250,7 +260,7 @@ export default function AdoptionListingPage() {
               </Field>
               <Field
                 label="Hours alone on a typical day"
-                htmlFor="hours"
+                htmlFor="hours" error={problems.hoursAlonePerDay}
                 hint="An honest number helps them match the animal."
               >
                 <Input
@@ -281,7 +291,7 @@ export default function AdoptionListingPage() {
             </div>
 
             {hasOtherPets && (
-              <Field label="Tell them about your other animals" htmlFor="other-pets" className="mt-4">
+              <Field label="Tell them about your other animals" htmlFor="other-pets" error={problems.otherPetsNotes} className="mt-4">
                 <Textarea
                   id="other-pets"
                   rows={2}
@@ -296,11 +306,11 @@ export default function AdoptionListingPage() {
               In the boxes below, there is no need to name the people you live with, children especially.
             </p>
 
-            <Field label="Your experience with animals" htmlFor="experience" className="mt-2">
+            <Field label="Your experience with animals" htmlFor="experience" error={problems.experience} className="mt-2">
               <Textarea id="experience" rows={3} value={experience} onChange={(e) => setExperience(e.target.value)} />
             </Field>
 
-            <Field label={`Anything you'd like to say about ${pet.name}`} htmlFor="message" className="mt-4">
+            <Field label={`Anything you'd like to say about ${pet.name}`} htmlFor="message" error={problems.message} className="mt-4">
               <Textarea id="message" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
             </Field>
 

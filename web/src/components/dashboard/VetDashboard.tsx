@@ -16,6 +16,8 @@ import { RevealGroup, RevealItem } from "@/components/ui/Reveal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { CalendarIcon, ClockIcon, WalletIcon } from "@/components/ui/icons";
 import { startOfTodayIso } from "@/lib/calendar";
+import { can } from "@/lib/actions";
+import { errorMessage } from "@/lib/serverErrors";
 import {
   CONSULT_MODE_LABELS,
   SPECIALTY_LABELS,
@@ -102,41 +104,43 @@ export function VetDashboard({ user }: { user: User }) {
       toast.success(msg);
       refresh();
     } catch (e) {
-      toast.error("Couldn't update that appointment", {
-        description: e instanceof Error ? e.message : undefined,
-      });
+      toast.error("Couldn't update that appointment", { description: errorMessage(e) });
+      refresh();
     } finally {
       setBusyId(null);
     }
   }
 
-  /** The vet's moves on one appointment — the same buttons wherever it is shown. */
+  /**
+   * The vet's moves on one appointment — the same buttons wherever it is
+   * shown, each where the server's `actions` allow it.
+   */
   function actionsFor(appointment: VetAppointment, ownerName: string) {
     const busy = busyId === appointment.id;
-    const canMove = appointment.status === "requested" || appointment.status === "confirmed";
+    const actions = appointment.actions;
     return (
       <>
-        {appointment.status === "requested" && (
-          <>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={busy}
-              onClick={() => act(appointment.id, "confirmed", "Appointment confirmed")}
-            >
-              Confirm
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => act(appointment.id, "declined", "Request declined")}
-            >
-              Decline
-            </Button>
-          </>
+        {can(actions?.confirm) && (
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={busy}
+            onClick={() => act(appointment.id, "confirmed", "Appointment confirmed")}
+          >
+            Confirm
+          </Button>
         )}
-        {appointment.status === "confirmed" && (
+        {can(actions?.decline) && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => act(appointment.id, "declined", "Request declined")}
+          >
+            Decline
+          </Button>
+        )}
+        {can(actions?.start) && (
           <Button
             size="sm"
             variant="primary"
@@ -146,7 +150,7 @@ export function VetDashboard({ user }: { user: User }) {
             Start
           </Button>
         )}
-        {canMove && (
+        {can(actions?.reschedule) && (
           <Button
             size="sm"
             variant="ghost"
@@ -156,7 +160,8 @@ export function VetDashboard({ user }: { user: User }) {
             Reschedule
           </Button>
         )}
-        {appointment.status === "in_progress" && (
+        {/* A visit completes with its summary, written on the appointment page. */}
+        {can(actions?.complete) && (
           <ButtonLink to={`/appointments/${appointment.id}`} size="sm" variant="cta">
             Write summary
           </ButtonLink>

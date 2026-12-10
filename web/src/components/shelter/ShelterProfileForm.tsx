@@ -8,6 +8,14 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { ToggleChips, toggleValue } from "@/components/ui/ToggleChips";
 import { CITIES } from "@/lib/cities";
 import { SPECIES_LABELS, SPECIES_OPTIONS } from "@/lib/utils";
+import { serverProblems } from "@/lib/serverErrors";
+
+/** The form's fields, and where the server's paths that differ land. */
+const FIELDS = [
+  "name", "kind", "bio", "acceptedSpecies", "registrationNumber", "registrationState",
+  "phone", "email", "websiteUrl", "line", "city", "state", "adoptionPolicy",
+];
+const SERVER_PATHS = { "address.line": "line", "address.city": "city", "address.state": "state", address: "city" };
 
 /**
  * The shelter profile form — the reference's `components/shelter/ShelterProfileForm.tsx`.
@@ -28,6 +36,8 @@ const KINDS = Object.keys(KIND_LABELS) as ShelterKind[];
 export function ShelterProfileForm({ userId, profile }: { userId: string; profile: ShelterProfile | null }) {
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
+  // The server's messages from the last save, by field (VALIDATION_PLAN.md V6).
+  const [problems, setProblems] = useState<Record<string, string>>({});
 
   const [name, setName] = useState(profile?.name ?? "");
   const [kind, setKind] = useState<ShelterKind>(profile?.kind ?? "rescue");
@@ -54,6 +64,7 @@ export function ShelterProfileForm({ userId, profile }: { userId: string; profil
     }
 
     setSaving(true);
+    setProblems({});
     try {
       // The profile carries its own coordinates because a shelter is a place
       // people drive to, not an account holder's home address.
@@ -79,18 +90,20 @@ export function ShelterProfileForm({ userId, profile }: { userId: string; profil
       toast.success("Shelter profile saved.");
       navigate("/dashboard");
     } catch (e) {
-      toast.error("Couldn't save that", { description: e instanceof Error ? e.message : undefined });
+      const { fields, other } = serverProblems(e, FIELDS, SERVER_PATHS);
+      setProblems(fields);
+      if (other) toast.error("Couldn't save that", { description: other });
       setSaving(false);
     }
   }
 
   return (
     <div className="space-y-5">
-      <Field label="Shelter name" htmlFor="shelter-name">
+      <Field label="Shelter name" htmlFor="shelter-name" error={problems.name}>
         <Input id="shelter-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Austin Pets Alive" />
       </Field>
 
-      <Field label="What kind of organisation" htmlFor="shelter-kind">
+      <Field label="What kind of organisation" htmlFor="shelter-kind" error={problems.kind}>
         <Select id="shelter-kind" value={kind} onChange={(e) => setKind(e.target.value as ShelterKind)}>
           {KINDS.map((k) => (
             <option key={k} value={k}>
@@ -102,13 +115,13 @@ export function ShelterProfileForm({ userId, profile }: { userId: string; profil
 
       <Field
         label="About you"
-        htmlFor="shelter-bio"
+        htmlFor="shelter-bio" error={problems.bio}
         hint="What you take in, and how you work. Adopters read this first."
       >
         <Textarea id="shelter-bio" rows={4} value={bio} onChange={(e) => setBio(e.target.value)} />
       </Field>
 
-      <Field label="Animals you take" htmlFor="shelter-species">
+      <Field label="Animals you take" htmlFor="shelter-species" error={problems.acceptedSpecies}>
         <ToggleChips
           label={(s) => SPECIES_LABELS[s]}
           options={SPECIES_OPTIONS}
@@ -119,10 +132,10 @@ export function ShelterProfileForm({ userId, profile }: { userId: string; profil
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Registration or charity number" htmlFor="shelter-reg" hint="Shown to adopters once verified.">
+        <Field label="Registration or charity number" htmlFor="shelter-reg" error={problems.registrationNumber} hint="Shown to adopters once verified.">
           <Input id="shelter-reg" value={registrationNumber} onChange={(e) => setRegistrationNumber(e.target.value)} />
         </Field>
-        <Field label="Registered in" htmlFor="shelter-reg-state">
+        <Field label="Registered in" htmlFor="shelter-reg-state" error={problems.registrationState}>
           <Input
             id="shelter-reg-state"
             value={registrationState}
@@ -133,34 +146,34 @@ export function ShelterProfileForm({ userId, profile }: { userId: string; profil
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Phone" htmlFor="shelter-phone">
+        <Field label="Phone" htmlFor="shelter-phone" error={problems.phone}>
           <Input id="shelter-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
-        <Field label="Email" htmlFor="shelter-email">
+        <Field label="Email" htmlFor="shelter-email" error={problems.email}>
           <Input id="shelter-email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
       </div>
 
-      <Field label="Website" htmlFor="shelter-web">
+      <Field label="Website" htmlFor="shelter-web" error={problems.websiteUrl}>
         <Input id="shelter-web" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)} placeholder="https://" />
       </Field>
 
-      <Field label="Street address" htmlFor="shelter-line">
+      <Field label="Street address" htmlFor="shelter-line" error={problems.line}>
         <Input id="shelter-line" value={line} onChange={(e) => setLine(e.target.value)} />
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="City" htmlFor="shelter-city">
+        <Field label="City" htmlFor="shelter-city" error={problems.city}>
           <Input id="shelter-city" value={city} onChange={(e) => setCity(e.target.value)} />
         </Field>
-        <Field label="State" htmlFor="shelter-state">
+        <Field label="State" htmlFor="shelter-state" error={problems.state}>
           <Input id="shelter-state" value={state} onChange={(e) => setState(e.target.value)} />
         </Field>
       </div>
 
       <Field
         label="What an adopter should expect"
-        htmlFor="shelter-policy"
+        htmlFor="shelter-policy" error={problems.adoptionPolicy}
         hint="Home checks, references, how long it takes, what the fee covers. Being specific here saves everybody a conversation."
       >
         <Textarea id="shelter-policy" rows={5} value={adoptionPolicy} onChange={(e) => setAdoptionPolicy(e.target.value)} />

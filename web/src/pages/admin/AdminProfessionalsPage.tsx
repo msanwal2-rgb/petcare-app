@@ -16,6 +16,7 @@ import { Field, Input } from "@/components/ui/Field";
 import { SelectFilter } from "@/components/ui/SelectFilter";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { BLUR_DATA_URL } from "@/lib/photos";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * Trust and safety.
@@ -89,7 +90,7 @@ export default function AdminProfessionalsPage() {
       reload();
     } catch (e) {
       toast.error("Couldn't update that", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     } finally {
       setBusyId(null);

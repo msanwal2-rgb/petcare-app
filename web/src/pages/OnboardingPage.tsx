@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
+import { errorMessage } from "@/lib/serverErrors";
 import type { UserRole } from "@/types";
 import { updateUser } from "@/api/users";
 import { useSession } from "@/store/session";
@@ -91,8 +92,8 @@ export default function OnboardingPage() {
       setUser(updated);
       toast.success("You’re all set!");
       navigate(nextStepFor(roles), { replace: true });
-    } catch {
-      toast.error("Couldn’t save. Try again.");
+    } catch (e) {
+      toast.error("Couldn’t save", { description: errorMessage(e) });
       setSaving(false);
     }
   }

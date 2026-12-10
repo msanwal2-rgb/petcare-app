@@ -25,6 +25,7 @@ import { SelectFilter } from "@/components/ui/SelectFilter";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 const PAGE_SIZE = 50;
 const STATUS_OPTIONS = ["open", "completed", "refused", "withdrawn"] as const;
@@ -200,7 +201,7 @@ function RecordForm({ onCancel }: { onCancel: () => void }) {
       });
       navigate(`/dashboard/admin/privacy/${created.id}`);
     } catch (err) {
-      toast.error("The request wasn’t recorded", { description: err instanceof ApiError ? err.message : undefined });
+      toast.error("The request wasn’t recorded", { description: errorMessage(err) });
     } finally {
       setBusy(false);
     }

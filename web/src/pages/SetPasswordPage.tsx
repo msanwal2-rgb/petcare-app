@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { completeAccountSetup } from "@/auth/session";
 import { Field, Input } from "@/components/ui/Field";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { serverProblems } from "@/lib/serverErrors";
 
 /**
  * A guest choosing their first password, from the link we emailed (STATUS
@@ -24,14 +25,12 @@ export default function SetPasswordPage() {
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
   const [expired, setExpired] = useState(false);
+  // The password's rules are the server's (VALIDATION_PLAN.md V6); its message shows here.
+  const [passwordProblem, setPasswordProblem] = useState<string | undefined>();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
 
-    if (password.length < 8) {
-      toast.error("Use at least 8 characters.");
-      return;
-    }
     if (password !== confirm) {
       toast.error("Passwords don’t match.");
       return;
@@ -42,12 +41,16 @@ export default function SetPasswordPage() {
     }
 
     setLoading(true);
+    setPasswordProblem(undefined);
     try {
       const user = await completeAccountSetup(token, password);
       toast.success(`Your account is ready, ${user.name.split(" ")[0]}.`);
       navigate("/dashboard", { replace: true });
-    } catch {
-      setExpired(true);
+    } catch (err) {
+      // A password the server refuses is the person's to fix; anything else is the link.
+      const { fields } = serverProblems(err, ["password"]);
+      if (fields.password) setPasswordProblem(fields.password);
+      else setExpired(true);
     } finally {
       setLoading(false);
     }
@@ -86,7 +89,7 @@ export default function SetPasswordPage() {
         onSubmit={submit}
         className="mt-6 space-y-4 rounded-2xl border border-mist bg-white p-6"
       >
-        <Field label="Password" htmlFor="password" hint="At least 8 characters">
+        <Field label="Password" htmlFor="password" error={passwordProblem}>
           <Input
             id="password"
             type="password"

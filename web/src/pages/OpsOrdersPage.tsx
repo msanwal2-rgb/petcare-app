@@ -14,6 +14,7 @@ import { Stat } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { PackageIcon } from "@/components/ui/icons";
 import { formatCents, formatDate } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * Fulfilment console.
@@ -113,7 +114,7 @@ export default function OpsOrdersPage() {
       reload();
     } catch (e) {
       toast.error("Couldn't advance that order", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
       if (e instanceof ApiError && e.status === 409) reload();
     } finally {

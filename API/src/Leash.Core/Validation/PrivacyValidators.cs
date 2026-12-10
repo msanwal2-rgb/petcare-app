@@ -23,7 +23,7 @@ public sealed class ChangeEmailRequestValidator : AbstractValidator<ChangeEmailR
     public ChangeEmailRequestValidator()
     {
         RuleFor(r => r.NewEmail).NotEmpty().MaximumLength(254)
-            .EmailAddress().WithMessage("Enter a valid email.");
+            .ValidEmail();
         RuleFor(r => r.Password!).MaximumLength(200).When(r => r.Password is not null);
     }
 }
@@ -44,7 +44,7 @@ public sealed class AdminCreatePrivacyRequestValidator : AbstractValidator<Admin
         // Somebody to answer: an account, an address, or both.
         RuleFor(r => r.ContactEmail).NotEmpty().When(r => string.IsNullOrEmpty(r.UserId))
             .WithMessage("Give the account, or the address to answer.");
-        RuleFor(r => r.ContactEmail!).MaximumLength(254).EmailAddress().WithMessage("Enter a valid email.")
+        RuleFor(r => r.ContactEmail!).MaximumLength(254).ValidEmail()
             .When(r => !string.IsNullOrEmpty(r.ContactEmail));
         RuleFor(r => r.UserId!).MaximumLength(100).When(r => r.UserId is not null);
         RuleFor(r => r.Details!).MaximumLength(4000).When(r => r.Details is not null);

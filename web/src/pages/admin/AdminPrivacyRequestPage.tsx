@@ -27,6 +27,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /** What completing does, said before the button is pressed. */
 const COMPLETE_EFFECT: Record<AdminPrivacyRequest["type"], string> = {
@@ -78,7 +79,7 @@ export default function AdminPrivacyRequestPage() {
     } catch (e) {
       const found = blockersOf(e);
       if (found.length > 0) setBlockers(found);
-      toast.error("That didn’t work", { description: e instanceof ApiError ? e.message : undefined });
+      toast.error("That didn’t work", { description: errorMessage(e) });
     } finally {
       setBusy(false);
     }
@@ -89,7 +90,7 @@ export default function AdminPrivacyRequestPage() {
     try {
       await exportForRequest(id, format);
     } catch (e) {
-      toast.error("No download", { description: e instanceof ApiError ? e.message : undefined });
+      toast.error("No download", { description: errorMessage(e) });
     } finally {
       setBusy(false);
     }

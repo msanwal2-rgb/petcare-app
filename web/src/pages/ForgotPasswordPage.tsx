@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { errorMessage } from "@/lib/serverErrors";
 import { forgotPassword } from "@/api/auth";
 import { Field, Input } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
@@ -25,8 +26,9 @@ export default function ForgotPasswordPage() {
       const res = await forgotPassword(email.trim());
       setSent(true);
       if (res.devLink) setDevLink(res.devLink);
-    } catch {
-      toast.error("Something went wrong. Try again.");
+    } catch (e) {
+      // An address the server can't read says so; anything else, try again.
+      toast.error("That didn’t go through", { description: errorMessage(e) });
     } finally {
       setLoading(false);
     }

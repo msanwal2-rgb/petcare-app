@@ -56,8 +56,8 @@ public sealed class PetInputValidator : AbstractValidator<PetInputRequest>
 
         RuleFor(p => p.Allergies).NotNull();
         RuleFor(p => p.Medications).NotNull();
-        RuleForEach(p => p.Allergies).NotEmpty().MaximumLength(120)
-            .WithMessage("An allergy cannot be blank");
+        RuleForEach(p => p.Allergies).NotEmpty().WithMessage("An allergy cannot be blank")
+            .MaximumLength(120);
         RuleForEach(p => p.Medications).NotEmpty().MaximumLength(200);
 
         RuleFor(p => p.VetContact).NotNull().SetValidator(new VetContactValidator()!);
@@ -137,8 +137,8 @@ public sealed class PetPatchValidator : AbstractValidator<PetPatchRequest>
             .OverridePropertyName("WeightLbs")
             .When(p => p.WeightLbs is not null);
 
-        RuleForEach(p => p.Allergies!).NotEmpty().MaximumLength(120)
-            .WithMessage("An allergy cannot be blank")
+        RuleForEach(p => p.Allergies!).NotEmpty().WithMessage("An allergy cannot be blank")
+            .MaximumLength(120)
             .When(p => p.Allergies is not null);
 
         RuleForEach(p => p.Medications!).NotEmpty().MaximumLength(200)

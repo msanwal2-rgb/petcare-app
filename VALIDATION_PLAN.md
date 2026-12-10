@@ -3,11 +3,11 @@
 **Asked for (2026-12-06):** the client wants the API, not the React app, to own
 validation, so the mobile app gets it for free instead of rebuilding it.
 
-**Status (2026-12-09):** **phases 1 and 2 are built**, on branch
-`api-validation`: V1, V2 and V5 (§7), then V3 and V4 (§8). Phase 3 (V6, the
-web switch-over) is not started. §6 lists the decisions; Q3 is answered. Q4 is
-built as recommended — the late-cancel warning stays a warning, as C14 already
-says — but hasn't been confirmed by the client.
+**Status (2026-12-09):** **all three phases are built**, on branch
+`api-validation`: V1, V2 and V5 (§7), V3 and V4 (§8), then V6, the web
+switch-over (§9). §6 lists the decisions. Q3 is answered. Q4 is built as
+recommended (the late-cancel warning stays a warning, as C14 already says),
+but the client hasn't confirmed it. Q1 and Q2 are still open.
 
 
 ---
@@ -476,3 +476,106 @@ drawing a picker. So `stayProblem` and `booking-priority.ts` can go in V6.
 `status`, and still has `lib/cancellation.ts`, `lib/delivery.ts`
 (`canCustomerCancel`), `lib/booking-priority.ts` and `stayProblem`. The types
 for `actions` and `actionCodes` are in `web/src/types`; nothing reads them yet.
+
+## 9. Phase 3 — what landed (2026-12-09, branch `api-validation`)
+
+**V6: the web reads the server instead of copying it.** Every rule now has one
+home, the API; the web shows what the API says, where the person can fix it.
+
+**Server messages on the field.** `web/src/lib/serverErrors.ts` has the helpers:
+
+- `applyServerIssues` for react-hook-form forms;
+- `serverProblems` for hand-rolled forms;
+- `errorMessage` for a toast;
+- `refusalCode` for branching on a 409.
+
+An issue's `path` finds its field by exact name, then through the form's
+map (`vetContact.phone` → `vetPhone`, `shippingAddress.postalCode` →
+`postalCode`, `pricing[2]` → that service's price), then by its parent.
+Whatever finds no field goes to a toast. Every form that saves shows field
+errors (F1, F3):
+
+- the pet, signup and guest forms;
+- booking and appointment requests;
+- the caretaker, vet and shelter profiles;
+- the visit summary, the adoption application, change email, checkout;
+- set and reset password, and reviews.
+
+The admin forms only got `errorMessage`: their inputs are filters and reasons
+with little to get wrong.
+
+**Each step asks the server before moving on.** These steps send their next
+step's body with `X-Leash-Validate-Only` (V4) and show the answer on the same
+step:
+
+- the booking and appointment requests, signed-in and guest;
+- checkout's address;
+- a caretaker's or vet's hours, debounced while they type.
+
+`web/src/lib/requestProblems.ts` puts a booking refusal where it belongs:
+
+- `lead_time` and `not_available` go under the date or time, with the
+  earliest allowed time. A non-member also gets a link to Leash Plus.
+- `service_not_offered`, `mode_not_offered` and `species_not_accepted`
+  go on their field.
+
+**Buttons read `actions`** (`web/src/lib/actions.ts`). This covers the booking
+and appointment pages, the caretaker, vet and shelter dashboards, orders,
+adoption applications, and removing a pet. A late cancel asks first only when
+the server sends `warning.late_cancellation`, using the server's hours.
+
+Two behaviour changes came out of this, both now matching the server:
+
+- the shelter dashboard offered Approve on a *submitted* application, which
+  the server only allows once it is under review;
+- it didn't offer Decline on an approved one, which the server allows.
+
+**Deleted copies:**
+
+- `lib/cancellation.ts` and `lib/booking-priority.ts`;
+- `canCustomerCancel` from `lib/delivery.ts`, which keeps only the delivery
+  timeline copy for the help page;
+- `stayProblem`, `hoursProblem` and `MAX_SLOTS_PER_DAY` from
+  `lib/availability.ts`;
+- the guest species rule;
+- the reschedule "must be in the future" check;
+- the password length checks;
+- the email and phone patterns in `guestProblems`.
+
+The zod schemas and `guestProblems` now only check that required fields are
+filled. Limits shown in the UI (slots per day, lead times on the Plus page)
+come from `/config` through `usePublicRules`. `lib/pricing.ts` stays: it is an
+instant estimate, and the order's total is the server's.
+
+**Two API fixes the walk found:**
+
+- **Email.** FluentValidation's `EmailAddress()` accepts `sam@nowhere`. The
+  web used to catch that itself, so once it stopped, the address got through.
+  `EmailRule.ValidEmail()` (text, `@`, a domain with a dot, no spaces, judged
+  trimmed) now backs every email field: signup, forgot password, guest
+  contact, change email and the privacy request. It answers
+  `invalid_format` / "Enter a valid email.". No stored account fails it.
+- **Allergies.** A blank allergy and a too-long allergy shared one message
+  ("cannot be blank"). Each now says what is wrong.
+
+**Walked** in headless Edge at 1280 and 390 px against a scratch database,
+with bad input. Each message showed on its field, or under the time:
+
+- the pet form: 12.5 lb, 450 lb, a birthday in 2999;
+- Dr Ruiz's editor: overlapping hours. "Open day" stays disabled until the
+  hours pass.
+- Maya booking tomorrow 09:00: 24 hours' notice, the earliest time, and the
+  Plus link.
+- a guest with a bad email and phone;
+- signup: a short password, and a taken email;
+- checkout: a ZIP over 20 characters;
+- the shelter's buttons;
+- Cancel shown on a fresh order and hidden on a delivered one;
+- the late-cancel prompt on a booking.
+
+**Still open:**
+
+- The visit-summary section still decides whether to show from the
+  appointment's status, because it is a records read, not a lifecycle move.
+- The API's postal code only needs to be filled. The reference asks for at
+  least 3 characters. That gap predates this work.

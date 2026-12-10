@@ -15,6 +15,14 @@ import {
   SPECIES_LABELS,
   SPECIES_OPTIONS,
 } from "@/lib/utils";
+import { serverProblems } from "@/lib/serverErrors";
+
+/** The form's fields, and where the server's paths that differ land. */
+const FIELDS = [
+  "clinicName", "bio", "specialties", "licenseNumber", "licenseState", "yearsExperience",
+  "acceptedSpecies", "consultModes", "consultFee", "city", "state", "clinicPhone",
+];
+const SERVER_PATHS = { "clinic.name": "clinicName", "clinic.city": "city", "clinic.state": "state", "clinic.phone": "clinicPhone" };
 
 /**
  * The clinic's listing. No rating, review count, response rate or
@@ -50,6 +58,8 @@ export function VetProfileForm({
   const [state, setState] = useState(profile?.clinic.state ?? "");
   const [clinicPhone, setClinicPhone] = useState(profile?.clinic.phone ?? "");
   const [saving, setSaving] = useState(false);
+  // The server's messages from the last save, by field (VALIDATION_PLAN.md V6).
+  const [problems, setProblems] = useState<Record<string, string>>({});
 
   async function save() {
     if (!clinicName.trim()) return toast.error("Add your clinic name.");
@@ -59,6 +69,7 @@ export function VetProfileForm({
     if (modes.length === 0) return toast.error("Offer at least one consultation format.");
 
     setSaving(true);
+    setProblems({});
     try {
       // Geocode the clinic so it shows up in distance-sorted searches. Falls
       // back to the previous coordinates when the city isn't one we know.
@@ -87,9 +98,9 @@ export function VetProfileForm({
       toast.success("Clinic profile saved.");
       navigate("/dashboard");
     } catch (e) {
-      toast.error("Couldn't save your profile", {
-        description: e instanceof Error ? e.message : undefined,
-      });
+      const { fields, other } = serverProblems(e, FIELDS, SERVER_PATHS);
+      setProblems(fields);
+      if (other) toast.error("Couldn't save your profile", { description: other });
     } finally {
       setSaving(false);
     }
@@ -97,7 +108,7 @@ export function VetProfileForm({
 
   return (
     <div className="space-y-7">
-      <Field label="Clinic or practice name" htmlFor="v-clinic">
+      <Field label="Clinic or practice name" htmlFor="v-clinic" error={problems.clinicName}>
         <Input
           id="v-clinic"
           value={clinicName}
@@ -108,7 +119,7 @@ export function VetProfileForm({
 
       <Field
         label="About your practice"
-        htmlFor="v-bio"
+        htmlFor="v-bio" error={problems.bio}
         hint="What owners should know before booking"
       >
         <Textarea
@@ -129,10 +140,11 @@ export function VetProfileForm({
           label={(v) => SPECIALTY_LABELS[v]}
           size="sm"
         />
+        {problems.specialties && <p className="mt-1.5 text-xs text-leash" role="alert">{problems.specialties}</p>}
       </div>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-        <Field label="Licence number" htmlFor="v-lic">
+        <Field label="Licence number" htmlFor="v-lic" error={problems.licenseNumber}>
           <Input
             id="v-lic"
             value={licenseNumber}
@@ -140,7 +152,7 @@ export function VetProfileForm({
             placeholder="TX-VM-44219"
           />
         </Field>
-        <Field label="Licensing state" htmlFor="v-lic-state">
+        <Field label="Licensing state" htmlFor="v-lic-state" error={problems.licenseState}>
           <Input
             id="v-lic-state"
             value={licenseState}
@@ -149,7 +161,7 @@ export function VetProfileForm({
             maxLength={2}
           />
         </Field>
-        <Field label="Years in practice" htmlFor="v-years">
+        <Field label="Years in practice" htmlFor="v-years" error={problems.yearsExperience}>
           <Input
             id="v-years"
             type="number"
@@ -169,6 +181,7 @@ export function VetProfileForm({
             onToggle={(v) => setAccepted((cur) => toggleValue(cur, v))}
             label={(v) => `${SPECIES_LABELS[v]}s`}
           />
+          {problems.acceptedSpecies && <p className="mt-1.5 text-xs text-leash" role="alert">{problems.acceptedSpecies}</p>}
         </div>
 
         <div>
@@ -179,11 +192,12 @@ export function VetProfileForm({
             onToggle={(v) => setModes((cur) => toggleValue(cur, v))}
             label={(v) => CONSULT_MODE_LABELS[v]}
           />
+          {problems.consultModes && <p className="mt-1.5 text-xs text-leash" role="alert">{problems.consultModes}</p>}
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-        <Field label="Consultation fee (USD)" htmlFor="v-fee">
+        <Field label="Consultation fee (USD)" htmlFor="v-fee" error={problems.consultFee}>
           <Input
             id="v-fee"
             type="number"
@@ -192,7 +206,7 @@ export function VetProfileForm({
             onChange={(e) => setConsultFee(Number(e.target.value))}
           />
         </Field>
-        <Field label="Clinic city" htmlFor="v-city">
+        <Field label="Clinic city" htmlFor="v-city" error={problems.city}>
           <Input
             id="v-city"
             value={city}
@@ -200,7 +214,7 @@ export function VetProfileForm({
             placeholder="Austin"
           />
         </Field>
-        <Field label="Clinic state" htmlFor="v-state">
+        <Field label="Clinic state" htmlFor="v-state" error={problems.state}>
           <Input
             id="v-state"
             value={state}
@@ -216,7 +230,7 @@ export function VetProfileForm({
           emergency panel on the profile tells owners to call. */}
       <Field
         label="Clinic phone"
-        htmlFor="v-phone"
+        htmlFor="v-phone" error={problems.clinicPhone}
         hint="Public — shown to owners for emergencies"
       >
         <Input

@@ -6,7 +6,7 @@ import type {
   Review,
   VetAppointment,
 } from "@/types";
-import { getJson, postJson, patchJson, qs } from "./_client";
+import { checkJson, getJson, postJson, patchJson, qs } from "./_client";
 
 /**
  * Vet appointments, their visit summaries and their reviews — API client.
@@ -93,6 +93,14 @@ export function createAppointment(
   input: CreateAppointmentInput,
 ): Promise<VetAppointment> {
   return postJson<VetAppointment>("/appointments", input);
+}
+
+/**
+ * POST /appointments as a check: shape, lead time, the clinic's hours, the
+ * species and format it takes — nothing saved (VALIDATION_PLAN.md V4).
+ */
+export function checkAppointment(input: CreateAppointmentInput): Promise<void> {
+  return checkJson("POST", "/appointments", input);
 }
 
 /**

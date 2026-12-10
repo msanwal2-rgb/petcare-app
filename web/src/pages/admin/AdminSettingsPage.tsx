@@ -10,6 +10,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { formatCents } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * Runtime settings.
@@ -77,7 +78,7 @@ export default function AdminSettingsPage() {
       reload();
     } catch (e) {
       toast.error("Couldn't save that", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     } finally {
       setBusy(false);

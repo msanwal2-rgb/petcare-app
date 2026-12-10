@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { errorMessage } from "@/lib/serverErrors";
 import type { PublicUser } from "@/types";
 import { getUserById } from "@/api/users";
 import { getPublicConfig } from "@/api/config";
@@ -102,11 +103,7 @@ export default function LoginPage() {
       // message is shown as-is rather than replaced, so the throttle is
       // distinguishable to a real user without this page knowing which case
       // it is in.
-      toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : "No account matches that email and password.",
-      );
+      toast.error(errorMessage(error, "No account matches that email and password."));
     } finally {
       setLoading(false);
     }

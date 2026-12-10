@@ -1,5 +1,5 @@
 import type { Booking, BookingStatus, Message, Review, ServiceType } from "@/types";
-import { getJson, postJson, patchJson, qs } from "./_client";
+import { checkJson, getJson, postJson, patchJson, qs } from "./_client";
 
 /**
  * Bookings, their messages and their reviews — API client.
@@ -67,6 +67,16 @@ export function getBooking(id: string): Promise<Booking> {
 /** POST /bookings -> Booking (201). */
 export function createBooking(input: CreateBookingInput): Promise<Booking> {
   return postJson<Booking>("/bookings", input);
+}
+
+/**
+ * POST /bookings as a check: every rule the request answers to — its shape,
+ * lead time, the caretaker's open hours, the service offered — and nothing
+ * saved (VALIDATION_PLAN.md V4). Resolves if it would be accepted; throws the
+ * `ApiError` it would get (`lead_time`, `not_available`, a 400's issues).
+ */
+export function checkBooking(input: CreateBookingInput): Promise<void> {
+  return checkJson("POST", "/bookings", input);
 }
 
 /**

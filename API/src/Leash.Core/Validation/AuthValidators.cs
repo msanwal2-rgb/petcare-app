@@ -20,7 +20,7 @@ public sealed class SignupRequestValidator : AbstractValidator<SignupRequest>
 
         RuleFor(r => r.Email)
             .NotEmpty().WithMessage("Enter a valid email.")
-            .EmailAddress().WithMessage("Enter a valid email.");
+            .ValidEmail();
 
         // Eight characters, matching the reference project. A length floor is
         // the only rule here on purpose: composition rules ("one symbol, one
@@ -64,7 +64,7 @@ public sealed class ForgotPasswordRequestValidator : AbstractValidator<ForgotPas
     {
         RuleFor(r => r.Email)
             .NotEmpty().WithMessage("Enter a valid email.")
-            .EmailAddress().WithMessage("Enter a valid email.");
+            .ValidEmail();
     }
 }
 

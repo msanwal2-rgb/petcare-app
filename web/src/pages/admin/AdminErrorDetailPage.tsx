@@ -20,6 +20,7 @@ import { Panel, Stat } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * One problem (STATUS §3-MON, Phase 2): what it is, how often and to whom
@@ -87,7 +88,7 @@ function Actions({ group, onChange }: { group: ErrorGroup; onChange: (g: ErrorGr
       onChange(await setErrorStatus(group.fingerprint, status));
       toast.success(done);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not change it");
+      toast.error(errorMessage(e, "Could not change it"));
     } finally {
       setBusy(false);
     }

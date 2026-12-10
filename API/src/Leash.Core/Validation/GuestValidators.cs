@@ -26,7 +26,7 @@ public sealed partial class GuestContactValidator : AbstractValidator<GuestConta
         RuleFor(g => g.Email)
             .NotEmpty().WithMessage("Enter a valid email.")
             .MaximumLength(254)
-            .EmailAddress().WithMessage("Enter a valid email.");
+            .ValidEmail();
 
         // Required: a guest cannot read messages, so a phone number is how the
         // caretaker or clinic reaches them.
@@ -64,8 +64,8 @@ public sealed class GuestPetValidator : AbstractValidator<GuestPetRequest>
         RuleFor(p => p.Allergies!)
             .Must(a => a.Length <= 20).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = 20 }).WithMessage("List at most 20 allergies")
             .When(p => p.Allergies is not null);
-        RuleForEach(p => p.Allergies!).NotEmpty().MaximumLength(120)
-            .WithMessage("An allergy cannot be blank")
+        RuleForEach(p => p.Allergies!).NotEmpty().WithMessage("An allergy cannot be blank")
+            .MaximumLength(120)
             .When(p => p.Allergies is not null);
 
         RuleFor(p => p.BehaviorNotes!).MaximumLength(4000).When(p => p.BehaviorNotes is not null);

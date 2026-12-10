@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { ServiceTypeChip } from "@/components/ServiceTypeChip";
 import { ToggleChips, toggleValue } from "@/components/ui/ToggleChips";
 import { SERVICE_LABELS, SPECIES_LABELS, cn } from "@/lib/utils";
+import { serverProblems } from "@/lib/serverErrors";
 
 const SERVICES: ServiceType[] = ["walking", "sitting", "boarding", "daycare"];
 const SPECIES: Species[] = ["dog", "cat", "other"];
@@ -60,6 +61,8 @@ export function CaretakerProfileForm({
   );
   const [certs, setCerts] = useState((profile?.certifications ?? []).join(", "));
   const [saving, setSaving] = useState(false);
+  // The server's messages from the last save, by field (VALIDATION_PLAN.md V6).
+  const [problems, setProblems] = useState<Record<string, string>>({});
 
   function toggle<T>(list: T[], value: T, set: (v: T[]) => void) {
     set(list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
@@ -75,6 +78,7 @@ export function CaretakerProfileForm({
       return;
     }
     setSaving(true);
+    setProblems({});
     try {
       await saveCaretakerProfile(userId, {
         bio,
@@ -92,9 +96,16 @@ export function CaretakerProfileForm({
       toast.success("Caretaker profile saved.");
       navigate("/dashboard");
     } catch (e) {
-      toast.error("Couldn’t save your profile", {
-        description: e instanceof Error ? e.message : "Try again.",
-      });
+      // Rates, the radius, lengths: the server's rules, shown on their fields.
+      // `pricing[1].rate` is the second service ticked, as sent.
+      const priceFields = Object.fromEntries(services.map((s, i) => [`pricing[${i}]`, `price:${s}`]));
+      const { fields, other } = serverProblems(
+        e,
+        ["bio", "servicesOffered", "serviceRadiusMiles", "acceptedSpecies", "homeEnvironment", "certifications"],
+        priceFields,
+      );
+      setProblems(fields);
+      if (other) toast.error("Couldn’t save your profile", { description: other });
     } finally {
       setSaving(false);
     }
@@ -102,7 +113,7 @@ export function CaretakerProfileForm({
 
   return (
     <div className="space-y-7">
-      <Field label="Bio" htmlFor="bio" hint="Sell yourself — why owners can trust you">
+      <Field label="Bio" htmlFor="bio" hint="Sell yourself — why owners can trust you" error={problems.bio}>
         <Textarea
           id="bio"
           value={bio}
@@ -169,14 +180,20 @@ export function CaretakerProfileForm({
                     </span>
                   )}
                 </label>
+                {on && problems[`price:${s}`] && (
+                  <p className="mt-1.5 text-xs text-leash" role="alert">{problems[`price:${s}`]}</p>
+                )}
               </div>
             );
           })}
         </div>
+        {problems.servicesOffered && (
+          <p className="mt-1.5 text-xs text-leash" role="alert">{problems.servicesOffered}</p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        <Field label="Service radius (miles)" htmlFor="radius">
+        <Field label="Service radius (miles)" htmlFor="radius" error={problems.serviceRadiusMiles}>
           <Input
             id="radius"
             type="number"
@@ -192,6 +209,9 @@ export function CaretakerProfileForm({
             onToggle={(v) => setAccepted((cur) => toggleValue(cur, v))}
             label={(v) => `${SPECIES_LABELS[v]}s`}
           />
+          {problems.acceptedSpecies && (
+            <p className="mt-1.5 text-xs text-leash" role="alert">{problems.acceptedSpecies}</p>
+          )}
         </div>
       </div>
 
@@ -222,7 +242,7 @@ export function CaretakerProfileForm({
         </div>
       </div>
 
-      <Field label="Certifications" htmlFor="certs" hint="Comma-separated">
+      <Field label="Certifications" htmlFor="certs" hint="Comma-separated" error={problems.certifications}>
         <Input
           id="certs"
           value={certs}

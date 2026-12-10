@@ -13,6 +13,8 @@ import { EmptyState } from "@/components/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { DURATION, EASE_OUT } from "@/lib/motion";
+import { can } from "@/lib/actions";
+import { errorMessage } from "@/lib/serverErrors";
 
 const TABS = [
   { value: "details", label: "Details" },
@@ -120,13 +122,22 @@ function RemovePet({ pet }: { pet: Pet }) {
     } catch (e) {
       // A 409 is the guard against cascading away records the owner did not
       // author; the server's message explains it.
-      toast.error(`Couldn’t remove ${pet.name}`, {
-        description: e instanceof Error ? e.message : undefined,
-      });
+      toast.error(`Couldn’t remove ${pet.name}`, { description: errorMessage(e) });
       setConfirming(false);
     } finally {
       setBusy(false);
     }
+  }
+
+  // The server's `delete` action (`lib/actions`): refused once vets have
+  // written into the animal's record, which is not the owner's to erase.
+  if (!can(pet.actions?.delete)) {
+    if (pet.actions?.delete.reason?.code !== "has_history") return null;
+    return (
+      <p className="mt-4 text-right text-sm text-charcoal/55">
+        {pet.name} has vet visits or health records, so they can’t be removed.
+      </p>
+    );
   }
 
   return (

@@ -16,6 +16,7 @@ import { Field, Input } from "@/components/ui/Field";
 import { SelectFilter } from "@/components/ui/SelectFilter";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCents, formatDateTime } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * The money.
@@ -177,7 +178,7 @@ export default function AdminPaymentsPage() {
       reload();
     } catch (e) {
       toast.error("Couldn't refund that", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     } finally {
       setBusyId(null);

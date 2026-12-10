@@ -8,7 +8,7 @@ import type {
   ServiceType,
   Species,
 } from "@/types";
-import { getJson, getJsonOrNull, patchJson, qs } from "./_client";
+import { checkJson, getJson, getJsonOrNull, patchJson, qs } from "./_client";
 
 /**
  * Caretakers — API client. Pages import ONLY from here.
@@ -103,6 +103,11 @@ export function saveCaretakerProfile(
   patch: CaretakerProfilePatch,
 ): Promise<CaretakerProfile> {
   return patchJson<CaretakerProfile>(`/users/${userId}/caretaker-profile`, patch);
+}
+
+/** The same PATCH as a check (VALIDATION_PLAN.md V4): the server's rules, nothing saved. */
+export function checkCaretakerProfile(userId: string, patch: CaretakerProfilePatch): Promise<void> {
+  return checkJson("PATCH", `/users/${userId}/caretaker-profile`, patch);
 }
 
 /** GET /users/:id/reviews -> reviews **about** this person. Public. */

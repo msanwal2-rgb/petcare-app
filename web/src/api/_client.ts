@@ -74,10 +74,25 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/**
+ * Asks a write to check its body and save nothing (VALIDATION_PLAN.md V4):
+ * `204` if it would pass, else the very 400 or 409 the write would give. See
+ * `checkJson`.
+ */
+const VALIDATE_ONLY = "X-Leash-Validate-Only";
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  validateOnly = false,
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (validateOnly) headers[VALIDATE_ONLY] = "true";
   const res = await fetch(`${BASE}${API_PREFIX}${path}`, {
     method,
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
     cache: "no-store",
     // Sends the session cookie when the API is on another address. On the
@@ -169,6 +184,18 @@ export function patchJson<T>(path: string, body: unknown): Promise<T> {
 
 export function putJson<T>(path: string, body: unknown): Promise<T> {
   return request<T>("PUT", path, body);
+}
+
+/**
+ * Send a write as a check only: the server runs the write's rules and saves
+ * nothing. Resolves when it would pass; throws the `ApiError` the write would
+ * (a 400's `issues`, a 409's `details.code`). Every write checks its body's
+ * shape this way; `POST /bookings`, `/appointments` and the two guest writes
+ * check their database rules too (lead time, open hours, what is offered).
+ * For a multi-step form, before the step that sends.
+ */
+export function checkJson(method: "POST" | "PUT" | "PATCH", path: string, body: unknown): Promise<void> {
+  return request<void>(method, path, body, true);
 }
 
 /** DELETE, for endpoints that answer 204 (or whose answer the caller ignores). */

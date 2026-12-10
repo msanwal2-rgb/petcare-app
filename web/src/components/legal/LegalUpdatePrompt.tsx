@@ -12,6 +12,7 @@ import {
 } from "@/api/legal";
 import { useSession } from "@/store/session";
 import { Button } from "@/components/ui/Button";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * The update prompt (GDPR_PLAN.md Phase 2). When a new version of the terms
@@ -90,7 +91,7 @@ export function LegalUpdatePrompt() {
         toast.error(e.message);
         await load();
       } else {
-        setProblem(e instanceof Error ? e.message : "Couldn't save that. Try again.");
+        setProblem(errorMessage(e, "Couldn't save that. Try again."));
       }
     } finally {
       setSaving(false);

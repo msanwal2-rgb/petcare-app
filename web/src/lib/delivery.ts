@@ -1,25 +1,23 @@
 import type { OrderStatus } from "@/types";
 
 /**
- * Order lifecycle facts the order page needs to decide what to show.
+ * Order lifecycle facts for words and pictures: the support page's policy
+ * copy and the tracking leash. A mirror of `Leash.Core/Services/Delivery.cs`.
  *
- * A mirror of `Leash.Core/Services/Delivery.cs`. The server is the authority —
- * it refuses a cancellation outside the window with a 409 whatever this says —
- * so the only cost of drift is a Cancel button that leads to a polite refusal.
- * Keep the two in step anyway.
+ * **Nothing here decides a button.** Whether an order can be cancelled or paid
+ * now is the server's `order.actions` (VALIDATION_PLAN.md V6); this file only
+ * lets the support page quote the window in words. If `Delivery.cs` changes,
+ * change this with it, or the policy page will describe a window the server no
+ * longer keeps.
  */
 
-/** Statuses a customer may still cancel from. Once it is with the carrier, the answer is a refund. */
+/** Statuses a customer may still cancel from, for the policy copy. Once it is with the carrier, the answer is a refund. */
 export const CUSTOMER_CANCELLABLE: OrderStatus[] = [
   "pending_payment",
   "paid",
   "processing",
   "packed",
 ];
-
-export function canCustomerCancel(status: OrderStatus): boolean {
-  return CUSTOMER_CANCELLABLE.includes(status);
-}
 
 /** The happy path, in order, starting from a settled payment. */
 export const JOURNEY: OrderStatus[] = [

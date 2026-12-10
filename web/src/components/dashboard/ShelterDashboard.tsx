@@ -19,6 +19,8 @@ import { EmptyState } from "@/components/EmptyState";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCents, formatDate } from "@/lib/utils";
+import { can } from "@/lib/actions";
+import { errorMessage, refusalCode } from "@/lib/serverErrors";
 
 /**
  * The shelter's side: who has applied, and what needs doing about it — the
@@ -82,7 +84,8 @@ export function ShelterDashboard({ user }: { user: User }) {
       toast.success(label);
       refresh();
     } catch (e) {
-      toast.error("That didn't work", { description: e instanceof Error ? e.message : undefined });
+      toast.error("That didn't work", { description: errorMessage(e) });
+      refresh();
     } finally {
       setBusyId(null);
     }
@@ -100,9 +103,9 @@ export function ShelterDashboard({ user }: { user: User }) {
       toast.success(`${app.petName} has gone home`);
       refresh();
     } catch (e) {
-      const live = e instanceof ApiError && e.details?.code === "live_engagements";
+      const live = refusalCode(e) === "live_engagements";
       if (!live) {
-        toast.error("Couldn't complete that", { description: e instanceof Error ? e.message : undefined });
+        toast.error("Couldn't complete that", { description: errorMessage(e) });
         return;
       }
       const ok = window.confirm(
@@ -117,7 +120,7 @@ export function ShelterDashboard({ user }: { user: User }) {
         toast.success(`${app.petName} has gone home`);
         refresh();
       } catch (err) {
-        toast.error("Couldn't complete that", { description: err instanceof Error ? err.message : undefined });
+        toast.error("Couldn't complete that", { description: errorMessage(err) });
       }
     } finally {
       setBusyId(null);
@@ -168,7 +171,9 @@ export function ShelterDashboard({ user }: { user: User }) {
           <ul className="space-y-3">
             {open.map((row) => {
               const app = row.application;
-              const unpaid = app.feeCents > 0 && row.paymentStatus !== "paid";
+              const actions = app.actions;
+              // Approved but the fee is still owed: shown, but not yet pressable.
+              const unpaid = actions?.complete.reason?.code === "fee_unpaid";
               return (
                 <li
                   key={app.id}
@@ -199,7 +204,7 @@ export function ShelterDashboard({ user }: { user: User }) {
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    {app.status === "submitted" && (
+                    {can(actions?.review) && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -211,7 +216,7 @@ export function ShelterDashboard({ user }: { user: User }) {
                         Start review
                       </Button>
                     )}
-                    {(app.status === "submitted" || app.status === "under_review") && (
+                    {can(actions?.approve) && (
                       <Button
                         size="sm"
                         variant="primary"
@@ -225,7 +230,7 @@ export function ShelterDashboard({ user }: { user: User }) {
                         Approve
                       </Button>
                     )}
-                    {app.status === "approved" && (
+                    {(can(actions?.complete) || unpaid) && (
                       <Button
                         size="sm"
                         variant="cta"
@@ -236,7 +241,7 @@ export function ShelterDashboard({ user }: { user: User }) {
                         Complete adoption
                       </Button>
                     )}
-                    {app.status !== "approved" && (
+                    {can(actions?.reject) && (
                       <Button
                         size="sm"
                         variant="ghost"

@@ -19,29 +19,40 @@ import {
   BLUR_DATA_URL,
 } from "@/lib/photos";
 import { cn } from "@/lib/utils";
+import { applyServerIssues } from "@/lib/serverErrors";
+
+/**
+ * Required-field hints only (VALIDATION_PLAN.md V6), so nobody waits on the
+ * server to learn a box is empty. Every other rule — whole pounds 1–400, a
+ * birthday in the past, lengths, the vet's phone — is the API's, and its
+ * message lands on the field through `applyServerIssues`.
+ */
+const filled = (message: string) =>
+  z.union([z.string(), z.number()]).refine((v) => String(v).trim() !== "", message);
 
 const schema = z.object({
-  name: z.string().min(1, "What’s your pet’s name?"),
+  name: z.string().trim().min(1, "What’s your pet’s name?"),
   species: z.enum(["dog", "cat", "other"]),
-  breed: z.string().min(1, "Add a breed (or “Mixed”)."),
+  breed: z.string().trim().min(1, "Add a breed (or “Mixed”)."),
   sex: z.enum(["male", "female"]),
   dob: z.string().min(1, "Add a date of birth."),
-  // Whole pounds, 1–400: the API's rule (VALIDATION_PLAN.md V2). A decimal
-  // used to pass here and fail there with no field named.
-  weightLbs: z.coerce
-    .number()
-    .int("Whole pounds only.")
-    .min(1, "Weight must be between 1 and 400 lb")
-    .max(400, "Weight must be between 1 and 400 lb"),
+  weightLbs: filled("Add their weight."),
   photoUrl: z.string().min(1, "Pick a photo."),
   vaccinated: z.boolean(),
   allergies: z.string(),
   medications: z.string(),
   behaviorNotes: z.string(),
   feedingInstructions: z.string(),
-  vetName: z.string().min(1, "Add your vet’s name."),
-  vetPhone: z.string().min(1, "Add your vet’s phone."),
+  vetName: z.string().trim().min(1, "Add your vet’s name."),
+  vetPhone: z.string().trim().min(1, "Add your vet’s phone."),
 });
+
+/** The form's fields, and where the server's paths that differ land. */
+const FIELDS = [
+  "name", "species", "breed", "sex", "dob", "weightLbs", "photoUrl", "vaccinated",
+  "allergies", "medications", "behaviorNotes", "feedingInstructions", "vetName", "vetPhone",
+] as const;
+const SERVER_PATHS = { "vetContact.name": "vetName", "vetContact.phone": "vetPhone", vetContact: "vetName" };
 
 type FormValues = z.input<typeof schema>;
 
@@ -65,6 +76,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
     handleSubmit,
     watch,
     setValue,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -136,8 +148,10 @@ export function PetForm({ pet }: { pet?: Pet }) {
         toast.success(`${values.name} added to your pets.`);
       }
       navigate("/dashboard");
-    } catch {
-      toast.error("Couldn’t save. Please try again.");
+    } catch (e) {
+      // The server's messages go under their fields; anything else, in a toast.
+      const rest = applyServerIssues(e, setError, FIELDS, SERVER_PATHS);
+      if (rest) toast.error("Couldn’t save", { description: rest });
     }
   }
 
@@ -202,14 +216,14 @@ export function PetForm({ pet }: { pet?: Pet }) {
         <Field label="Breed" htmlFor="breed" error={errors.breed?.message}>
           <Input id="breed" {...register("breed")} placeholder="e.g. Golden Retriever" />
         </Field>
-        <Field label="Species" htmlFor="species">
+        <Field label="Species" htmlFor="species" error={errors.species?.message}>
           <Select id="species" {...register("species")}>
             <option value="dog">Dog</option>
             <option value="cat">Cat</option>
             <option value="other">Other</option>
           </Select>
         </Field>
-        <Field label="Sex" htmlFor="sex">
+        <Field label="Sex" htmlFor="sex" error={errors.sex?.message}>
           <Select id="sex" {...register("sex")}>
             <option value="male">Male</option>
             <option value="female">Female</option>
@@ -219,7 +233,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
           <Input id="dob" type="date" {...register("dob")} />
         </Field>
         <Field label="Weight (lbs)" htmlFor="weight" error={errors.weightLbs?.message}>
-          <Input id="weight" type="number" step="1" min="1" max="400" {...register("weightLbs")} />
+          <Input id="weight" type="number" step="1" inputMode="numeric" {...register("weightLbs")} />
         </Field>
       </div>
 
@@ -237,6 +251,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
           label="Allergies"
           htmlFor="allergies"
           hint="Comma-separated"
+          error={errors.allergies?.message}
         >
           <Input id="allergies" {...register("allergies")} placeholder="e.g. Chicken, grass" />
         </Field>
@@ -244,6 +259,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
           label="Medications"
           htmlFor="medications"
           hint="Comma-separated"
+          error={errors.medications?.message}
         >
           <Input
             id="medications"
@@ -253,7 +269,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
         </Field>
       </div>
 
-      <Field label="Behavior notes" htmlFor="behavior">
+      <Field label="Behavior notes" htmlFor="behavior" error={errors.behaviorNotes?.message}>
         <Textarea
           id="behavior"
           {...register("behaviorNotes")}
@@ -261,7 +277,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
         />
       </Field>
 
-      <Field label="Feeding instructions" htmlFor="feeding">
+      <Field label="Feeding instructions" htmlFor="feeding" error={errors.feedingInstructions?.message}>
         <Textarea
           id="feeding"
           {...register("feedingInstructions")}

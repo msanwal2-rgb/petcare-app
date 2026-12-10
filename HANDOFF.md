@@ -1,8 +1,39 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0) and the signed-in sidebar was added (§0-NAV), and on **2026-12-08** and **2026-12-09** when phases 1 and 2 of validation owned by the API were done (§0-VAL, §0-VAL2).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0) and the signed-in sidebar was added (§0-NAV), and on **2026-12-08** and **2026-12-09** when phases 1, 2 and 3 of validation owned by the API were done (§0-VAL, §0-VAL2, §0-VAL3).
 
 ---
+
+## 0-VAL3. Validation owned by the API — phase 3 (2026-12-09, branch `api-validation`)
+
+The web switched over (V6). VALIDATION_PLAN.md §9 has what landed, and STATUS
+§3-VAL3 how it was walked. What to know before touching it:
+
+- **Don't add a rule to the web.** If a form needs to refuse something
+  early, call its `check*` wrapper (`X-Leash-Validate-Only`) and place the
+  answer. A rule copied into zod or `lib/` is exactly the drift this phase
+  removed. zod checks required fields only.
+- **A message that lands in a toast instead of under its field** means the
+  form's field map is missing that server path. Add it to the form's
+  `*_PATHS` / `FieldMap`; don't rename the field.
+- **The booking and appointment forms keep their problems until the person
+  changes something** (`change()` clears them). A send that fails with a
+  field issue goes back to the details step so the message is visible.
+- **The availability editor blocks only on a refusal.** A failed or offline
+  check doesn't lock the buttons forever. The hours key, not a timer, decides
+  whether the shown verdict is current.
+- **`lib/delivery.ts` and `lib/pricing.ts` are allowed to stay.** One is
+  help-page copy, the other an instant estimate. Neither decides a button or
+  a total.
+- **Email: `.ValidEmail()`, never `EmailAddress()`.**
+- **The walk tooling isn't in the repo.** It was a small DevTools-protocol
+  driver run against a scratch API and database. To re-walk, run a scratch
+  API on another port with `Cors__Origins__N` for the preview's origin, and
+  publish today's hours as Naomi (the seed's vet days are in July).
+- **What's next:**
+  - merge `api-validation`;
+  - Q1, Q2 and Q4 (VALIDATION_PLAN §6);
+  - optionally, the API's postal code minimum (the reference has 3).
 
 ## 0-VAL2. Validation owned by the API — phase 2 (2026-12-09, branch `api-validation`)
 
@@ -34,7 +65,7 @@ checked. What to know before touching it:
 - **Guest checks never touch the account** (enumeration). If you're asked to
   check "is this email taken" early, that's a product decision with a rate
   limit attached, not a refactor.
-- **What's next** is phase 3 (V6): the web reads `actions` instead of
+- **What came next** was phase 3 (V6, §0-VAL3): the web reads `actions` instead of
   comparing `status`, shows server issues on each field, and deletes
   `lib/cancellation.ts`, `canCustomerCancel` in `lib/delivery.ts`,
   `lib/booking-priority.ts` and `stayProblem`. Q1, Q2 and Q4 in

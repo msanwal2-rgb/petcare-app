@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { resetPassword } from "@/api/auth";
 import { Field, Input } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
+import { serverProblems } from "@/lib/serverErrors";
 
 export default function ResetPasswordPage() {
   const navigate = useNavigate();
@@ -13,14 +14,12 @@ export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
+  // The password's rules are the server's (VALIDATION_PLAN.md V6); its message shows here.
+  const [passwordProblem, setPasswordProblem] = useState<string | undefined>();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
 
-    if (password.length < 8) {
-      toast.error("Use at least 8 characters.");
-      return;
-    }
     if (password !== confirm) {
       toast.error("Passwords don’t match.");
       return;
@@ -31,14 +30,18 @@ export default function ResetPasswordPage() {
     }
 
     setLoading(true);
+    setPasswordProblem(undefined);
     try {
       await resetPassword(token, password);
       // Completing a reset invalidates every existing session, including any
       // this browser held — so the only correct destination is the login page.
       toast.success("Password updated — you can log in now.");
       navigate("/login", { replace: true });
-    } catch {
-      toast.error("This reset link is invalid or has expired.");
+    } catch (err) {
+      // A password the server refuses is the person's to fix; anything else is the link.
+      const { fields } = serverProblems(err, ["password"]);
+      if (fields.password) setPasswordProblem(fields.password);
+      else toast.error("This reset link is invalid or has expired.");
     } finally {
       setLoading(false);
     }
@@ -55,7 +58,7 @@ export default function ResetPasswordPage() {
         onSubmit={submit}
         className="mt-6 space-y-4 rounded-2xl border border-mist bg-white p-6"
       >
-        <Field label="New password" htmlFor="password">
+        <Field label="New password" htmlFor="password" error={passwordProblem}>
           <Input
             id="password"
             type="password"

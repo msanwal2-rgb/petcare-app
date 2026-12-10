@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /** Where each kind of blocker is dealt with. */
 const BLOCKER_LINKS: Record<ErasureBlocker["kind"], string> = {
@@ -72,7 +73,7 @@ export default function DeleteAccountPage() {
         return;
       }
       toast.error("Your account was not deleted", {
-        description: err instanceof ApiError ? err.message : undefined,
+        description: errorMessage(err),
       });
       if (err instanceof ApiError && err.status === 409) reload();
     } finally {

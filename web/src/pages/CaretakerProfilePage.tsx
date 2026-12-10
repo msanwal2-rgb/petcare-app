@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useSession } from "@/store/session";
-import { getCaretakerProfileForUser, saveCaretakerProfile } from "@/api/caretakers";
+import { checkCaretakerProfile, getCaretakerProfileForUser, saveCaretakerProfile } from "@/api/caretakers";
 import { useAsync } from "@/hooks/useAsync";
 import { CaretakerProfileForm } from "@/components/CaretakerProfileForm";
 import { AvailabilityEditor } from "@/components/AvailabilityEditor";
@@ -78,6 +78,7 @@ export default function CaretakerProfilePage() {
             onSave={async (availability) =>
               (await saveCaretakerProfile(currentUser.id, { availability })).availability
             }
+            onCheck={(availability) => checkCaretakerProfile(currentUser.id, { availability })}
           />
         ) : (
           <p className="rounded-xl border border-dashed border-mist px-4 py-6 text-center text-sm text-charcoal/60">

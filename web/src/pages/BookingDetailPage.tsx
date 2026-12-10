@@ -1,4 +1,5 @@
-import { confirmCancellation } from "@/lib/cancellation";
+import { can, confirmCancel } from "@/lib/actions";
+import { errorMessage } from "@/lib/serverErrors";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { useState, type ReactNode } from "react";
@@ -51,7 +52,9 @@ const TIMELINE: BookingStatus[] = [
  *    started, which contradicted its own support page.
  *  - **The thread marks messages read explicitly** — see `MessageThread`.
  *
- * The booking itself is 404 to anyone but its two parties.
+ * Which buttons show is the server's answer, `booking.actions` (`lib/actions`):
+ * the page reads no status to decide, and the late-cancellation warning is the
+ * server's too. The booking itself is 404 to anyone but its two parties.
  */
 export default function BookingDetailPage() {
   const { id = "" } = useParams();
@@ -109,9 +112,9 @@ export default function BookingDetailPage() {
       toast.success(message);
       reload();
     } catch (e) {
-      toast.error("Couldn’t update the booking", {
-        description: e instanceof Error ? e.message : "Try again.",
-      });
+      toast.error("Couldn’t update the booking", { description: errorMessage(e) });
+      // Whatever changed under us, the buttons should say so now.
+      reload();
     } finally {
       setBusy(false);
     }
@@ -120,8 +123,10 @@ export default function BookingDetailPage() {
   const terminal =
     booking.status === "declined" || booking.status === "cancelled";
   const timelineActive = TIMELINE.indexOf(booking.status);
-  const alreadyReviewed =
-    !!reviews && !!currentUser && reviews.some((r) => r.fromUserId === currentUser.id);
+  const actions = booking.actions;
+  const anyAction =
+    can(actions?.accept) || can(actions?.decline) || can(actions?.start) ||
+    can(actions?.complete) || can(actions?.cancel);
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
@@ -260,28 +265,28 @@ export default function BookingDetailPage() {
         <GuestContactCard contact={booking.guestContact} className="mt-4" />
       )}
 
-      {/* Actions */}
-      {(isOwner || isCaretaker) && (
+      {/* Actions: what the server says this person may do now */}
+      {actions && (
         <div className="mt-4 flex flex-wrap gap-3 rounded-2xl border border-mist bg-white p-5">
-          {isCaretaker && booking.status === "requested" && (
-            <>
-              <Button
-                variant="cta"
-                onClick={() => setStatus("accepted", "Booking accepted.")}
-                disabled={busy}
-              >
-                Accept request
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => setStatus("declined", "Booking declined.")}
-                disabled={busy}
-              >
-                Decline
-              </Button>
-            </>
+          {can(actions?.accept) && (
+            <Button
+              variant="cta"
+              onClick={() => setStatus("accepted", "Booking accepted.")}
+              disabled={busy}
+            >
+              Accept request
+            </Button>
           )}
-          {isCaretaker && booking.status === "accepted" && (
+          {can(actions?.decline) && (
+            <Button
+              variant="outline"
+              onClick={() => setStatus("declined", "Booking declined.")}
+              disabled={busy}
+            >
+              Decline
+            </Button>
+          )}
+          {can(actions?.start) && (
             <Button
               variant="cta"
               onClick={() => setStatus("in_progress", "Service started.")}
@@ -290,7 +295,7 @@ export default function BookingDetailPage() {
               Start service
             </Button>
           )}
-          {isCaretaker && booking.status === "in_progress" && (
+          {can(actions?.complete) && (
             <Button
               variant="cta"
               onClick={() => setStatus("completed", "Marked complete — nice work!")}
@@ -299,24 +304,24 @@ export default function BookingDetailPage() {
               Mark complete
             </Button>
           )}
-          {["requested", "accepted", "in_progress"].includes(booking.status) && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  // C14: a warning inside the last twelve hours, never a refusal.
-                  if (!confirmCancellation(booking.startDateTime, isCaretaker ? "Your client" : "Your caretaker")) return;
-                  setStatus("cancelled", "Booking cancelled.");
-                }}
-                disabled={busy}
-              >
-                Cancel booking
-              </Button>
-            )}
-          {!["requested", "accepted", "in_progress"].includes(booking.status) && (
-              <p className="text-sm text-charcoal/55">
-                No actions available for this booking right now.
-              </p>
-            )}
+          {can(actions?.cancel) && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                // C14: the server's warning when it starts soon, never a refusal.
+                if (!confirmCancel(actions?.cancel, isOwner ? "Your caretaker" : "Your client")) return;
+                setStatus("cancelled", "Booking cancelled.");
+              }}
+              disabled={busy}
+            >
+              Cancel booking
+            </Button>
+          )}
+          {!anyAction && (
+            <p className="text-sm text-charcoal/55">
+              No actions available for this booking right now.
+            </p>
+          )}
         </div>
       )}
 
@@ -351,7 +356,7 @@ export default function BookingDetailPage() {
             ) : (
               <p className="text-sm text-charcoal/55">No reviews yet.</p>
             )}
-            {(isOwner || isCaretaker) && !alreadyReviewed && caretaker && owner && (
+            {can(actions?.review) && caretaker && owner && (
               <LeaveReview
                 toName={isOwner ? caretaker.user.name : owner.name}
                 onSubmit={async ({ rating, comment }) => {
@@ -361,6 +366,7 @@ export default function BookingDetailPage() {
                     comment,
                   });
                   reloadReviews();
+                  reload(); // the review action closes
                 }}
               />
             )}

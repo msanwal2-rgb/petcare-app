@@ -13,7 +13,8 @@ import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Reveal } from "@/components/ui/Reveal";
 import { formatCents, formatDate } from "@/lib/utils";
-import { canCustomerCancel } from "@/lib/delivery";
+import { can } from "@/lib/actions";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * One order — the reference's `app/store/orders/[id]/page.tsx`.
@@ -21,6 +22,9 @@ import { canCustomerCancel } from "@/lib/delivery";
  * One addition: an order left at `pending_payment` (the checkout's 502 path —
  * the order exists, starting its payment failed) offers "Retry payment".
  * Until M7 brings a card form there is no other way to settle it.
+ *
+ * "Retry payment" and "Cancel order" show where the server's `order.actions`
+ * allow them (`lib/actions`); the cancel window is `Delivery.cs`'s alone.
  */
 export default function OrderDetailPage() {
   const { id = "" } = useParams();
@@ -82,7 +86,7 @@ export default function OrderDetailPage() {
       reload();
     } catch (e) {
       toast.error("Still couldn't take the payment", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     } finally {
       setRetrying(false);
@@ -99,8 +103,10 @@ export default function OrderDetailPage() {
       reload();
     } catch (e) {
       toast.error("Couldn't cancel that order", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
+      // It may have shipped meanwhile; the page then stops offering it.
+      reload();
     } finally {
       setCancelling(false);
     }
@@ -207,7 +213,7 @@ export default function OrderDetailPage() {
             </p>
           </Panel>
 
-          {order.status === "pending_payment" && (
+          {can(order.actions?.pay) && (
             <Button
               variant="cta"
               className="mt-4 w-full"
@@ -218,7 +224,7 @@ export default function OrderDetailPage() {
             </Button>
           )}
 
-          {canCustomerCancel(order.status) && (
+          {can(order.actions?.cancel) && (
             <Button
               variant="outline"
               className="mt-4 w-full"

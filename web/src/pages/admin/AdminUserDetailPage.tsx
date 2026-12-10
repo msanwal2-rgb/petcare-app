@@ -40,6 +40,7 @@ import {
   formatDate,
   formatDateTime,
 } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * One account, and everything support is likely to be asked about it.
@@ -102,7 +103,7 @@ export default function AdminUserDetailPage() {
     } catch (e) {
       const blockers = blockersOf(e);
       if (blockers.length === 0) {
-        toast.error("That didn't work", { description: e instanceof Error ? e.message : undefined });
+        toast.error("That didn't work", { description: errorMessage(e) });
         return;
       }
       const reason = window.prompt(
@@ -132,7 +133,7 @@ export default function AdminUserDetailPage() {
       reloadErasure();
     } catch (e) {
       toast.error("That didn't work", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     } finally {
       setBusy(false);
