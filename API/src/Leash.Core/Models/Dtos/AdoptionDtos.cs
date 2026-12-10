@@ -195,7 +195,16 @@ public sealed record AdoptionApplicationDto(
     string DecisionNote,
     DateTimeOffset? DecidedAt,
     DateTimeOffset? CompletedAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt)
+{
+    /// <summary>
+    /// What the caller may do next (VALIDATION_PLAN.md V3). On the applicant's
+    /// and the shelter's reads and on a write's answer; absent elsewhere.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ApplicationActionsDto? Actions { get; init; }
+}
 
 /// <summary>
 /// An application as the shelter reviewing it sees it: who is asking, and

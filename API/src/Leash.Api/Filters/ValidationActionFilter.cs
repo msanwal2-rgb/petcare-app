@@ -1,6 +1,8 @@
 using FluentValidation;
 using Leash.Api.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Leash.Api.Filters;
 
@@ -13,9 +15,12 @@ namespace Leash.Api.Filters;
 /// reproduced exactly, because the frontend depends on both:
 ///
 ///  - the envelope is
-///    <c>{ error: "Validation failed", issues: [{ path, message }] }</c>, and
-///    <c>path</c> is the dotted field path the form maps back to an input
-///    (<c>items.0.quantity</c>, not <c>Items[0].Quantity</c>);
+///    <c>{ error: "Validation failed", issues: [{ path, message, code, params? }] }</c>,
+///    and <c>path</c> is the JSON field path the form maps back to an input
+///    (<c>items[0].quantity</c>, not <c>Items[0].Quantity</c>). <c>code</c>
+///    and <c>params</c> (VALIDATION_PLAN.md V1) let a client — the mobile
+///    app above all — react or translate without matching English text; see
+///    <see cref="ValidationIssues"/>;
 ///  - validation happens before anything else, so an action can assume its
 ///    arguments are well-formed and does not re-check.
 ///
@@ -29,15 +34,40 @@ public sealed class ValidationActionFilter(IServiceProvider services) : IAsyncAc
     public async Task OnActionExecutionAsync(
         ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        // Model binding failed outright — malformed JSON, or a body that is not
-        // an object at all. Same status as a validation failure, different
-        // message, because "Validation failed" with no issues reads like a bug
-        // in the form rather than a bad request.
-        if (!context.ModelState.IsValid &&
-            context.ModelState.Values.Any(v => v.Errors.Any(e => e.Exception is not null)))
+        if (!context.ModelState.IsValid)
         {
-            context.Result = ApiResults.BadRequest("Invalid JSON body");
-            return;
+            // A value of the wrong type on a JSON path — 12.5 where a whole
+            // number goes, text where a number goes. The body is JSON; one
+            // field is wrong, so the answer names it like any other validation
+            // failure (VALIDATION_PLAN.md F7).
+            var bodyType = context.ActionDescriptor.Parameters
+                .FirstOrDefault(p => p.BindingInfo?.BindingSource == BindingSource.Body)
+                ?.ParameterType;
+
+            var typeIssues = context.ModelState
+                .Where(entry => entry.Key.StartsWith("$.", StringComparison.Ordinal))
+                .SelectMany(entry => entry.Value!.Errors
+                    .Select(error => ValidationIssues.FromBinding(entry.Key, error, bodyType)))
+                .OfType<ApiResults.Issue>()
+                .ToList();
+
+            if (typeIssues.Count > 0)
+            {
+                context.Result = ApiResults.ValidationFailed(typeIssues);
+                return;
+            }
+
+            // Model binding failed outright — malformed JSON, or a body that is
+            // not an object at all. Same status as a validation failure,
+            // different message, because "Validation failed" with no issues
+            // reads like a bug in the form rather than a bad request.
+            if (context.ModelState.Any(entry =>
+                    entry.Key.StartsWith('$') && entry.Value!.Errors.Count > 0) ||
+                context.ModelState.Values.Any(v => v.Errors.Any(e => e.Exception is not null)))
+            {
+                context.Result = ApiResults.BadRequest("Invalid JSON body");
+                return;
+            }
         }
 
         var issues = new List<ApiResults.Issue>();
@@ -59,8 +89,7 @@ public sealed class ValidationActionFilter(IServiceProvider services) : IAsyncAc
                 validationContext, context.HttpContext.RequestAborted);
 
             if (!result.IsValid)
-                issues.AddRange(result.Errors.Select(e =>
-                    new ApiResults.Issue(Camel(e.PropertyName), e.ErrorMessage)));
+                issues.AddRange(result.Errors.Select(ValidationIssues.From));
         }
 
         if (issues.Count > 0)
@@ -69,32 +98,16 @@ public sealed class ValidationActionFilter(IServiceProvider services) : IAsyncAc
             return;
         }
 
-        await next();
-    }
-
-    /// <summary>
-    /// FluentValidation reports C# property paths (<c>Items[0].Quantity</c>);
-    /// the client speaks the JSON contract (<c>items[0].quantity</c>). The
-    /// translation lives here so no validator has to think about it.
-    /// </summary>
-    private static string Camel(string path)
-    {
-        if (string.IsNullOrEmpty(path)) return path;
-
-        var segments = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
-
-        return string.Join('.', segments.Select(segment =>
+        // Check without saving (VALIDATION_PLAN.md V4): the shape passed, and
+        // that is all this write checks without running. An action that also
+        // checks its database rules runs, and saves nothing itself.
+        if (ValidateOnly.IsRequested(context.HttpContext.Request)
+            && !context.ActionDescriptor.EndpointMetadata.OfType<RunsRulesWhenValidatingAttribute>().Any())
         {
-            // An indexer stays attached to the property it indexes, so
-            // "Roles[0]" becomes "roles[0]" rather than "roles.0".
-            var bracket = segment.IndexOf('[');
-            if (bracket <= 0)
-                return char.IsLetter(segment[0])
-                    ? char.ToLowerInvariant(segment[0]) + segment[1..]
-                    : segment;
+            context.Result = new NoContentResult();
+            return;
+        }
 
-            var name = segment[..bracket];
-            return char.ToLowerInvariant(name[0]) + name[1..] + segment[bracket..];
-        }));
+        await next();
     }
 }

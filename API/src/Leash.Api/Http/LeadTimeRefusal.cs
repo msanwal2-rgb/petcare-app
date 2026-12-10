@@ -1,5 +1,6 @@
 using Leash.Core.Persistence;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Leash.Api.Http;
@@ -18,6 +19,7 @@ public static class LeadTimeRefusal
         var window = await entitlements.LeadTimeWindowAsync(callerId, Ids.Now(), ct);
 
         return ApiResults.Conflict(
+            ConflictCode.LeadTime,
             $"{what} need at least {window.LeadTimeHours} hours' notice.",
             new
             {

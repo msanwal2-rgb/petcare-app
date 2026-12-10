@@ -215,7 +215,9 @@ public static class DependencyInjection
         services.AddLeashEmail(config, environmentName);
 
         // Validators are resolved per request body type by the API's validation
-        // filter.
+        // filter. Their fallback messages are set once, in English, without
+        // C# property names (Validation/DefaultMessages.cs).
+        DefaultMessages.Apply();
         services.AddValidatorsFromAssemblyContaining<SignupRequestValidator>();
 
         return services;

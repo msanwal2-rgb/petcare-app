@@ -28,7 +28,7 @@ public abstract class ScheduleListQueryValidator<T> : AbstractValidator<T>
             .WithMessage("A status filter applies to a window — give it a start (from)");
 
         RuleFor(q => q.Status!)
-            .Must(s => ScheduleListQuery.ParseStatuses(s).All(isStatus))
+            .Must(s => ScheduleListQuery.ParseStatuses(s).All(isStatus)).WithErrorCode(IssueCodes.InvalidChoice)
             .When(q => q.From is not null && q.Status is not null)
             .WithMessage($"Unknown {kind} status");
     }
@@ -48,10 +48,10 @@ public sealed class RescheduleAppointmentValidator : AbstractValidator<Reschedul
 {
     public RescheduleAppointmentValidator()
     {
-        RuleFor(r => r.StartDateTime).NotEqual(default(DateTimeOffset))
+        RuleFor(r => r.StartDateTime).NotEqual(default(DateTimeOffset)).WithErrorCode(IssueCodes.Required)
             .WithMessage("Choose a new start time");
 
-        RuleFor(r => r.EndDateTime).NotEqual(default(DateTimeOffset))
+        RuleFor(r => r.EndDateTime).NotEqual(default(DateTimeOffset)).WithErrorCode(IssueCodes.Required)
             .WithMessage("Choose a new end time");
 
         RuleFor(r => r.EndDateTime).GreaterThan(r => r.StartDateTime)

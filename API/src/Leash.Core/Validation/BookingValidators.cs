@@ -27,14 +27,14 @@ public sealed class CreateBookingValidator : AbstractValidator<CreateBookingRequ
         RuleFor(b => b.CaretakerId).NotEmpty().WithMessage("Choose a caretaker");
 
         RuleFor(b => b.ServiceType)
-            .Must(ServiceTypes.IsValid)
+            .Must(ServiceTypes.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Service must be one of: {string.Join(", ", ServiceTypes.All)}");
 
         RuleFor(b => b.PetIds)
             .NotEmpty().WithMessage("Choose at least one pet")
-            .Must(ids => ids.Length <= MaxPetsPerBooking)
+            .Must(ids => ids.Length <= MaxPetsPerBooking).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = MaxPetsPerBooking })
             .WithMessage($"A booking can cover at most {MaxPetsPerBooking} pets")
-            .Must(ids => ids.Distinct(StringComparer.Ordinal).Count() == ids.Length)
+            .Must(ids => ids.Distinct(StringComparer.Ordinal).Count() == ids.Length).WithErrorCode(IssueCodes.Duplicate)
             .WithMessage("The same pet is listed twice");
 
         RuleFor(b => b.EndDateTime)
@@ -56,7 +56,7 @@ public sealed class UpdateBookingStatusValidator : AbstractValidator<UpdateBooki
     public UpdateBookingStatusValidator()
     {
         RuleFor(r => r.Status)
-            .Must(BookingStatuses.IsValid)
+            .Must(BookingStatuses.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Status must be one of: {string.Join(", ", BookingStatuses.All)}");
     }
 }
@@ -93,11 +93,11 @@ public sealed class PricingEntryValidator : AbstractValidator<PricingEntryDto>
     public PricingEntryValidator()
     {
         RuleFor(p => p.ServiceType)
-            .Must(ServiceTypes.IsValid)
+            .Must(ServiceTypes.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Service must be one of: {string.Join(", ", ServiceTypes.All)}");
 
         RuleFor(p => p.Unit)
-            .Must(PricingUnits.IsValid)
+            .Must(PricingUnits.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage("Charge per hour or per day");
 
         RuleFor(p => p.Rate)
@@ -119,7 +119,7 @@ public sealed class AvailabilityDayValidator : AbstractValidator<AvailabilityDay
 
     public AvailabilityDayValidator()
     {
-        RuleFor(d => d.Slots).Must(s => s.Length <= MaxSlotsPerDay)
+        RuleFor(d => d.Slots).Must(s => s.Length <= MaxSlotsPerDay).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = MaxSlotsPerDay })
             .WithMessage($"At most {MaxSlotsPerDay} sets of hours in a day");
 
         RuleForEach(d => d.Slots).ChildRules(slot =>
@@ -173,12 +173,12 @@ public sealed class CaretakerPatchValidator : AbstractValidator<CaretakerPatchRe
         RuleFor(c => c.Bio!).MaximumLength(4000).When(c => c.Bio is not null);
 
         RuleForEach(c => c.ServicesOffered!)
-            .Must(ServiceTypes.IsValid)
+            .Must(ServiceTypes.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Service must be one of: {string.Join(", ", ServiceTypes.All)}")
             .When(c => c.ServicesOffered is not null);
 
         RuleForEach(c => c.AcceptedSpecies!)
-            .Must(Species.IsValid)
+            .Must(Species.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Species must be one of: {string.Join(", ", Species.All)}")
             .When(c => c.AcceptedSpecies is not null);
 
@@ -187,7 +187,7 @@ public sealed class CaretakerPatchValidator : AbstractValidator<CaretakerPatchRe
             .When(c => c.ServiceRadiusMiles is not null);
 
         RuleFor(c => c.BackgroundCheckStatus!)
-            .Must(BackgroundCheckStatuses.IsValid)
+            .Must(BackgroundCheckStatuses.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .When(c => c.BackgroundCheckStatus is not null);
 
         RuleForEach(c => c.Certifications!).NotEmpty().MaximumLength(200)
@@ -197,7 +197,7 @@ public sealed class CaretakerPatchValidator : AbstractValidator<CaretakerPatchRe
             .When(c => c.Pricing is not null);
 
         RuleFor(c => c.Pricing!)
-            .Must(p => p.Select(x => x.ServiceType).Distinct(StringComparer.Ordinal).Count() == p.Length)
+            .Must(p => p.Select(x => x.ServiceType).Distinct(StringComparer.Ordinal).Count() == p.Length).WithErrorCode(IssueCodes.Duplicate)
             .WithMessage("Each service can have only one rate")
             .When(c => c.Pricing is not null);
 
@@ -205,12 +205,12 @@ public sealed class CaretakerPatchValidator : AbstractValidator<CaretakerPatchRe
             .When(c => c.Availability is not null);
 
         RuleFor(c => c.Availability!)
-            .Must(a => a.Select(x => x.Date).Distinct().Count() == a.Length)
+            .Must(a => a.Select(x => x.Date).Distinct().Count() == a.Length).WithErrorCode(IssueCodes.Duplicate)
             .WithMessage("The same date is listed twice")
             .When(c => c.Availability is not null);
 
         RuleFor(c => c.Availability!)
-            .Must(a => a.Length <= AvailabilityRules.MaxDays)
+            .Must(a => a.Length <= AvailabilityRules.MaxDays).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = AvailabilityRules.MaxDays })
             .WithMessage($"At most {AvailabilityRules.MaxDays} days can be published at once")
             .When(c => c.Availability is not null);
     }

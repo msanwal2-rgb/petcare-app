@@ -19,7 +19,7 @@ public sealed class MarkNotificationsReadValidator : AbstractValidator<MarkNotif
             .Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("List the notifications to mark read")
             .NotEmpty().WithMessage("List the notifications to mark read")
-            .Must(ids => ids.Length <= MaxIds)
+            .Must(ids => ids.Length <= MaxIds).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = MaxIds })
             .WithMessage($"At most {MaxIds} at a time")
             .Must(ids => ids.All(id => !string.IsNullOrWhiteSpace(id)))
             .WithMessage("An id is blank");

@@ -29,7 +29,7 @@ public sealed class CreateAppointmentValidator : AbstractValidator<CreateAppoint
         RuleFor(a => a.PetId).NotEmpty().WithMessage("Choose a pet");
 
         RuleFor(a => a.Mode)
-            .Must(ConsultModes.IsValid)
+            .Must(ConsultModes.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Consult mode must be one of: {string.Join(", ", ConsultModes.All)}");
 
         RuleFor(a => a.Reason)
@@ -37,7 +37,7 @@ public sealed class CreateAppointmentValidator : AbstractValidator<CreateAppoint
             .MaximumLength(500);
 
         RuleFor(a => a.Symptoms!)
-            .Must(s => s.Length <= MaxSymptoms)
+            .Must(s => s.Length <= MaxSymptoms).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = MaxSymptoms })
             .WithMessage($"List at most {MaxSymptoms} symptoms")
             .When(a => a.Symptoms is not null);
 
@@ -67,7 +67,7 @@ public sealed class UpdateAppointmentStatusValidator
         // appointment has, and saying so here is more useful than letting it
         // reach the transition table and come back as a conflict.
         RuleFor(r => r.Status)
-            .Must(AppointmentStatuses.IsValid)
+            .Must(AppointmentStatuses.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Status must be one of: {string.Join(", ", AppointmentStatuses.All)}");
     }
 }
@@ -88,17 +88,17 @@ public sealed class VetPatchValidator : AbstractValidator<VetPatchRequest>
         RuleFor(v => v.Bio!).MaximumLength(4000).When(v => v.Bio is not null);
 
         RuleForEach(v => v.Specialties!)
-            .Must(VetSpecialties.IsValid)
+            .Must(VetSpecialties.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Specialty must be one of: {string.Join(", ", VetSpecialties.All)}")
             .When(v => v.Specialties is not null);
 
         RuleForEach(v => v.AcceptedSpecies!)
-            .Must(Species.IsValid)
+            .Must(Species.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Species must be one of: {string.Join(", ", Species.All)}")
             .When(v => v.AcceptedSpecies is not null);
 
         RuleForEach(v => v.ConsultModes!)
-            .Must(ConsultModes.IsValid)
+            .Must(ConsultModes.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Consult mode must be one of: {string.Join(", ", ConsultModes.All)}")
             .When(v => v.ConsultModes is not null);
 
@@ -137,12 +137,12 @@ public sealed class VetPatchValidator : AbstractValidator<VetPatchRequest>
             .When(v => v.Availability is not null);
 
         RuleFor(v => v.Availability!)
-            .Must(a => a.Select(x => x.Date).Distinct().Count() == a.Length)
+            .Must(a => a.Select(x => x.Date).Distinct().Count() == a.Length).WithErrorCode(IssueCodes.Duplicate)
             .WithMessage("The same date is listed twice")
             .When(v => v.Availability is not null);
 
         RuleFor(v => v.Availability!)
-            .Must(a => a.Length <= AvailabilityRules.MaxDays)
+            .Must(a => a.Length <= AvailabilityRules.MaxDays).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = AvailabilityRules.MaxDays })
             .WithMessage($"At most {AvailabilityRules.MaxDays} days can be published at once")
             .When(v => v.Availability is not null);
     }
@@ -171,13 +171,13 @@ public sealed class VisitSummaryValidator : AbstractValidator<VisitSummaryReques
     {
         RuleFor(s => s.Records)
             .NotEmpty().WithMessage("A visit summary needs at least one entry")
-            .Must(r => r.Length <= MaxRecords)
+            .Must(r => r.Length <= MaxRecords).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = MaxRecords })
             .WithMessage($"A visit summary holds at most {MaxRecords} entries");
 
         RuleForEach(s => s.Records).ChildRules(record =>
         {
             record.RuleFor(r => r.Type)
-                .Must(MedicalRecordTypes.IsValid)
+                .Must(MedicalRecordTypes.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
                 .WithMessage(
                     $"Record type must be one of: {string.Join(", ", MedicalRecordTypes.All)}");
 

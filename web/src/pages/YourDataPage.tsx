@@ -16,7 +16,6 @@ import {
   type PrivacyOverview,
   type PrivacyRequest,
 } from "@/api/privacy";
-import { ApiError } from "@/api/_client";
 import { useAsync } from "@/hooks/useAsync";
 import { useSession } from "@/store/session";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
@@ -26,6 +25,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { LegalRecordsPanels } from "@/components/legal/LegalRecordsPanels";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { errorMessage, serverProblems } from "@/lib/serverErrors";
 
 type AskType = "rectification" | "restriction" | "objection";
 
@@ -120,7 +120,7 @@ function CopyPanel({ overview, onDone }: { overview: PrivacyOverview; onDone: ()
       });
       onDone();
     } catch (e) {
-      toast.error("We couldn’t prepare your data", { description: e instanceof ApiError ? e.message : undefined });
+      toast.error("We couldn’t prepare your data", { description: errorMessage(e) });
     } finally {
       setBusy(null);
     }
@@ -189,7 +189,7 @@ function AskPanel({ overview, onDone }: { overview: PrivacyOverview; onDone: () 
       toast.success("We’ve got your request", { description: `We’ll answer by ${formatDate(request.dueAt)}.` });
       onDone();
     } catch (err) {
-      toast.error("Your request wasn’t sent", { description: err instanceof ApiError ? err.message : undefined });
+      toast.error("Your request wasn’t sent", { description: errorMessage(err) });
     } finally {
       setBusy(false);
     }
@@ -246,12 +246,15 @@ function EmailPanel({ overview, onDone }: { overview: PrivacyOverview; onDone: (
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [devLink, setDevLink] = useState<string | null>(null);
+  // The server's messages from the last try, by field (VALIDATION_PLAN.md V6).
+  const [problems, setProblems] = useState<Record<string, string>>({});
   const needsPassword = overview.confirm === "password";
   const canAsk = email.trim().length > 0 && (needsPassword ? password.length > 0 : overview.recentSignIn);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setProblems({});
     try {
       const started = await changeEmail(email.trim(), needsPassword ? password : undefined);
       setEmail("");
@@ -260,7 +263,9 @@ function EmailPanel({ overview, onDone }: { overview: PrivacyOverview; onDone: (
       toast.success("Check your new inbox", { description: `We sent a link to ${started.pendingEmail}.` });
       onDone();
     } catch (err) {
-      toast.error("Your email wasn’t changed", { description: err instanceof ApiError ? err.message : undefined });
+      const { fields, other } = serverProblems(err, ["newEmail", "password"]);
+      setProblems(fields);
+      if (other) toast.error("Your email wasn’t changed", { description: other });
     } finally {
       setBusy(false);
     }
@@ -294,11 +299,11 @@ function EmailPanel({ overview, onDone }: { overview: PrivacyOverview; onDone: (
       )}
 
       <form onSubmit={submit} className="mt-4 space-y-3">
-        <Field label="New email address" htmlFor="new-email">
+        <Field label="New email address" htmlFor="new-email" error={problems.newEmail}>
           <Input id="new-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         </Field>
         {needsPassword ? (
-          <Field label="Your password" htmlFor="email-password" hint="To confirm it’s you">
+          <Field label="Your password" htmlFor="email-password" hint="To confirm it’s you" error={problems.password}>
             <Input
               id="email-password"
               type="password"
@@ -327,7 +332,7 @@ function RequestsPanel({ requests, onDone }: { requests: PrivacyRequest[]; onDon
       await downloadMyData(id, format);
       onDone();
     } catch (e) {
-      toast.error("That download isn’t available", { description: e instanceof ApiError ? e.message : undefined });
+      toast.error("That download isn’t available", { description: errorMessage(e) });
       onDone();
     } finally {
       setBusy(null);
@@ -340,7 +345,7 @@ function RequestsPanel({ requests, onDone }: { requests: PrivacyRequest[]; onDon
       await withdrawPrivacyRequest(id);
       onDone();
     } catch (e) {
-      toast.error("Your request wasn’t withdrawn", { description: e instanceof ApiError ? e.message : undefined });
+      toast.error("Your request wasn’t withdrawn", { description: errorMessage(e) });
     } finally {
       setBusy(null);
     }

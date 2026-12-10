@@ -6,6 +6,17 @@ import { completeVisit } from "@/api/appointments";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { RECORD_TYPE_LABELS, RECORD_TYPE_OPTIONS, cn } from "@/lib/utils";
+import { serverProblems } from "@/lib/serverErrors";
+
+/**
+ * The entry's fields. The same entry is `records[0]` in a visit summary, so
+ * both paths land on the same field (VALIDATION_PLAN.md V6).
+ */
+const FIELDS = [
+  "type", "occurredAt", "title", "details", "medicationName", "dosage",
+  "refillsLeft", "expiresAt", "nextDueAt", "productSlugs",
+];
+const SERVER_PATHS = Object.fromEntries(FIELDS.map((f) => [`records[0].${f}`, f]));
 
 /**
  * Every type the server accepts, `allergy` included — REQUIREMENTS.md V9. The
@@ -66,6 +77,8 @@ export function VisitSummaryForm({
   const [expiresOn, setExpiresOn] = useState("");
   const [productSlugs, setProductSlugs] = useState("");
   const [saving, setSaving] = useState(false);
+  // The server's messages from the last save, by field.
+  const [problems, setProblems] = useState<Record<string, string>>({});
 
   const isPrescription = type === "prescription";
   const isVaccination = type === "vaccination";
@@ -83,8 +96,9 @@ export function VisitSummaryForm({
   }
 
   async function submit() {
-    if (!title.trim()) return;
+    if (!title.trim()) return setProblems({ title: "Give the entry a title." });
     setSaving(true);
+    setProblems({});
     try {
       const input: MedicalRecordInput = {
         type,
@@ -119,9 +133,9 @@ export function VisitSummaryForm({
       setOpen(false);
       onCreated?.();
     } catch (e) {
-      toast.error("Couldn't save that record", {
-        description: e instanceof Error ? e.message : undefined,
-      });
+      const { fields, other } = serverProblems(e, FIELDS, SERVER_PATHS);
+      setProblems(fields);
+      if (other) toast.error("Couldn't save that record", { description: other });
     } finally {
       setSaving(false);
     }
@@ -142,7 +156,7 @@ export function VisitSummaryForm({
   return (
     <div className={cn("space-y-4 rounded-2xl border border-mist bg-white p-5", className)}>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Entry type" htmlFor="r-type">
+        <Field label="Entry type" htmlFor="r-type" error={problems.type}>
           <Select
             id="r-type"
             value={type}
@@ -156,7 +170,7 @@ export function VisitSummaryForm({
           </Select>
         </Field>
 
-        <Field label="Date" htmlFor="r-date">
+        <Field label="Date" htmlFor="r-date" error={problems.occurredAt}>
           <Input
             id="r-date"
             type="date"
@@ -166,7 +180,7 @@ export function VisitSummaryForm({
         </Field>
       </div>
 
-      <Field label="Title" htmlFor="r-title" hint="Required">
+      <Field label="Title" htmlFor="r-title" error={problems.title} hint="Required">
         <Input
           id="r-title"
           value={title}
@@ -181,7 +195,7 @@ export function VisitSummaryForm({
         />
       </Field>
 
-      <Field label="Details" htmlFor="r-details">
+      <Field label="Details" htmlFor="r-details" error={problems.details}>
         <Textarea
           id="r-details"
           value={details}
@@ -192,7 +206,7 @@ export function VisitSummaryForm({
 
       {isPrescription && (
         <div className="grid grid-cols-1 gap-4 rounded-xl bg-fog p-4 sm:grid-cols-2">
-          <Field label="Medication" htmlFor="r-med">
+          <Field label="Medication" htmlFor="r-med" error={problems.medicationName}>
             <Input
               id="r-med"
               value={medicationName}
@@ -200,7 +214,7 @@ export function VisitSummaryForm({
               placeholder="Drug or therapeutic diet"
             />
           </Field>
-          <Field label="Dosage" htmlFor="r-dose">
+          <Field label="Dosage" htmlFor="r-dose" error={problems.dosage}>
             <Input
               id="r-dose"
               value={dosage}
@@ -208,7 +222,7 @@ export function VisitSummaryForm({
               placeholder="1 tablet with breakfast"
             />
           </Field>
-          <Field label="Refills" htmlFor="r-refills">
+          <Field label="Refills" htmlFor="r-refills" error={problems.refillsLeft}>
             <Input
               id="r-refills"
               type="number"
@@ -219,7 +233,7 @@ export function VisitSummaryForm({
           </Field>
           <Field
             label="Valid until"
-            htmlFor="r-expires"
+            htmlFor="r-expires" error={problems.expiresAt}
             hint="Leave empty for no expiry"
           >
             <Input
@@ -233,7 +247,7 @@ export function VisitSummaryForm({
       )}
 
       {(isVaccination || type === "visit_note") && (
-        <Field label="Next due" htmlFor="r-next" hint="Optional">
+        <Field label="Next due" htmlFor="r-next" error={problems.nextDueAt} hint="Optional">
           <Input
             id="r-next"
             type="date"
@@ -245,7 +259,7 @@ export function VisitSummaryForm({
 
       <Field
         label="Recommend store products"
-        htmlFor="r-products"
+        htmlFor="r-products" error={problems.productSlugs}
         hint="Comma-separated slugs"
       >
         <Input

@@ -9,16 +9,19 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Reveal } from "@/components/ui/Reveal";
 import { TruckIcon, StethoscopeIcon, ClockIcon } from "@/components/ui/icons";
 import { formatCents } from "@/lib/utils";
-import { LEAD_TIME_HOURS } from "@/lib/booking-priority";
+import { errorMessage } from "@/lib/serverErrors";
+import { usePublicRules } from "@/hooks/usePublicRules";
+import type { PublicRules } from "@/types";
 
 /**
  * Leash Plus.
  *
  * Every claim on this page is enforced somewhere in the server: free shipping
  * in `quoteCart`, the consult discount in `createAppointment`, the lead time in
- * both. Nothing here is a badge.
+ * both. Nothing here is a badge. The lead times aren't typed here: they are
+ * the server's, from `/config` (VALIDATION_PLAN.md V6).
  */
-const BENEFITS = [
+const benefits = (rules: PublicRules | null) => [
   {
     icon: TruckIcon,
     title: "Free delivery, whatever's in the basket",
@@ -32,13 +35,16 @@ const BENEFITS = [
   {
     icon: ClockIcon,
     title: "Same-day booking",
-    body: `Members can request an appointment ${LEAD_TIME_HOURS.member} hours out. Everyone else has to ask ${LEAD_TIME_HOURS.standard} hours ahead.`,
+    body: rules
+      ? `Members can request an appointment ${rules.leadTimeHours.member} hours out. Everyone else has to ask ${rules.leadTimeHours.standard} hours ahead.`
+      : "Members can request an appointment at much shorter notice than everyone else.",
   },
 ];
 
 export default function PlusPage() {
   const { currentUser, hasHydrated } = useSession();
   const [busy, setBusy] = useState(false);
+  const rules = usePublicRules();
 
   const { data } = useAsync(
     async () => (currentUser ? getMembership() : null),
@@ -56,7 +62,7 @@ export default function PlusPage() {
       window.location.href = url;
     } catch (e) {
       toast.error("We couldn't start that", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
       setBusy(false);
     }
@@ -121,7 +127,7 @@ export default function PlusPage() {
       </Reveal>
 
       <div className="mt-8 space-y-3">
-        {BENEFITS.map((benefit, i) => (
+        {benefits(rules).map((benefit, i) => (
           <Reveal key={benefit.title} delay={0.12 + i * 0.06}>
             <div className="flex gap-4 rounded-2xl border border-mist bg-white p-5">
               <span className="mt-0.5 shrink-0 text-ink">

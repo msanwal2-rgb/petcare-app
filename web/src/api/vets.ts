@@ -7,7 +7,7 @@ import type {
   VetProfile,
   VetSpecialty,
 } from "@/types";
-import { getJson, getJsonOrNull, patchJson, qs } from "./_client";
+import { checkJson, getJson, getJsonOrNull, patchJson, qs } from "./_client";
 
 /**
  * Vets — API client. Pages import ONLY from here.
@@ -102,6 +102,11 @@ export function saveVetProfile(
   patch: VetProfilePatch,
 ): Promise<VetProfile> {
   return patchJson<VetProfile>(`/users/${userId}/vet-profile`, patch);
+}
+
+/** The same PATCH as a check (VALIDATION_PLAN.md V4): the server's rules, nothing saved. */
+export function checkVetProfile(userId: string, patch: VetProfilePatch): Promise<void> {
+  return checkJson("PATCH", `/users/${userId}/vet-profile`, patch);
 }
 
 /** GET /users/:id/reviews?kind=vet_appointment -> a clinic's reviews. Public. */

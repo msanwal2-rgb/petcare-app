@@ -8,7 +8,7 @@ public sealed class ErasureRequestValidator : AbstractValidator<ErasureRequest>
 {
     public ErasureRequestValidator()
     {
-        RuleFor(r => r.When).Must(ErasureWhen.IsValid)
+        RuleFor(r => r.When).Must(ErasureWhen.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Choose when: \"{ErasureWhen.Now}\" or \"{ErasureWhen.InSevenDays}\".");
         RuleFor(r => r.Password!).MaximumLength(200).When(r => r.Password is not null);
     }

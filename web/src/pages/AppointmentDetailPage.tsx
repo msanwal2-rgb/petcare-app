@@ -1,4 +1,5 @@
-import { confirmCancellation } from "@/lib/cancellation";
+import { can, confirmCancel } from "@/lib/actions";
+import { errorMessage } from "@/lib/serverErrors";
 import { Link, useParams } from "react-router";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -59,6 +60,10 @@ const JOURNEY_LABELS = ["Requested", "Confirmed", "In visit", "Complete"];
  *    REQUIREMENTS.md §11.2. The reference stopped at `confirmed`.
  *
  * The summary form offers `allergy` (V9) — see `VisitSummaryForm`.
+ *
+ * Which buttons show is the server's answer, `appointment.actions`
+ * (`lib/actions`), late-cancellation warning included; the page reads no
+ * status to decide.
  */
 export default function AppointmentDetailPage() {
   const { id = "" } = useParams();
@@ -120,11 +125,10 @@ export default function AppointmentDetailPage() {
   const journeyIndex = JOURNEY.indexOf(appointment.status);
   const onHappyPath = journeyIndex >= 0;
 
-  // Only the owner reviews, only once the visit happened, only once. The
-  // server enforces all three; this decides whether to offer the form.
-  const alreadyReviewed = (reviews ?? []).some((r) => r.fromUserId === currentUser.id);
-  const canReview =
-    isOwner && appointment.status === "completed" && !alreadyReviewed;
+  // Only the owner reviews, only once the visit happened, only once: the
+  // server's `review` action says all three.
+  const actions = appointment.actions;
+  const canReview = can(actions?.review);
 
   async function move(status: AppointmentStatus, message: string) {
     setBusy(true);
@@ -133,9 +137,8 @@ export default function AppointmentDetailPage() {
       toast.success(message);
       reload();
     } catch (e) {
-      toast.error("Couldn't update the appointment", {
-        description: e instanceof Error ? e.message : undefined,
-      });
+      toast.error("Couldn't update the appointment", { description: errorMessage(e) });
+      reload();
     } finally {
       setBusy(false);
     }
@@ -183,28 +186,28 @@ export default function AppointmentDetailPage() {
         </p>
       )}
 
-      {/* Actions — which party you are decides what you can do. */}
-      {(isVet || isOwner) && (
+      {/* Actions — the server says what this person may do now. */}
+      {actions && (
         <div className="mb-8 flex flex-wrap gap-2">
-          {isVet && appointment.status === "requested" && (
-            <>
-              <Button
-                variant="cta"
-                disabled={busy}
-                onClick={() => move("confirmed", "Appointment confirmed")}
-              >
-                Confirm
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => move("declined", "Request declined")}
-              >
-                Decline
-              </Button>
-            </>
+          {can(actions?.confirm) && (
+            <Button
+              variant="cta"
+              disabled={busy}
+              onClick={() => move("confirmed", "Appointment confirmed")}
+            >
+              Confirm
+            </Button>
           )}
-          {isVet && appointment.status === "confirmed" && (
+          {can(actions?.decline) && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => move("declined", "Request declined")}
+            >
+              Decline
+            </Button>
+          )}
+          {can(actions?.start) && (
             <Button
               variant="cta"
               disabled={busy}
@@ -213,23 +216,24 @@ export default function AppointmentDetailPage() {
               Start visit
             </Button>
           )}
-          {isVet && (appointment.status === "requested" || appointment.status === "confirmed") && (
+          {can(actions?.reschedule) && (
             <Button variant="outline" disabled={busy} onClick={() => setMoving(true)}>
               Reschedule
             </Button>
           )}
-          {isVet && appointment.status === "in_progress" && (
+          {/* Completing is the summary form's (no bare button; see above). */}
+          {can(actions?.complete) && (
             <p className="self-center text-sm text-charcoal/65">
               Write the visit summary below to complete the visit.
             </p>
           )}
-          {["requested", "confirmed", "in_progress"].includes(appointment.status) && (
+          {can(actions?.cancel) && (
             <Button
               variant="ghost"
               disabled={busy}
               onClick={() => {
-                // C14: a warning inside the last twelve hours, never a refusal.
-                if (!confirmCancellation(appointment.startDateTime, isVet ? "Your client" : "The clinic")) return;
+                // C14: the server's warning when it starts soon, never a refusal.
+                if (!confirmCancel(actions?.cancel, isOwner ? "The clinic" : "Your client")) return;
                 move("cancelled", "Appointment cancelled");
               }}
             >
@@ -372,7 +376,7 @@ export default function AppointmentDetailPage() {
           {visitRecords.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-mist bg-white/60 px-4 py-6 text-center text-sm text-charcoal/60">
               {isVet
-                ? appointment.status === "in_progress"
+                ? can(actions?.complete)
                   ? "Nothing recorded yet. The summary you write below completes the visit."
                   : "Nothing recorded yet. Add notes, vaccinations or a prescription below."
                 : "Your vet hasn't added notes for this visit yet."}
@@ -386,7 +390,7 @@ export default function AppointmentDetailPage() {
           <VisitSummaryForm
             petId={appointment.petId}
             appointmentId={appointment.id}
-            completes={appointment.status === "in_progress"}
+            completes={can(actions?.complete)}
             onCreated={() => {
               reloadRecords();
               reload();
@@ -419,6 +423,7 @@ export default function AppointmentDetailPage() {
                     comment,
                   });
                   reloadReviews();
+                  reload(); // the review action closes
                 }}
               />
             )}

@@ -62,6 +62,15 @@ public interface IReviewRepository
         string subjectId, string kind, string fromUserId,
         ITransactionScope? scope = null, CancellationToken ct = default);
 
+    /// <summary>
+    /// Which of <paramref name="subjectIds"/> this author has already reviewed:
+    /// one query for a page of bookings or appointments, so each can say whether
+    /// its Review action is still open (VALIDATION_PLAN.md V3).
+    /// </summary>
+    Task<IReadOnlySet<string>> ListReviewedSubjectsAsync(
+        string fromUserId, string kind, IReadOnlyCollection<string> subjectIds,
+        ITransactionScope? scope = null, CancellationToken ct = default);
+
     Task<ReviewEntity> CreateAsync(
         ReviewEntity review, ITransactionScope? scope = null, CancellationToken ct = default);
 }

@@ -5,6 +5,7 @@ using Leash.Core.Payments;
 using Leash.Core.Persistence;
 using Leash.Core.Repositories.Interfaces;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 
 namespace Leash.Core.Services;
 
@@ -203,14 +204,14 @@ public sealed class OrderService(
             return new(null, OrderFailure.PaymentSetupFailed, OrderId: orderId);
 
         var placed = await lifecycle.LoadAsync(orderId, ct: ct);
-        return new(new PlacedOrderDto(placed!, handoff), null);
+        return new(new PlacedOrderDto(WithActions(placed!), handoff), null);
     }
 
     public async Task<OrderPage> ListMineAsync(
         string callerId, string? cursor, int limit, CancellationToken ct = default)
     {
         var (rows, next) = await orders.ListByUserAsync(callerId, cursor, limit, ct: ct);
-        return new OrderPage(await lifecycle.LoadManyAsync(rows, ct), next);
+        return new OrderPage([.. (await lifecycle.LoadManyAsync(rows, ct)).Select(WithActions)], next);
     }
 
     public async Task<(OrderDto? Order, OrderFailure? Failure)> GetAsync(
@@ -228,8 +229,23 @@ public sealed class OrderService(
             await staffAccess.RecordAsync(callerId, StaffAccessKinds.Order, [order.UserId], orderId, ct: ct);
         }
 
-        return (await lifecycle.LoadAsync(orderId, ct: ct), null);
+        // Actions are the customer's buttons; store operations move orders by status.
+        var dto = await lifecycle.LoadAsync(orderId, ct: ct);
+        return (order.UserId == callerId && dto is not null ? WithActions(dto) : dto, null);
     }
+
+    /// <summary>
+    /// What the customer may do to an order in <paramref name="status"/>
+    /// (VALIDATION_PLAN.md V3). <c>cancel</c> is <see cref="CancelAsync"/>'s own
+    /// window; <c>pay</c> is "there is a payment to finish" — the retry
+    /// (<c>POST /orders/{id}/payment/sync</c>) also answers for a settled order,
+    /// but there is nothing to offer then.
+    /// </summary>
+    public static OrderActionsDto ActionsFor(string status) => new(
+        Cancel: Delivery.CanCustomerCancel(status) ? ActionState.Yes : ActionState.No(ConflictCode.NotCancellable),
+        Pay: status == OrderStatuses.PendingPayment ? ActionState.Yes : ActionState.No(ConflictCode.InvalidTransition));
+
+    private static OrderDto WithActions(OrderDto order) => order with { Actions = ActionsFor(order.Status) };
 
     public async Task<(OrderDto? Order, OrderFailure? Failure)> CancelAsync(
         string callerId, string orderId, CancellationToken ct = default)
@@ -242,7 +258,9 @@ public sealed class OrderService(
         // once the parcel is with the carrier.
         if (!Delivery.CanCustomerCancel(order.Status)) return (null, OrderFailure.NotCancellable);
 
-        return await lifecycle.MoveAsync(orderId, OrderStatuses.Cancelled, new OrderMove(By: ActivityActor.Owner(callerId)), ct);
+        var (moved, failure) = await lifecycle.MoveAsync(
+            orderId, OrderStatuses.Cancelled, new OrderMove(By: ActivityActor.Owner(callerId)), ct);
+        return (moved is null ? null : WithActions(moved), failure);
     }
 
     /// <summary>
@@ -320,7 +338,7 @@ public sealed class OrderService(
             handoff = new PaymentHandoffDto(payment.ProviderRef, null, payment.Provider);
         }
 
-        return (new PlacedOrderDto((await lifecycle.LoadAsync(orderId, ct: ct))!, handoff), null);
+        return (new PlacedOrderDto(WithActions((await lifecycle.LoadAsync(orderId, ct: ct))!), handoff), null);
     }
 
     // ── Pricing ──────────────────────────────────────────────────────────

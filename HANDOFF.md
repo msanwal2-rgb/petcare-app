@@ -1,8 +1,110 @@
 # Leash — handoff
 
-For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0) and the signed-in sidebar was added (§0-NAV).
+For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10-18 — the last module in the plan — brought up to date on 2026-11-08 after the client's first round of new work (§0b), on 2026-11-28 when the admin monitoring dashboard was finished (§0a), on **2026-12-03** when GDPR Phases 0, 1 and 3 were done, on **2026-12-04** when Phase 4 was done, on **2026-12-05** when Phases 5, 2 and 6 were done, and on **2026-12-06** when Phase 7 (walk, load test, sign-off report) was done (§0) and the signed-in sidebar was added (§0-NAV), and on **2026-12-08** and **2026-12-09** when phases 1, 2 and 3 of validation owned by the API were done (§0-VAL, §0-VAL2, §0-VAL3).
 
 ---
+
+## 0-VAL3. Validation owned by the API — phase 3 (2026-12-09, branch `api-validation`)
+
+The web switched over (V6). VALIDATION_PLAN.md §9 has what landed, and STATUS
+§3-VAL3 how it was walked. What to know before touching it:
+
+- **Don't add a rule to the web.** If a form needs to refuse something
+  early, call its `check*` wrapper (`X-Leash-Validate-Only`) and place the
+  answer. A rule copied into zod or `lib/` is exactly the drift this phase
+  removed. zod checks required fields only.
+- **A message that lands in a toast instead of under its field** means the
+  form's field map is missing that server path. Add it to the form's
+  `*_PATHS` / `FieldMap`; don't rename the field.
+- **The booking and appointment forms keep their problems until the person
+  changes something** (`change()` clears them). A send that fails with a
+  field issue goes back to the details step so the message is visible.
+- **The availability editor blocks only on a refusal.** A failed or offline
+  check doesn't lock the buttons forever. The hours key, not a timer, decides
+  whether the shown verdict is current.
+- **`lib/delivery.ts` and `lib/pricing.ts` are allowed to stay.** One is
+  help-page copy, the other an instant estimate. Neither decides a button or
+  a total.
+- **Email: `.ValidEmail()`, never `EmailAddress()`.**
+- **The walk tooling isn't in the repo.** It was a small DevTools-protocol
+  driver run against a scratch API and database. To re-walk, run a scratch
+  API on another port with `Cors__Origins__N` for the preview's origin, and
+  publish today's hours as Naomi (the seed's vet days are in July).
+- **What's next:**
+  - merge `api-validation`;
+  - Q1, Q2 and Q4 (VALIDATION_PLAN §6);
+  - optionally, the API's postal code minimum (the reference has 3).
+
+## 0-VAL2. Validation owned by the API — phase 2 (2026-12-09, branch `api-validation`)
+
+`actions` on lifecycle records (V3) and check-without-saving (V4).
+VALIDATION_PLAN.md §8 has what landed, and STATUS §3-VAL2 how it was
+checked. What to know before touching it:
+
+- **A status rule lives in `CheckMove`, once.** The bookings, appointments
+  and applications services each have one `CheckMove` (plus
+  `CheckReschedule`), called by the write and by `ActionsFor`. Editing a
+  transition table or `ActorAllowed` changes both, which is the point. Never
+  write a second copy of the rule for the action.
+- **`ActionsContractTests` is a table.** A new status, move or role needs its
+  row, or the "allowed ⇔ write succeeds" guarantee quietly stops covering it.
+  The application table resets the listing and rival approvals before each
+  case, because `actions` doesn't model those (they're the write's 409s).
+- **Actions are absent, not empty, where they don't apply**: staff reading an
+  order, a caretaker or vet reading a pet, a guest's booking confirmation.
+  `WhenWritingNull`, so the JSON simply has no `actions`.
+- **Validate-only short-circuits in the global filter**, which runs before
+  action filters like `[RequiresCurrentTerms]`. So a plain write's `204`
+  doesn't check terms; a `[RunsRulesWhenValidating]` action runs those
+  filters too, as the write would.
+- **A check that runs a create must not commit or send anything.**
+  `CheckAsync` disposes an uncommitted scope. Anything the create does
+  outside the scope (an email, a provider call) would escape. Today
+  `CreateInAsync` does neither for bookings and appointments; keep it so, or
+  don't call it from a check.
+- **Guest checks never touch the account** (enumeration). If you're asked to
+  check "is this email taken" early, that's a product decision with a rate
+  limit attached, not a refactor.
+- **What came next** was phase 3 (V6, §0-VAL3): the web reads `actions` instead of
+  comparing `status`, shows server issues on each field, and deletes
+  `lib/cancellation.ts`, `canCustomerCancel` in `lib/delivery.ts`,
+  `lib/booking-priority.ts` and `stayProblem`. Q1, Q2 and Q4 in
+  VALIDATION_PLAN §6 are still open. Q4 is built as recommended.
+
+## 0-VAL. Validation owned by the API — phase 1 (2026-12-08, branch `api-validation`)
+
+The client wants the API to own validation so the mobile app needn't copy it.
+`VALIDATION_PLAN.md` has the analysis, the three phases and (§7) what phase
+1 landed; STATUS §3-VAL has how it was checked. Branched from `main_newDev`
+(`6803e2c`). What to know before touching it:
+
+- **A new 409 needs a `ConflictCode`.** `ApiResults.Conflict(code, message,
+  extra)` won't compile without one. Add a member to
+  `Leash.Core/Validation/ErrorCodes.cs`, and never put `code =` in `extra`
+  (a test fails if you do).
+- **A new `Must(...)` rule should name its code**:
+  `.WithErrorCode(IssueCodes.X)`, plus `.WithState(_ => new { max = N })` for
+  a count. Otherwise it answers `invalid`. Built-in rules need nothing.
+  ARCHITECTURE §2 Step 7 has the list.
+- **Default messages are global.** `DefaultMessages.Apply()` (called from
+  `AddLeashCore`) replaces FluentValidation's `LanguageManager` with an
+  English one, so messages never name the C# property. In FV 12 the global
+  manager is an interface without `AddTranslation`, so swap in a subclass;
+  don't try to add translations to the existing one.
+- **Never rename or remove a code.** `/config` publishes both lists, the web
+  reads eight 409 codes by name, and an app-store build can't follow a rename.
+- **A rule on `X!.Value` needs `.OverridePropertyName("X")`**, or its path is
+  `x.value`. Two pet-edit rules had this bug.
+- **Wrong-type errors are resolved by walking the body type**, not by reading
+  System.Text.Json's message, which names the record rather than the field
+  (ARCHITECTURE trap 18). A body parameter must be the action's
+  `[FromBody]`/inferred body for this to name the field.
+- **The validators are now a published contract.** They appear in the OpenAPI
+  document (MicroElements), so loosening or tightening one changes what a
+  generated mobile client accepts. Treat it like a DTO change.
+- **The pet rules are stricter (V2)**: breed and photo required, weight 1–400.
+  A test or seed that creates a pet over HTTP needs a breed and a photo.
+- **Phase 2 is done** (§0-VAL2); phase 3 (V6) is next.
 
 ## 0-NAV. The signed-in sidebar (2026-12-06, branch `sidebar-nav`)
 

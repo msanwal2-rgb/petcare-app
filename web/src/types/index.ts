@@ -151,6 +151,8 @@ export interface AdoptionApplication {
   decidedAt: string | null;
   completedAt: string | null;
   createdAt: string;
+  /** What the caller may do next (VALIDATION_PLAN.md V3); on the caller's own reads and writes. */
+  actions?: ApplicationActions;
 }
 
 /* ── Membership ───────────────────────────────────────────────── */
@@ -399,6 +401,73 @@ export interface PublicConfig {
    * unconfigured.
    */
   googleEnabled: boolean;
+  /**
+   * The numbers behind the server's rules and every error code it can send
+   * (VALIDATION_PLAN.md V5). Read these rather than hard-coding a number the
+   * server owns; field limits are in the OpenAPI document.
+   */
+  rules: PublicRules;
+}
+
+export interface PublicRules {
+  leadTimeHours: { standard: number; member: number };
+  lateCancellationHours: number;
+  maxSlotsPerDay: number;
+  maxAvailabilityDays: number;
+  /** Every `code` a 400's issues can carry. Only ever added to. */
+  issueCodes: string[];
+  /** Every `code` a 409 can carry. Only ever added to. */
+  conflictCodes: string[];
+  /** The codes an `actions` entry adds: `not_permitted`, `late_cancellation`. */
+  actionCodes: string[];
+}
+
+/**
+ * Whether the caller may do one thing to a record now (VALIDATION_PLAN.md V3).
+ * `reason.code` is the 409 code the write would give, or `not_permitted`;
+ * `warning` asks for a confirmation and never blocks.
+ */
+export interface ActionState {
+  allowed: boolean;
+  reason?: { code: string };
+  warning?: { code: string; hours: number };
+}
+
+export interface BookingActions {
+  accept: ActionState;
+  decline: ActionState;
+  start: ActionState;
+  complete: ActionState;
+  cancel: ActionState;
+  review: ActionState;
+}
+
+export interface AppointmentActions {
+  confirm: ActionState;
+  decline: ActionState;
+  start: ActionState;
+  complete: ActionState;
+  cancel: ActionState;
+  reschedule: ActionState;
+  review: ActionState;
+}
+
+export interface OrderActions {
+  cancel: ActionState;
+  pay: ActionState;
+}
+
+export interface ApplicationActions {
+  review: ActionState;
+  approve: ActionState;
+  reject: ActionState;
+  withdraw: ActionState;
+  pay: ActionState;
+  complete: ActionState;
+}
+
+export interface PetActions {
+  delete: ActionState;
 }
 
 export interface AdminAuditEntry {
@@ -434,6 +503,8 @@ export interface Pet {
   behaviorNotes: string;
   feedingInstructions: string;
   vetContact: { name: string; phone: string };
+  /** What the caller may do next (VALIDATION_PLAN.md V3); on the caller's own reads and writes. */
+  actions?: PetActions;
 }
 
 export type ServiceType = "walking" | "sitting" | "boarding" | "daycare";
@@ -494,6 +565,8 @@ export interface Booking {
   createdAt: string; // ISO 8601
   /** How to reach a guest owner — on the caretaker's own read only, while the owner has no account (STATUS §3-G). */
   guestContact?: GuestContact;
+  /** What the caller may do next (VALIDATION_PLAN.md V3); on the caller's own reads and writes. */
+  actions?: BookingActions;
 }
 
 /** A guest owner's name, email and phone, for the caretaker or clinic they booked (STATUS §3-G). */
@@ -605,6 +678,8 @@ export interface VetAppointment {
   createdAt: string; // ISO 8601
   /** How to reach a guest owner — on the vet's own read only, while the owner has no account (STATUS §3-G). */
   guestContact?: GuestContact;
+  /** What the caller may do next (VALIDATION_PLAN.md V3); on the caller's own reads and writes. */
+  actions?: AppointmentActions;
 }
 
 export type MedicalRecordType =
@@ -825,6 +900,8 @@ export interface Order {
   deliveredAt: string | null;
   items: OrderItem[];
   events: OrderEvent[];
+  /** What the caller may do next (VALIDATION_PLAN.md V3); on the caller's own reads and writes. */
+  actions?: OrderActions;
 }
 
 export interface CartLineInput {

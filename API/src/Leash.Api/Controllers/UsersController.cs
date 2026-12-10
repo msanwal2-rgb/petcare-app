@@ -1,7 +1,9 @@
 using Leash.Api.Auth;
 using Leash.Api.Http;
 using Leash.Core.Models.Dtos;
+using Leash.Core.Services;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -121,6 +123,21 @@ public sealed class ConfigController(
             current.SignupsOpen,
             current.MaintenanceBanner,
             current.DemoLoginVisible,
-            AuthSetup.GoogleConfigured(config)));
+            AuthSetup.GoogleConfigured(config),
+            Rules));
     }
+
+    /// <summary>
+    /// The same on every call: constants of the code, read once. Each number
+    /// is the one the server enforces with, so a client that shows it cannot
+    /// disagree with the refusal it would get (VALIDATION_PLAN.md V5).
+    /// </summary>
+    private static readonly PublicRulesDto Rules = new(
+        new LeadTimeHoursDto(LeadTime.StandardHours, LeadTime.MemberHours),
+        LateCancellation.WarningHours,
+        AvailabilityDayValidator.MaxSlotsPerDay,
+        AvailabilityRules.MaxDays,
+        IssueCodes.All,
+        ConflictCode.All.Select(c => c.Value).ToArray(),
+        ActionCodes.All);
 }

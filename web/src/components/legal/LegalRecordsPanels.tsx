@@ -11,6 +11,7 @@ import {
 import { useAsync } from "@/hooks/useAsync";
 import { Panel } from "@/components/ui/Panel";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * Under Your data (GDPR_PLAN.md Phase 2): the optional uses of your data you
@@ -32,7 +33,7 @@ export function LegalRecordsPanels({ userId }: { userId: string }) {
       toast.success(granted ? "Turned on. You can turn it off at any time." : "Turned off.");
       consents.reload();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't change that. Try again.");
+      toast.error(errorMessage(e, "Couldn't change that. Try again."));
     } finally {
       setBusy(null);
     }

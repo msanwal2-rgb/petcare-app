@@ -13,16 +13,17 @@ public sealed class AdminUserQueryValidator : AbstractValidator<AdminUserQuery>
     public AdminUserQueryValidator()
     {
         RuleFor(q => q.Q!).MaximumLength(200).When(q => q.Q is not null);
-        RuleFor(q => q.Role!).Must(UserRoles.IsValid).When(q => q.Role is not null).WithMessage("Unknown role");
-        RuleFor(q => q.StaffRole!).Must(StaffRoles.IsValid).When(q => q.StaffRole is not null)
+        RuleFor(q => q.Role!).Must(UserRoles.IsValid).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Role is not null).WithMessage("Unknown role");
+        RuleFor(q => q.StaffRole!).Must(StaffRoles.IsValid).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.StaffRole is not null)
             .WithMessage("Unknown staff role");
         RuleFor(q => q.Status!)
             .Must(s => s is AccountStatus.Active or AccountStatus.Suspended or AccountStatus.Deleted
                 or AccountStatus.Guest or AccountStatus.Pending or AccountStatus.RestrictedForErasure)
+            .WithErrorCode(IssueCodes.InvalidChoice)
             .When(q => q.Status is not null).WithMessage("Unknown status");
-        RuleFor(q => q.AuthMethod!).Must(m => m is "password" or "google")
+        RuleFor(q => q.AuthMethod!).Must(m => m is "password" or "google").WithErrorCode(IssueCodes.InvalidChoice)
             .When(q => q.AuthMethod is not null).WithMessage("Sign-in method must be password or google");
-        RuleFor(q => q.Sort!).Must(s => s is "newest" or "oldest" or "name" or "recent_login")
+        RuleFor(q => q.Sort!).Must(s => s is "newest" or "oldest" or "name" or "recent_login").WithErrorCode(IssueCodes.InvalidChoice)
             .When(q => q.Sort is not null).WithMessage("Sort must be newest, oldest, name or recent_login");
         RuleFor(q => q.Limit!.Value).GreaterThan(0).When(q => q.Limit is not null);
     }
@@ -40,7 +41,7 @@ public sealed class AdminUserActionValidator : AbstractValidator<AdminUserAction
 
     public AdminUserActionValidator()
     {
-        RuleFor(a => a.Action).Must(Actions.Contains)
+        RuleFor(a => a.Action).Must(Actions.Contains).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Action must be one of: {string.Join(", ", Actions)}");
 
         RuleFor(a => a.Verified).NotNull().When(a => a.Action == "verify")
@@ -57,7 +58,7 @@ public sealed class AdminUserActionValidator : AbstractValidator<AdminUserAction
 
         RuleFor(a => a.Roles).Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("List the roles")
-            .Must(r => r!.All(UserRoles.IsValid) && r!.Distinct().Count() == r!.Length)
+            .Must(r => r!.All(UserRoles.IsValid) && r!.Distinct().Count() == r!.Length).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Roles must be from: {string.Join(", ", UserRoles.All)}")
             .When(a => a.Action == "set_roles");
         RuleFor(a => a.Roles).Null().When(a => a.Action != "set_roles")
@@ -65,7 +66,7 @@ public sealed class AdminUserActionValidator : AbstractValidator<AdminUserAction
 
         RuleFor(a => a.StaffRoles).Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("List the staff roles")
-            .Must(r => r!.All(StaffRoles.IsValid) && r!.Distinct().Count() == r!.Length)
+            .Must(r => r!.All(StaffRoles.IsValid) && r!.Distinct().Count() == r!.Length).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Staff roles must be from: {string.Join(", ", StaffRoles.All)}")
             .When(a => a.Action == "set_staff_roles");
         RuleFor(a => a.StaffRoles).Null().When(a => a.Action != "set_staff_roles")
@@ -78,9 +79,9 @@ public sealed class AdminProfessionalQueryValidator : AbstractValidator<AdminPro
     public AdminProfessionalQueryValidator()
     {
         RuleFor(q => q.Q!).MaximumLength(200).When(q => q.Q is not null);
-        RuleFor(q => q.Kind!).Must(k => k is "caretaker" or "vet" or "shelter").When(q => q.Kind is not null)
+        RuleFor(q => q.Kind!).Must(k => k is "caretaker" or "vet" or "shelter").WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Kind is not null)
             .WithMessage("Kind must be caretaker, vet or shelter");
-        RuleFor(q => q.Status!).Must(s => s is "verified" or "pending" or "none").When(q => q.Status is not null)
+        RuleFor(q => q.Status!).Must(s => s is "verified" or "pending" or "none").WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Status is not null)
             .WithMessage("Status must be verified, pending or none");
         RuleFor(q => q.Limit!.Value).GreaterThan(0).When(q => q.Limit is not null);
     }
@@ -90,9 +91,9 @@ public sealed class AdminVerificationValidator : AbstractValidator<AdminVerifica
 {
     public AdminVerificationValidator()
     {
-        RuleFor(v => v.Kind).Must(k => k is "caretaker" or "vet" or "shelter")
+        RuleFor(v => v.Kind).Must(k => k is "caretaker" or "vet" or "shelter").WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage("Kind must be caretaker, vet or shelter");
-        RuleFor(v => v.Status).Must(s => s is "verified" or "pending" or "none")
+        RuleFor(v => v.Status).Must(s => s is "verified" or "pending" or "none").WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage("Status must be verified, pending or none");
         RuleFor(v => v.Note!).MaximumLength(500).When(v => v.Note is not null);
     }
@@ -111,10 +112,10 @@ public sealed class AdminPaymentQueryValidator : AbstractValidator<AdminPaymentQ
     public AdminPaymentQueryValidator()
     {
         RuleFor(q => q.Q!).MaximumLength(200).When(q => q.Q is not null);
-        RuleFor(q => q.Status!).Must(Statuses.Contains).When(q => q.Status is not null)
+        RuleFor(q => q.Status!).Must(Statuses.Contains).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Status is not null)
             .WithMessage("Unknown payment status");
         RuleFor(q => q.Kind!)
-            .Must(k => k is PaymentKinds.Order or PaymentKinds.SubscriptionInvoice or PaymentKinds.AdoptionFee)
+            .Must(k => k is PaymentKinds.Order or PaymentKinds.SubscriptionInvoice or PaymentKinds.AdoptionFee).WithErrorCode(IssueCodes.InvalidChoice)
             .When(q => q.Kind is not null).WithMessage("Unknown payment kind");
         RuleFor(q => q.Limit!.Value).GreaterThan(0).When(q => q.Limit is not null);
     }
@@ -126,7 +127,7 @@ public sealed class AdminRefundValidator : AbstractValidator<AdminRefundRequest>
     {
         RuleFor(r => r.AmountCents!.Value).GreaterThan(0).When(r => r.AmountCents is not null)
             .WithMessage("The amount must be positive");
-        RuleFor(r => r.Reason!).Must(RefundReasons.All.Contains).When(r => r.Reason is not null)
+        RuleFor(r => r.Reason!).Must(RefundReasons.All.Contains).WithErrorCode(IssueCodes.InvalidChoice).When(r => r.Reason is not null)
             .WithMessage($"Reason must be one of: {string.Join(", ", RefundReasons.All)}");
         RuleFor(r => r.Note!).MaximumLength(500).When(r => r.Note is not null);
     }
@@ -137,7 +138,7 @@ public sealed class AdminSubscriptionQueryValidator : AbstractValidator<AdminSub
     public AdminSubscriptionQueryValidator()
     {
         RuleFor(q => q.Q!).MaximumLength(200).When(q => q.Q is not null);
-        RuleFor(q => q.Status!).Must(SubscriptionStatuses.All.Contains).When(q => q.Status is not null)
+        RuleFor(q => q.Status!).Must(SubscriptionStatuses.All.Contains).WithErrorCode(IssueCodes.InvalidChoice).When(q => q.Status is not null)
             .WithMessage("Unknown subscription status");
         RuleFor(q => q.Limit!.Value).GreaterThan(0).When(q => q.Limit is not null);
     }
@@ -147,7 +148,7 @@ public sealed class AdminSubscriptionActionValidator : AbstractValidator<AdminSu
 {
     public AdminSubscriptionActionValidator()
     {
-        RuleFor(a => a.Action).Must(a => a is "cancel" or "resume" or "extend_grace")
+        RuleFor(a => a.Action).Must(a => a is "cancel" or "resume" or "extend_grace").WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage("Action must be cancel, resume or extend_grace");
         RuleFor(a => a.Days).NotNull().InclusiveBetween(1, 60).When(a => a.Action == "extend_grace")
             .WithMessage("Extend by 1 to 60 days");

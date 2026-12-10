@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { errorMessage } from "@/lib/serverErrors";
 import type { Message } from "@/types";
 import { getMessages, markMessagesRead, sendMessage } from "@/api/bookings";
 import { useAsync } from "@/hooks/useAsync";
@@ -60,8 +61,9 @@ export function MessageThread({
       await sendMessage(bookingId, text);
       setBody("");
       reload();
-    } catch {
-      toast.error("Couldn’t send your message. Try again.");
+    } catch (e) {
+      // Too long, or the booking closed: the server says which.
+      toast.error("Couldn’t send your message", { description: errorMessage(e) });
     } finally {
       setSending(false);
     }

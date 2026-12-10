@@ -21,6 +21,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 const KINDS: LegalKind[] = ["terms", "privacy_notice", "cookie_policy"];
 
@@ -57,7 +58,7 @@ export default function AdminLegalPage() {
       const draft = await createLegalDraft({ kind, fromRepositoryDraft });
       navigate(`/dashboard/admin/legal/${draft.document.id}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't start a draft");
+      toast.error(errorMessage(e, "Couldn't start a draft"));
       setCreating(null);
     }
   }
@@ -66,7 +67,7 @@ export default function AdminLegalPage() {
     try {
       setOutstanding(await getLegalOutstanding(kind, 0, 100));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't load the list");
+      toast.error(errorMessage(e, "Couldn't load the list"));
     }
   }
 

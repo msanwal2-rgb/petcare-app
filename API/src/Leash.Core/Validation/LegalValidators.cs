@@ -20,7 +20,7 @@ public sealed class CreateLegalDraftRequestValidator : AbstractValidator<CreateL
 {
     public CreateLegalDraftRequestValidator()
     {
-        RuleFor(r => r.Kind).Must(LegalDocumentKinds.IsValid)
+        RuleFor(r => r.Kind).Must(LegalDocumentKinds.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage("Kind must be terms, privacy_notice or cookie_policy");
         RuleFor(r => r.Title!).MaximumLength(200).When(r => r.Title is not null);
         RuleFor(r => r.Body!).MaximumLength(LegalLimits.Body).When(r => r.Body is not null);
@@ -49,7 +49,7 @@ public sealed class PublishLegalRequestValidator : AbstractValidator<PublishLega
     {
         RuleFor(r => r.LegalReview).NotEmpty()
             .WithMessage("Say whether a lawyer approved this exact text: pending or approved");
-        RuleFor(r => r.LegalReview!).Must(LegalReview.IsValid).When(r => !string.IsNullOrEmpty(r.LegalReview))
+        RuleFor(r => r.LegalReview!).Must(LegalReview.IsValid).WithErrorCode(IssueCodes.InvalidChoice).When(r => !string.IsNullOrEmpty(r.LegalReview))
             .WithMessage("Legal review must be pending or approved");
         RuleFor(r => r.ApprovalReference).NotEmpty().When(r => r.LegalReview == LegalReview.Approved)
             .WithMessage("An approved version needs the approval's reference: who approved it, when, and where that is recorded");

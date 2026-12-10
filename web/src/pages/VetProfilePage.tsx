@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useSession } from "@/store/session";
-import { getVetProfileForUser, saveVetProfile } from "@/api/vets";
+import { checkVetProfile, getVetProfileForUser, saveVetProfile } from "@/api/vets";
 import { useAsync } from "@/hooks/useAsync";
 import { VetProfileForm } from "@/components/vet/VetProfileForm";
 import { AvailabilityEditor } from "@/components/AvailabilityEditor";
@@ -76,6 +76,7 @@ export default function VetProfilePage() {
             onSave={async (availability) =>
               (await saveVetProfile(currentUser.id, { availability })).availability
             }
+            onCheck={(availability) => checkVetProfile(currentUser.id, { availability })}
           />
         ) : (
           <p className="rounded-xl border border-dashed border-mist px-4 py-6 text-center text-sm text-charcoal/60">

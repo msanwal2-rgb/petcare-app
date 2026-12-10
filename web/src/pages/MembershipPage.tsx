@@ -17,6 +17,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCents, formatDate } from "@/lib/utils";
 import type { SubscriptionStatus } from "@/types";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * The member's own view of their membership.
@@ -97,7 +98,7 @@ export default function MembershipPage() {
       reload();
     } catch (e) {
       toast.error("That didn't work", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     } finally {
       setBusy(false);
@@ -111,7 +112,7 @@ export default function MembershipPage() {
       window.location.href = url;
     } catch (e) {
       toast.error("We couldn't open your billing settings", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
       setBusy(false);
     }

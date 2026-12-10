@@ -26,6 +26,14 @@ public sealed record BookingDto(
     [System.Text.Json.Serialization.JsonIgnore(
         Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public GuestContactDto? GuestContact { get; init; }
+
+    /// <summary>
+    /// What the caller may do next (VALIDATION_PLAN.md V3). On the
+    /// participants' reads and on a status move's answer; absent elsewhere.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BookingActionsDto? Actions { get; init; }
 }
 
 /// <summary>A guest owner's name, email and phone, for the caretaker or clinic they booked.</summary>

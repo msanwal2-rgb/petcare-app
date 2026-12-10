@@ -139,6 +139,13 @@ public sealed record AppointmentTimelineDto(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuestContactDto? GuestContact { get; init; }
+
+    /// <summary>
+    /// What the caller may do next (VALIDATION_PLAN.md V3). On the
+    /// participants' reads and on a write's answer; absent elsewhere.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AppointmentActionsDto? Actions { get; init; }
 }
 
 /// <summary>

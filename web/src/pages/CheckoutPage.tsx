@@ -2,7 +2,7 @@ import { Link, useNavigate } from "react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { ShippingAddress } from "@/types";
-import { createOrder, quote as quoteCart, syncPayment } from "@/api/orders";
+import { checkOrder, createOrder, quote as quoteCart, syncPayment } from "@/api/orders";
 import { ApiError } from "@/api/_client";
 import { PaymentForm } from "@/components/store/PaymentForm";
 import { STRIPE_KEY } from "@/lib/payments";
@@ -20,6 +20,15 @@ import { ProgressLeash } from "@/components/ui/ProgressLeash";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { AlertIcon, HomeIcon } from "@/components/ui/icons";
 import { cn, formatCents, formatRange } from "@/lib/utils";
+import { errorMessage, serverProblems } from "@/lib/serverErrors";
+
+/** The address form's fields, and where the order's paths land on them. */
+const ADDRESS_FIELDS = ["name", "line1", "line2", "city", "state", "postalCode", "phone", "instructions"];
+const ADDRESS_PATHS: Record<string, string> = {
+  ...Object.fromEntries(ADDRESS_FIELDS.map((f) => [`shippingAddress.${f}`, f])),
+  shippingAddress: "line1",
+  deliveryInstructions: "instructions",
+};
 
 /**
  * "Pay" is its own step now that a card is genuinely collected. With the demo
@@ -61,6 +70,9 @@ export default function CheckoutPage() {
   const [edits, setEdits] = useState<Partial<ShippingAddress>>({});
   const [instructions, setInstructions] = useState("");
   const [step, setStep] = useState(0);
+  // The server's messages about the address, by field (VALIDATION_PLAN.md V6).
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [checking, setChecking] = useState(false);
   const [placing, setPlacing] = useState(false);
   /** Set after a 502: the order exists, and only its payment needs retrying. */
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
@@ -142,6 +154,38 @@ export default function CheckoutPage() {
 
   function set<K extends keyof ShippingAddress>(key: K, value: ShippingAddress[K]) {
     setEdits((e) => ({ ...e, [key]: value }));
+    setProblems((p) => ({ ...p, [key]: "" }));
+  }
+
+  function orderInput() {
+    return {
+      items: cartToLines(lines),
+      shippingAddress: address,
+      deliveryInstructions: instructions.trim(),
+      petId: petId ?? undefined,
+    };
+  }
+
+  /** Put the server's 400 on the address fields. True when something landed there. */
+  function showAddressProblems(e: unknown): boolean {
+    const { fields, other } = serverProblems(e, ADDRESS_FIELDS, ADDRESS_PATHS);
+    setProblems(fields);
+    if (other) toast.error("Couldn't place that order", { description: other });
+    return Object.keys(fields).length > 0;
+  }
+
+  /** The address is the server's to judge: checked, nothing placed, before the review step. */
+  async function review() {
+    setChecking(true);
+    try {
+      await checkOrder(orderInput());
+      setProblems({});
+      setStep(1);
+    } catch (e) {
+      showAddressProblems(e);
+    } finally {
+      setChecking(false);
+    }
   }
 
   function shipToCaretaker() {
@@ -169,12 +213,7 @@ export default function CheckoutPage() {
     try {
       const order = pendingOrderId
         ? await syncPayment(pendingOrderId)
-        : await createOrder({
-            items: cartToLines(lines),
-            shippingAddress: address,
-            deliveryInstructions: instructions.trim(),
-            petId: petId ?? undefined,
-          });
+        : await createOrder(orderInput());
 
       // A synchronous provider (the demo) has already settled, and the order
       // comes back paid. A real one hands back a client secret and the customer
@@ -202,9 +241,13 @@ export default function CheckoutPage() {
       } else if (e instanceof ApiError && e.status === 409) {
         // Something sold out or lost its prescription in the meantime.
         requote();
+      } else if (e instanceof ApiError && e.issues?.length) {
+        setPlacing(false);
+        if (showAddressProblems(e)) setStep(0);
+        return;
       }
       toast.error("Couldn't place that order", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
       setPlacing(false);
     }
@@ -274,7 +317,7 @@ export default function CheckoutPage() {
                 </p>
               )}
 
-              <Field label="Recipient name" htmlFor="c-name">
+              <Field label="Recipient name" htmlFor="c-name" error={problems.name || undefined}>
                 <Input
                   id="c-name"
                   value={address.name}
@@ -282,7 +325,7 @@ export default function CheckoutPage() {
                 />
               </Field>
 
-              <Field label="Street address" htmlFor="c-line1">
+              <Field label="Street address" htmlFor="c-line1" error={problems.line1 || undefined}>
                 <Input
                   id="c-line1"
                   value={address.line1}
@@ -291,7 +334,7 @@ export default function CheckoutPage() {
                 />
               </Field>
 
-              <Field label="Apartment, suite, etc." htmlFor="c-line2" hint="Optional">
+              <Field label="Apartment, suite, etc." htmlFor="c-line2" error={problems.line2 || undefined} hint="Optional">
                 <Input
                   id="c-line2"
                   value={address.line2}
@@ -300,14 +343,14 @@ export default function CheckoutPage() {
               </Field>
 
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-                <Field label="City" htmlFor="c-city">
+                <Field label="City" htmlFor="c-city" error={problems.city || undefined}>
                   <Input
                     id="c-city"
                     value={address.city}
                     onChange={(e) => set("city", e.target.value)}
                   />
                 </Field>
-                <Field label="State" htmlFor="c-state">
+                <Field label="State" htmlFor="c-state" error={problems.state || undefined}>
                   <Input
                     id="c-state"
                     value={address.state}
@@ -315,7 +358,7 @@ export default function CheckoutPage() {
                     maxLength={2}
                   />
                 </Field>
-                <Field label="ZIP" htmlFor="c-zip">
+                <Field label="ZIP" htmlFor="c-zip" error={problems.postalCode || undefined}>
                   <Input
                     id="c-zip"
                     value={address.postalCode}
@@ -324,7 +367,7 @@ export default function CheckoutPage() {
                 </Field>
               </div>
 
-              <Field label="Phone" htmlFor="c-phone" hint="For delivery updates">
+              <Field label="Phone" htmlFor="c-phone" error={problems.phone || undefined} hint="For delivery updates">
                 <Input
                   id="c-phone"
                   value={address.phone}
@@ -332,7 +375,7 @@ export default function CheckoutPage() {
                 />
               </Field>
 
-              <Field label="Delivery instructions" htmlFor="c-notes" hint="Optional">
+              <Field label="Delivery instructions" htmlFor="c-notes" error={problems.instructions || undefined} hint="Optional">
                 <Textarea
                   id="c-notes"
                   value={instructions}
@@ -344,10 +387,10 @@ export default function CheckoutPage() {
               <div className="flex justify-end">
                 <Button
                   variant="cta"
-                  disabled={!addressComplete || blocked || quoting}
-                  onClick={() => setStep(1)}
+                  disabled={!addressComplete || blocked || quoting || checking}
+                  onClick={review}
                 >
-                  Review order
+                  {checking ? "Checking…" : "Review order"}
                 </Button>
               </div>
             </div>

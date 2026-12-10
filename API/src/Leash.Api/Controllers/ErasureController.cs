@@ -3,6 +3,7 @@ using Leash.Api.Http;
 using Leash.Core.Email;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -67,7 +68,7 @@ public sealed class ErasureController(
         {
             CancelErasureOutcome.Cancelled => Ok(new OkResponse(true)),
             CancelErasureOutcome.TooLate => ApiResults.Conflict(
-                "Your account is already being deleted, so it can't be cancelled any more."),
+                ConflictCode.TooLate, "Your account is already being deleted, so it can't be cancelled any more."),
             _ => ApiResults.BadRequest("This link is invalid or has expired."),
         };
     }
@@ -77,7 +78,9 @@ public sealed class ErasureController(
         ErasureFailure.NotFound => ApiResults.NotFound(refusal.Message),
         ErasureFailure.WrongPassword or ErasureFailure.SignInAgain =>
             ApiResults.Forbidden(refusal.Message),
-        ErasureFailure.Blocked => ApiResults.Conflict(refusal.Message, new { code = "blocked", blockers = refusal.Blockers }),
-        _ => ApiResults.Conflict(refusal.Message),
+        ErasureFailure.Blocked => ApiResults.Conflict(ConflictCode.Blocked, refusal.Message, new { blockers = refusal.Blockers }),
+        _ => ApiResults.Conflict(
+            refusal.Kind == ErasureFailure.LastAdmin ? ConflictCode.LastAdmin : ConflictCode.AlreadyRequested,
+            refusal.Message),
     };
 }

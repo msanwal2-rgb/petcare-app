@@ -10,14 +10,16 @@ import { XIcon } from "@/components/ui/icons";
 import { fromDateTimeInputs, toDateInput, toTimeInput } from "@/lib/calendar";
 import { DURATION, EASE_OUT } from "@/lib/motion";
 import { formatRange } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 const LENGTHS = [15, 20, 30, 45, 60, 90, 120, 180];
 
 /**
  * The vet moves a visit to a new time. Date, start time and length — the
  * length defaults to the visit's own, so moving a 30-minute consult keeps it
- * 30 minutes. The server checks everything again: vet only, requested or
- * confirmed only, in the future; the owner is told in the app and by email.
+ * 30 minutes. The rules are the server's alone (VALIDATION_PLAN.md V6): vet only,
+ * requested or confirmed only, in the future — its refusal shows in the dialog.
+ * The owner is told in the app and by email.
  */
 export function RescheduleDialog({
   appointment,
@@ -56,7 +58,6 @@ export function RescheduleDialog({
     e.preventDefault();
     const start = fromDateTimeInputs(date, time);
     if (!start) return setError("Choose a date and a start time.");
-    if (Date.parse(start) <= Date.now()) return setError("The new time has to be in the future.");
     const end = new Date(Date.parse(start) + minutes * 60_000).toISOString();
 
     setBusy(true);
@@ -71,7 +72,7 @@ export function RescheduleDialog({
       });
       onDone(moved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn’t move it. Try again.");
+      setError(errorMessage(err, "Couldn’t move it. Try again."));
     } finally {
       setBusy(false);
     }

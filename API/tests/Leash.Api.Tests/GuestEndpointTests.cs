@@ -383,8 +383,10 @@ public sealed class GuestEndpointTests(DatabaseFixture db) : IAsyncLifetime
         var signup = await _app.CreateSessionClient().PostAsJsonAsync("/api/v1/auth/signup",
             new { name = "Maya", email = "maya.chen@example.com", password = "a-new-password", agreement = TestAgreement.Body });
 
+        // A real account's address: the plain "taken" refusal, not the guest's
+        // finish_setup. Every 409 carries a code since VALIDATION_PLAN.md V1.
         Assert.Equal(HttpStatusCode.Conflict, signup.StatusCode);
-        Assert.False((await JsonOf(signup)).TryGetProperty("code", out _));
+        Assert.Equal("email_taken", (await JsonOf(signup)).GetProperty("code").GetString());
     }
 
     [Fact]

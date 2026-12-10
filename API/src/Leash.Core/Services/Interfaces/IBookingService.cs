@@ -109,6 +109,21 @@ public interface IBookingService
         string callerId, CreateBookingRequest input, Leash.Core.Persistence.ITransactionScope scope,
         CancellationToken ct = default, GuestOrigin? guest = null);
 
+    /// <summary>
+    /// Every rule of <see cref="CreateAsync"/>, saving nothing — the answer to
+    /// <c>X-Leash-Validate-Only</c> (VALIDATION_PLAN.md V4). Null means the
+    /// booking would be accepted.
+    /// </summary>
+    Task<BookingFailure?> CheckAsync(
+        string callerId, CreateBookingRequest input, CancellationToken ct = default);
+
+    /// <summary>
+    /// The booking rules a guest booking meets, without the guest: dates,
+    /// standard lead time, the caretaker's service and hours. Never the account.
+    /// </summary>
+    Task<BookingFailure?> CheckForGuestAsync(
+        CreateBookingRequest input, CancellationToken ct = default);
+
     Task<(BookingDto? Booking, BookingFailure? Failure)> UpdateStatusAsync(
         string callerId, string bookingId, string status, CancellationToken ct = default);
 }

@@ -2,6 +2,7 @@ using Leash.Api.Auth;
 using Leash.Api.Http;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -179,40 +180,40 @@ public sealed class AdoptionsController(
         AdoptionFailure.PetNotFound => ApiResults.BadRequest("No such animal"),
         AdoptionFailure.ListingNotFound => ApiResults.BadRequest("No such listing"),
         AdoptionFailure.PetNotYours => ApiResults.Forbidden("You can only list an animal your shelter owns"),
-        AdoptionFailure.AlreadyListed => ApiResults.Conflict("That animal is already listed"),
+        AdoptionFailure.AlreadyListed => ApiResults.Conflict(ConflictCode.AlreadyListed, "That animal is already listed"),
         // Either somebody completed it a moment ago, or the animal moved by
         // other means. Both are "reload and look again".
-        AdoptionFailure.NotShelterOwned => ApiResults.Conflict("Your shelter no longer owns that animal"),
+        AdoptionFailure.NotShelterOwned => ApiResults.Conflict(ConflictCode.NotShelterOwned, "Your shelter no longer owns that animal"),
         AdoptionFailure.InvalidTransition => ApiResults.Conflict(
-            r.To is null
+            ConflictCode.InvalidTransition, r.To is null
                 ? "This application isn't ready to complete"
                 : $"Cannot move it from \"{r.From}\" to \"{r.To}\"",
             new { from = r.From, to = r.To }),
         AdoptionFailure.WrongActor => ApiResults.Forbidden(
             r.To == "withdrawn" ? "Only the applicant can do that" : "Only the shelter can do that"),
         AdoptionFailure.ListingUnavailable => ApiResults.Conflict(
-            "That animal is no longer available", new { status = r.From }),
+            ConflictCode.ListingUnavailable, "That animal is no longer available", new { status = r.From }),
         AdoptionFailure.OwnListing => ApiResults.BadRequest("That's your own listing"),
-        AdoptionFailure.Duplicate => ApiResults.Conflict("You already have an open application for this animal"),
+        AdoptionFailure.Duplicate => ApiResults.Conflict(ConflictCode.DuplicateApplication, "You already have an open application for this animal"),
         // One approval per listing at a time, so two people are never both
         // asked for money for one animal.
         AdoptionFailure.AlreadyApproved => ApiResults.Conflict(
-            "Another applicant is already approved for this animal", new { applicationId = r.ApplicationId }),
+            ConflictCode.AlreadyApproved, "Another applicant is already approved for this animal", new { applicationId = r.ApplicationId }),
         AdoptionFailure.NotApplicant => ApiResults.Forbidden("Only the applicant can pay this fee"),
         AdoptionFailure.NotShelter => ApiResults.Forbidden("Only the shelter can complete an adoption"),
         AdoptionFailure.NotApproved => ApiResults.Conflict(
-            "You can pay once the shelter has approved you", new { status = r.From }),
-        AdoptionFailure.NoFee => ApiResults.Conflict("This adoption has no fee"),
-        AdoptionFailure.AlreadyPaid => ApiResults.Conflict("This fee has already been paid"),
+            ConflictCode.NotApproved, "You can pay once the shelter has approved you", new { status = r.From }),
+        AdoptionFailure.NoFee => ApiResults.Conflict(ConflictCode.NoFee, "This adoption has no fee"),
+        AdoptionFailure.AlreadyPaid => ApiResults.Conflict(ConflictCode.AlreadyPaid, "This fee has already been paid"),
         AdoptionFailure.PaymentSetupFailed => ApiResults.BadGateway(
             "We couldn't start the payment. Please try again.", new { applicationId = id }),
         AdoptionFailure.FeeUnpaid => ApiResults.Conflict(
-            "The adoption fee hasn't been paid yet", new { paymentStatus = r.PaymentStatus }),
+            ConflictCode.FeeUnpaid, "The adoption fee hasn't been paid yet", new { paymentStatus = r.PaymentStatus }),
         // The ids go back so the UI can name what is in the way rather than
         // saying no and leaving the shelter to guess.
         AdoptionFailure.LiveEngagements => ApiResults.Conflict(
-            "This animal still has a booking or a vet appointment open",
-            new { code = "live_engagements", bookingIds = r.BookingIds, appointmentIds = r.AppointmentIds }),
+            ConflictCode.LiveEngagements, "This animal still has a booking or a vet appointment open",
+            new { bookingIds = r.BookingIds, appointmentIds = r.AppointmentIds }),
         _ => throw new ArgumentOutOfRangeException(nameof(r), r.Kind, null),
     };
 }

@@ -138,7 +138,16 @@ public sealed record OrderDto(
     DateTimeOffset? EstimatedDeliveryAt,
     DateTimeOffset? DeliveredAt,
     OrderItemDto[] Items,
-    OrderEventDto[] Events);
+    OrderEventDto[] Events)
+{
+    /// <summary>
+    /// The customer's buttons (VALIDATION_PLAN.md V3), on their own reads and
+    /// writes; absent for store operations.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OrderActionsDto? Actions { get; init; }
+}
 
 /// <summary>
 /// What the browser needs to finish paying. <see cref="ClientSecret"/> is null

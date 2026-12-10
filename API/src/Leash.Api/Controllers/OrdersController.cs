@@ -2,6 +2,7 @@ using Leash.Api.Auth;
 using Leash.Api.Http;
 using Leash.Core.Models.Dtos;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -62,11 +63,11 @@ public sealed class OrdersController(IOrderService orders, IRateLimitService rat
                 Flatten(outcome.Placed)),
 
             OrderFailure.Unavailable => ApiResults.Conflict(
-                "Some items can't be bought as they are in your cart.",
+                ConflictCode.ItemsUnavailable, "Some items can't be bought as they are in your cart.",
                 new { quote = outcome.Quote }),
 
             OrderFailure.StockRace => ApiResults.Conflict(
-                "Someone else just bought the last of one of your items.",
+                ConflictCode.SoldOut, "Someone else just bought the last of one of your items.",
                 new { productId = outcome.ProductId }),
 
             OrderFailure.PaymentSetupFailed => ApiResults.BadGateway(
@@ -164,6 +165,7 @@ public sealed class OrdersController(IOrderService orders, IRateLimitService rat
             ["deliveredAt"] = o.DeliveredAt,
             ["items"] = o.Items,
             ["events"] = o.Events,
+            ["actions"] = o.Actions,
             ["payment"] = placed.Payment,
         };
     }
@@ -183,15 +185,15 @@ public sealed class OrdersController(IOrderService orders, IRateLimitService rat
         OrderFailure.NotOps => ApiResults.Forbidden("Only store operations can move an order"),
 
         OrderFailure.InvalidTransition => ApiResults.Conflict(
-            "That status change isn't allowed from where this order is now.",
+            ConflictCode.InvalidTransition, "That status change isn't allowed from where this order is now.",
             new { orderId = id }),
 
         OrderFailure.ConcurrentChange => ApiResults.Conflict(
-            "This order changed while you were looking at it. Refresh and try again.",
+            ConflictCode.ConcurrentChange, "This order changed while you were looking at it. Refresh and try again.",
             new { orderId = id }),
 
         OrderFailure.NotCancellable => ApiResults.Conflict(
-            "This order is already with the carrier, so it can't be cancelled. "
+            ConflictCode.NotCancellable, "This order is already with the carrier, so it can't be cancelled. "
             + "You can refuse the delivery or ask for a refund.",
             new { orderId = id }),
 

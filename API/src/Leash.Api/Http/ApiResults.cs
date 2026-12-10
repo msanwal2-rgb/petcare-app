@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Leash.Api.Http;
@@ -21,8 +22,20 @@ namespace Leash.Api.Http;
 /// </summary>
 public static class ApiResults
 {
-    /// <summary>One validation failure, flattened to a path the client can map to a field.</summary>
-    public sealed record Issue(string Path, string Message);
+    /// <summary>
+    /// One validation failure, flattened to a path the client can map to a
+    /// field, with a <see cref="IssueCodes">code</see> a client can react to
+    /// or translate and, where the rule has them, the numbers behind it
+    /// (<c>{ "min": 1, "max": 400 }</c>). <c>params</c> is omitted when there
+    /// are none. Built from a FluentValidation failure by
+    /// <see cref="ValidationIssues.From"/>.
+    /// </summary>
+    public sealed record Issue(
+        string Path,
+        string Message,
+        string Code,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        IReadOnlyDictionary<string, object?>? Params = null);
 
     /// <summary>
     /// <c>Issues</c> is omitted when there are none, rather than serialised as
@@ -94,12 +107,15 @@ public static class ApiResults
     /// 409 — well-formed, but no longer satisfiable. An illegal status
     /// transition, or a cart that cannot be fulfilled.
     ///
+    /// <paramref name="code"/> is required and comes from the closed
+    /// <see cref="ConflictCode"/> set, so every 409 tells a client which
+    /// refusal it is without matching English text (VALIDATION_PLAN.md V1).
     /// <paramref name="extra"/> carries the endpoint-specific payload the UI
     /// needs to explain which line is the problem: <c>quote</c>,
-    /// <c>productId</c>.
+    /// <c>productId</c>. It sits beside <c>code</c> and never carries one.
     /// </summary>
-    public static ObjectResult Conflict(string message, object? extra = null)
-        => Merged(StatusCodes.Status409Conflict, message, extra);
+    public static ObjectResult Conflict(ConflictCode code, string message, object? extra = null)
+        => Merged(StatusCodes.Status409Conflict, message, extra, code.Value);
 
     /// <summary>
     /// 502 — the payment provider failed. The order exists and holds its stock;
@@ -117,10 +133,11 @@ public static class ApiResults
     public static ObjectResult Unavailable(string message)
         => new(new ErrorBody(message)) { StatusCode = StatusCodes.Status503ServiceUnavailable };
 
-    /// <summary>Merge `extra` into the envelope alongside `error`, rather than nesting it.</summary>
-    private static ObjectResult Merged(int status, string message, object? extra)
+    /// <summary>Merge `extra` into the envelope alongside `error` (and `code`), rather than nesting it.</summary>
+    private static ObjectResult Merged(int status, string message, object? extra, string? code = null)
     {
         var payload = new Dictionary<string, object?> { ["error"] = message };
+        if (code is not null) payload["code"] = code;
 
         if (extra is not null)
             foreach (var property in extra.GetType().GetProperties())

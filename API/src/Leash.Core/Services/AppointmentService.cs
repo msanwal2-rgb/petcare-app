@@ -4,6 +4,7 @@ using Leash.Core.Models.Enums;
 using Leash.Core.Persistence;
 using Leash.Core.Repositories.Interfaces;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 
 namespace Leash.Core.Services;
 
@@ -23,6 +24,7 @@ public sealed class AppointmentService(
     IEntitlementService entitlements,
     IUserRepository users,
     IActivityLog activity,
+    IReviewRepository reviews,
     IUnitOfWork unitOfWork) : IAppointmentService
 {
     /// <summary>
@@ -83,7 +85,10 @@ public sealed class AppointmentService(
 
         // The clinic reading a guest's visit (STATUS §3-G): a guest has no
         // account to be reached through, so this is how.
-        var dto = appointment.ToDto();
+        // The participant check above means: the owner, or else the clinic —
+        // the same order ActorFor resolves a write in.
+        var side = appointment.OwnerId == callerId ? AppointmentActor.Owner : AppointmentActor.Vet;
+        var dto = (await WithActionsAsync(callerId, side, [appointment], ct: ct))[0];
         if (appointment.OwnerId != callerId
             && await users.GetByIdAsync(appointment.OwnerId, ct: ct) is { } owner
             && AccountStatus.IsUnclaimed(owner.Status))
@@ -92,11 +97,91 @@ public sealed class AppointmentService(
         return (dto, null);
     }
 
+    /// <summary>
+    /// The rule a status move answers to — used by the move itself and by
+    /// <see cref="ActionsFor"/>, so a button and the write cannot disagree.
+    /// Legality first, then authority (see <see cref="UpdateStatusAsync"/>).
+    /// </summary>
+    private static AppointmentFailure? CheckMove(string from, string to, AppointmentActor actor)
+    {
+        if (!Transitions.TryGetValue(from, out var allowed) || !allowed.Contains(to))
+            return AppointmentFailure.InvalidTransition;
+
+        return ActorAllowed[to].Contains(actor) ? null : AppointmentFailure.WrongActor;
+    }
+
+    /// <summary>The rule a new time answers to, for <see cref="RescheduleAsync"/> and its action alike.</summary>
+    private static AppointmentFailure? CheckReschedule(string status, AppointmentActor actor)
+        => !Reschedulable.Contains(status) ? AppointmentFailure.NotReschedulable
+            : actor != AppointmentActor.Vet ? AppointmentFailure.WrongActor
+            : null;
+
+    /// <summary>
+    /// What <paramref name="side"/> may do to <paramref name="appointment"/>
+    /// now (VALIDATION_PLAN.md V3), by the rules the writes use. A move to the
+    /// status it already has is a harmless no-op for the write, but nothing to
+    /// offer as a button, so it reads as not allowed.
+    /// </summary>
+    public static AppointmentActionsDto ActionsFor(
+        VetAppointmentEntity appointment, AppointmentActor side, DateTimeOffset now, bool reviewed)
+    {
+        ActionState Move(string to) =>
+            appointment.Status == to
+                ? ActionState.No(ConflictCode.InvalidTransition)
+                : CheckMove(appointment.Status, to, side) switch
+                {
+                    null => ActionState.Yes,
+                    AppointmentFailure.InvalidTransition => ActionState.No(ConflictCode.InvalidTransition),
+                    _ => ActionState.NotPermitted,
+                };
+
+        var reschedule = CheckReschedule(appointment.Status, side) switch
+        {
+            null => ActionState.Yes,
+            AppointmentFailure.NotReschedulable => ActionState.No(ConflictCode.NotReschedulable),
+            _ => ActionState.NotPermitted,
+        };
+
+        // ReviewService.CreateForAppointmentAsync: completed first, then the
+        // owner only (one direction), then once.
+        var review = appointment.Status != AppointmentStatuses.Completed ? ActionState.No(ConflictCode.NotCompleted)
+            : side != AppointmentActor.Owner ? ActionState.NotPermitted
+            : reviewed ? ActionState.No(ConflictCode.AlreadyReviewed)
+            : ActionState.Yes;
+
+        return new AppointmentActionsDto(
+            Confirm: Move(AppointmentStatuses.Confirmed),
+            Decline: Move(AppointmentStatuses.Declined),
+            Start: Move(AppointmentStatuses.InProgress),
+            Complete: Move(AppointmentStatuses.Completed),
+            Cancel: ActionState.Cancel(Move(AppointmentStatuses.Cancelled), appointment.StartDateTime, now),
+            Reschedule: reschedule,
+            Review: review);
+    }
+
+    /// <summary>
+    /// Appointments as <paramref name="side"/> sees them, each with its
+    /// actions. One query for the whole page finds which ones the caller has
+    /// reviewed. The fee stays as <c>ToDto</c> left it.
+    /// </summary>
+    private async Task<AppointmentTimelineDto[]> WithActionsAsync(
+        string callerId, AppointmentActor side, IReadOnlyList<VetAppointmentEntity> rows,
+        ITransactionScope? scope = null, CancellationToken ct = default)
+    {
+        var completed = side == AppointmentActor.Owner
+            ? rows.Where(a => a.Status == AppointmentStatuses.Completed).Select(a => a.Id).ToArray()
+            : [];
+        var reviewed = await reviews.ListReviewedSubjectsAsync(callerId, ReviewKinds.VetAppointment, completed, scope, ct);
+        var now = Ids.Now();
+
+        return [.. rows.Select(a => a.ToDto() with { Actions = ActionsFor(a, side, now, reviewed.Contains(a.Id)) })];
+    }
+
     public async Task<AppointmentPage> ListMineAsync(
         string callerId, string? cursor, int limit, CancellationToken ct = default)
     {
         var (rows, next) = await appointments.ListByOwnerAsync(callerId, cursor, limit, ct: ct);
-        return new AppointmentPage([.. rows.Select(a => a.ToDto())], next);
+        return new AppointmentPage(await WithActionsAsync(callerId, AppointmentActor.Owner, rows, ct: ct), next);
     }
 
     public async Task<AppointmentPage?> ListForVetAsync(
@@ -108,7 +193,7 @@ public sealed class AppointmentService(
         if (!await access.OwnsVetProfileAsync(callerId, vetId, ct: ct)) return null;
 
         var (rows, next) = await appointments.ListByVetAsync(vetId, cursor, limit, ct: ct);
-        return new AppointmentPage([.. rows.Select(a => a.ToDto())], next);
+        return new AppointmentPage(await WithActionsAsync(callerId, AppointmentActor.Vet, rows, ct: ct), next);
     }
 
     public async Task<AppointmentPage> ListMyScheduleAsync(
@@ -117,7 +202,7 @@ public sealed class AppointmentService(
     {
         var (rows, next) = await appointments.ListByOwnerInWindowAsync(
             callerId, window, cursor, limit, ct: ct);
-        return new AppointmentPage([.. rows.Select(a => a.ToDto())], next);
+        return new AppointmentPage(await WithActionsAsync(callerId, AppointmentActor.Owner, rows, ct: ct), next);
     }
 
     public async Task<AppointmentPage?> ListVetScheduleAsync(
@@ -129,7 +214,7 @@ public sealed class AppointmentService(
 
         var (rows, next) = await appointments.ListByVetInWindowAsync(
             vetId, window, cursor, limit, ct: ct);
-        return new AppointmentPage([.. rows.Select(a => a.ToDto())], next);
+        return new AppointmentPage(await WithActionsAsync(callerId, AppointmentActor.Vet, rows, ct: ct), next);
     }
 
     /// <summary>
@@ -169,14 +254,11 @@ public sealed class AppointmentService(
         var actor = await ActorFor(callerId, appointment, scope, ct);
         if (actor is null) return (null, AppointmentFailure.NotParticipant);
 
-        if (!Reschedulable.Contains(appointment.Status))
-            return (null, AppointmentFailure.NotReschedulable);
-
-        if (actor != AppointmentActor.Vet) return (null, AppointmentFailure.WrongActor);
+        if (CheckReschedule(appointment.Status, actor.Value) is { } refused) return (null, refused);
 
         if (appointment.StartDateTime == input.StartDateTime
             && appointment.EndDateTime == input.EndDateTime)
-            return (appointment.ToDto(), null);
+            return ((await WithActionsAsync(callerId, actor.Value, [appointment], scope, ct))[0], null);
 
         var moved = await appointments.RescheduleAsync(
             appointmentId, input.StartDateTime, input.EndDateTime, Reschedulable, scope, ct);
@@ -191,7 +273,7 @@ public sealed class AppointmentService(
             moved.OwnerId, Notices.AppointmentRescheduled(moved.Id, moved.Reason), scope, ct);
 
         await scope.CommitAsync(ct);
-        return (moved.ToDto(), null);
+        return ((await WithActionsAsync(callerId, actor.Value, [moved], ct: ct))[0], null);
     }
 
     /// <summary>
@@ -254,33 +336,11 @@ public sealed class AppointmentService(
         if (!await access.OwnsPetAsync(callerId, input.PetId, scope, ct))
             return (null, AppointmentFailure.NotYourPet);
 
-        // A vet whose account is being deleted takes no new work (GDPR_PLAN.md Phase 3).
-        var vet = await vets.GetByIdAsync(input.VetId, scope, ct);
-        if (vet is null
-            || await users.GetByIdAsync(vet.UserId, scope, ct) is not { } vetUser
-            || AccountStatus.IsGone(vetUser.Status))
-            return (null, AppointmentFailure.VetNotFound);
-
         var pet = await pets.GetByIdAsync(input.PetId, scope, ct);
         if (pet is null) return (null, AppointmentFailure.NotYourPet);
 
-        // Both are refusals about the clinic rather than about the request, so
-        // both are 409 rather than 400: "we do not treat rabbits" is not a
-        // malformed booking.
-        if (!vet.AcceptedSpecies.Contains(pet.Species))
-            return (null, AppointmentFailure.SpeciesNotAccepted);
-
-        if (!vet.ConsultModes.Contains(input.Mode))
-            return (null, AppointmentFailure.ModeNotOffered);
-
-        // STATUS §3-G: the visit must sit inside hours the clinic published.
-        // The form only offers those, but the form is a courtesy; this is the
-        // rule.
-        var calendar = await vets.ListAvailabilityAsync(input.VetId, scope, ct);
-        if (!PublishedHours.CoversVisit(
-                calendar.Select(d => d.ToDto()), input.StartDateTime, input.EndDateTime,
-                input.UtcOffsetMinutes ?? 0))
-            return (null, AppointmentFailure.NotAvailable);
+        var (refused, vet) = await ProviderRulesAsync(input, pet.Species, scope, ct);
+        if (refused is not null || vet is null) return (null, refused ?? AppointmentFailure.VetNotFound);
 
         // V4: three numbers, snapshotted. A membership that lapses next month
         // does not rewrite what this appointment was quoted.
@@ -324,7 +384,77 @@ public sealed class AppointmentService(
                 start = created.StartDateTime, newAccount = guest?.NewAccount,
             }), scope, ct);
 
-        return (created.ToDto(), null);
+        // A guest has no account to act from, so their confirmation carries no actions.
+        return (guest is null
+            ? created.ToDto() with { Actions = ActionsFor(created, AppointmentActor.Owner, Ids.Now(), reviewed: false) }
+            : created.ToDto(), null);
+    }
+
+    /// <summary>
+    /// The rules about the clinic rather than the customer: it exists and
+    /// takes work, treats this species, offers this mode, and published the
+    /// hours. Shared by <see cref="CreateInAsync"/> and
+    /// <see cref="CheckForGuestAsync"/>.
+    /// </summary>
+    private async Task<(AppointmentFailure? Failure, VetProfileEntity? Vet)> ProviderRulesAsync(
+        CreateAppointmentRequest input, string species, ITransactionScope? scope, CancellationToken ct)
+    {
+        // A vet whose account is being deleted takes no new work (GDPR_PLAN.md Phase 3).
+        var vet = await vets.GetByIdAsync(input.VetId, scope, ct);
+        if (vet is null
+            || await users.GetByIdAsync(vet.UserId, scope, ct) is not { } vetUser
+            || AccountStatus.IsGone(vetUser.Status))
+            return (AppointmentFailure.VetNotFound, null);
+
+        // Both are refusals about the clinic rather than about the request, so
+        // both are 409 rather than 400: "we do not treat rabbits" is not a
+        // malformed booking.
+        if (!vet.AcceptedSpecies.Contains(species))
+            return (AppointmentFailure.SpeciesNotAccepted, null);
+
+        if (!vet.ConsultModes.Contains(input.Mode))
+            return (AppointmentFailure.ModeNotOffered, null);
+
+        // STATUS §3-G: the visit must sit inside hours the clinic published.
+        // The form only offers those, but the form is a courtesy; this is the
+        // rule.
+        var calendar = await vets.ListAvailabilityAsync(input.VetId, scope, ct);
+        if (!PublishedHours.CoversVisit(
+                calendar.Select(d => d.ToDto()), input.StartDateTime, input.EndDateTime,
+                input.UtcOffsetMinutes ?? 0))
+            return (AppointmentFailure.NotAvailable, null);
+
+        return (null, vet);
+    }
+
+    /// <summary>
+    /// Every rule of <see cref="CreateAsync"/>, saving nothing
+    /// (VALIDATION_PLAN.md V4): the appointment is written inside a transaction
+    /// that is never committed, so the answer is the write's own.
+    /// </summary>
+    public async Task<AppointmentFailure?> CheckAsync(
+        string callerId, CreateAppointmentRequest input, CancellationToken ct = default)
+    {
+        await using var scope = await unitOfWork.BeginAsync(ct);
+        var (_, failure) = await CreateInAsync(callerId, input, scope, ct);
+        return failure;   // disposed uncommitted: nothing is kept
+    }
+
+    /// <summary>
+    /// The appointment rules a guest visit would meet, before there is a guest
+    /// (VALIDATION_PLAN.md V4): the dates, the standard lead time — a guest is
+    /// never a member — and <see cref="ProviderRulesAsync"/> for the species
+    /// the guest gave. Nothing about the account, so this cannot be used to ask
+    /// whether an email is taken.
+    /// </summary>
+    public async Task<AppointmentFailure?> CheckForGuestAsync(
+        CreateAppointmentRequest input, string species, CancellationToken ct = default)
+    {
+        if (input.EndDateTime <= input.StartDateTime) return AppointmentFailure.BadDates;
+        if (!LeadTime.IsMet(input.StartDateTime, Ids.Now(), member: false)) return AppointmentFailure.LeadTime;
+
+        var (failure, _) = await ProviderRulesAsync(input, species, null, ct);
+        return failure;
     }
 
     /// <summary>
@@ -352,13 +482,9 @@ public sealed class AppointmentService(
         if (actor is null) return (null, AppointmentFailure.NotParticipant);
 
         var from = appointment.Status;
-        if (from == status) return (appointment.ToDto(), null);
+        if (from == status) return ((await WithActionsAsync(callerId, actor.Value, [appointment], scope, ct))[0], null);
 
-        if (!Transitions.TryGetValue(from, out var allowed) || !allowed.Contains(status))
-            return (null, AppointmentFailure.InvalidTransition);
-
-        if (!ActorAllowed[status].Contains(actor.Value))
-            return (null, AppointmentFailure.WrongActor);
+        if (CheckMove(from, status, actor.Value) is { } refused) return (null, refused);
 
         var updated = await appointments.UpdateStatusAsync(appointmentId, status, scope, ct);
         if (updated is null) return (null, AppointmentFailure.NotFound);
@@ -369,7 +495,7 @@ public sealed class AppointmentService(
         await AnnounceAsync(updated, scope, ct);
 
         await scope.CommitAsync(ct);
-        return (updated.ToDto(), null);
+        return ((await WithActionsAsync(callerId, actor.Value, [updated], ct: ct))[0], null);
     }
 
     /// <summary>
@@ -493,7 +619,8 @@ public sealed class AppointmentService(
         await AnnounceAsync(completed, scope, ct);
 
         await scope.CommitAsync(ct);
-        return (new VisitSummaryResult(completed.ToDto(), [.. written]), null);
+        var answered = (await WithActionsAsync(callerId, AppointmentActor.Vet, [completed], ct: ct))[0];
+        return (new VisitSummaryResult(answered, [.. written]), null);
     }
 
     /// <summary>

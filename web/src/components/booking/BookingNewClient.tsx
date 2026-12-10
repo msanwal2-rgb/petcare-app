@@ -3,16 +3,16 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { getCaretaker } from "@/api/caretakers";
 import { listMyPets } from "@/api/pets";
-import { createBooking } from "@/api/bookings";
-import { bookCaretakerAsGuest } from "@/api/guest";
-import { ApiError } from "@/api/_client";
+import { checkBooking, createBooking, type CreateBookingInput } from "@/api/bookings";
+import { bookCaretakerAsGuest, checkGuestBooking, type GuestBookingInput } from "@/api/guest";
 import { GuestDetailsForm } from "@/components/guest/GuestDetailsForm";
 import { AgreementFields } from "@/components/legal/AgreementFields";
 import { useLegalAgreement } from "@/components/legal/useLegalAgreement";
 import {
   EMPTY_GUEST,
+  GUEST_FIELDS,
+  GUEST_SERVER_FIELDS,
   guestProblems,
-  issueErrors,
   toGuestContact,
   toGuestPet,
   type GuestErrors,
@@ -32,7 +32,9 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { AuthRequired } from "@/components/AuthRequired";
 import { Avatar } from "@/components/Avatar";
 import { AvailabilityCalendar } from "@/components/AvailabilityCalendar";
-import { stayProblem, utcOffsetMinutesAt } from "@/lib/availability";
+import { utcOffsetMinutesAt } from "@/lib/availability";
+import { refusalCode } from "@/lib/serverErrors";
+import { requestProblems, type RequestProblems } from "@/lib/requestProblems";
 import {
   SERVICE_LABELS,
   formatCurrency,
@@ -45,6 +47,18 @@ import { PawIcon } from "@/components/ui/icons";
 
 const STEPS = ["Details", "Review", "Confirm"];
 
+/** The request's own fields, and where its paths land (signed-in and guest alike). */
+const REQUEST_FIELDS = ["petIds", "serviceType", "startDateTime", "endDateTime", "notes"];
+const REQUEST_PATHS: Record<string, string> = {
+  ...GUEST_SERVER_FIELDS,
+  "booking.serviceType": "serviceType",
+  "booking.startDateTime": "startDateTime",
+  "booking.endDateTime": "endDateTime",
+  "booking.notes": "notes",
+};
+/** Refusals about one field rather than the time. */
+const BY_CODE = { service_not_offered: "serviceType" };
+
 /**
  * Request a booking — the reference's three-step flow, unchanged in shape.
  *
@@ -56,9 +70,13 @@ const STEPS = ["Details", "Review", "Confirm"];
  *
  * The caretaker's published calendar sits above the dates (STATUS §3-G): the
  * server refuses a drop-off or pick-up outside their open hours, so the form
- * shows the hours, fills them in from a picked day, and says so before
- * sending. The browser's offset goes with the request so the server reads
- * those hours in the same zone.
+ * shows the hours and fills them in from a picked day. The browser's offset
+ * goes with the request so the server reads those hours in the same zone.
+ *
+ * **"Review request" asks the server first** (VALIDATION_PLAN.md V4, V6): the
+ * request is sent as a check, and every rule — the open hours, the notice a
+ * booking needs, the guest's details — answers from the server, on its field,
+ * before the person moves on. The form itself only says which boxes are empty.
  *
  * **As a guest** (`guest=1`, from the login page; STATUS §3-G) the pets step is
  * "Your details & your pet" instead, and the request goes to
@@ -77,6 +95,9 @@ export function BookingNewClient() {
   const guestMode = !currentUser && params.get("guest") === "1";
   const [guest, setGuest] = useState(EMPTY_GUEST);
   const [guestServerErrors, setGuestServerErrors] = useState<GuestErrors>({});
+  // The server's answer to the last check or send, until the person changes something.
+  const [problems, setProblems] = useState<RequestProblems | null>(null);
+  const [checking, setChecking] = useState(false);
   // A guest accepts the terms on their guest record, without an account (GDPR_PLAN.md Phase 2).
   const agreement = useLegalAgreement();
   const [accountExists, setAccountExists] = useState(false);
@@ -140,21 +161,23 @@ export function BookingNewClient() {
       </div>
     );
 
-  const datesValid =
-    draft.startDateTime &&
-    draft.endDateTime &&
-    new Date(draft.endDateTime) > new Date(draft.startDateTime);
-  const outsideHours = datesValid
-    ? stayProblem(caretaker.profile.availability, draft.startDateTime, draft.endDateTime)
-    : null;
+  // Both filled in. Whether the end is after the start is the server's to say.
+  const datesValid = draft.startDateTime && draft.endDateTime;
   const guestErrors: GuestErrors = guestMode
     ? { ...(attempted ? guestProblems(guest) : {}), ...guestServerErrors }
     : {};
   const whoValid = guestMode
     ? Object.keys(guestProblems(guest)).length === 0
     : draft.petIds.length > 0;
-  const detailsValid = whoValid && draft.serviceType && datesValid && !outsideHours;
+  const detailsValid = whoValid && draft.serviceType && datesValid;
+  const fieldProblem = (name: string) => problems?.fields[name];
   const loginAgain = `/login?callbackUrl=${encodeURIComponent(`/booking/new?caretakerId=${caretakerId}`)}`;
+
+  /** Change the draft, and drop the server's answer about what changed. */
+  function change(patch: Parameters<typeof draft.set>[0]) {
+    draft.set(patch);
+    setProblems(null);
+  }
 
   /** A picked day starts the stay at its first open hour; the end follows if it no longer fits. */
   function pickDay(date: string) {
@@ -162,48 +185,82 @@ export function BookingNewClient() {
     if (!first) return;
     const startDateTime = `${date}T${first.start}`;
     const endStillFits = draft.endDateTime && new Date(draft.endDateTime) > new Date(startDateTime);
-    draft.set({
+    change({
       startDateTime,
       endDateTime: endStillFits ? draft.endDateTime : `${date}T${first.end}`,
     });
   }
 
-  function goReview() {
+  /** The request as the server takes it. datetime-local is wall-clock time with no zone; the API wants an instant. */
+  function bookingInput(): CreateBookingInput {
+    const startDateTime = new Date(draft.startDateTime).toISOString();
+    return {
+      caretakerId: caretaker!.profile.id,
+      petIds: draft.petIds,
+      serviceType: draft.serviceType!,
+      startDateTime,
+      endDateTime: new Date(draft.endDateTime).toISOString(),
+      notes: draft.notes,
+      utcOffsetMinutes: utcOffsetMinutesAt(startDateTime),
+    };
+  }
+
+  function guestInput(): GuestBookingInput {
+    const { petIds: _petIds, ...rest } = bookingInput();
+    const booking = { ...rest, utcOffsetMinutes: utcOffsetMinutesAt(rest.startDateTime) };
+    return {
+      guest: toGuestContact(guest),
+      pet: toGuestPet(guest),
+      booking,
+      saveAccount: guest.saveAccount,
+      agreement: agreement.value(),
+    };
+  }
+
+  /** Put the server's answer on the form. True when something landed on a details-step field. */
+  function showProblems(e: unknown): boolean {
+    const found = requestProblems(e, [...GUEST_FIELDS, ...REQUEST_FIELDS], REQUEST_PATHS, BY_CODE);
+    setProblems(found);
+    const guestFields = Object.fromEntries(
+      Object.entries(found.fields).filter(([k]) => (GUEST_FIELDS as string[]).includes(k)),
+    );
+    setGuestServerErrors(guestFields);
+    if (found.other) toast.error("Couldn’t send that request", { description: found.other });
+    return found.when !== null || Object.keys(found.fields).length > 0;
+  }
+
+  async function goReview() {
     setAttempted(true);
     if (!detailsValid) {
       toast.error(
-        outsideHours ??
-          (guestMode
-            ? "Check your details and your pet’s, then pick a service and dates."
-            : "Add a pet, a service, and a valid date range to continue."),
+        guestMode
+          ? "Fill in your details and your pet’s, then pick a service and dates."
+          : "Add a pet, a service, and both dates to continue.",
       );
       return;
     }
-    draft.set({ step: "review" });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    // The server checks the whole request now and saves nothing, so a
+    // problem is found here, on its field, not on the last step.
+    setChecking(true);
+    try {
+      await (guestMode ? checkGuestBooking(guestInput()) : checkBooking(bookingInput()));
+      setProblems(null);
+      setGuestServerErrors({});
+      draft.set({ step: "review" });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+      showProblems(e);
+    } finally {
+      setChecking(false);
+    }
   }
 
   async function confirmAsGuest() {
     if (!caretaker || !draft.serviceType) return;
     if (!agreement.check()) return;
     setSubmitting(true);
-    const startDateTime = new Date(draft.startDateTime).toISOString();
-    const endDateTime = new Date(draft.endDateTime).toISOString();
     try {
-      const result = await bookCaretakerAsGuest({
-        guest: toGuestContact(guest),
-        pet: toGuestPet(guest),
-        booking: {
-          caretakerId: caretaker.profile.id,
-          serviceType: draft.serviceType,
-          startDateTime,
-          endDateTime,
-          notes: draft.notes,
-          utcOffsetMinutes: utcOffsetMinutesAt(startDateTime),
-        },
-        saveAccount: guest.saveAccount,
-        agreement: agreement.value(),
-      });
+      const result = await bookCaretakerAsGuest(guestInput());
       draft.reset();
       const state: GuestRequestedState = {
         what: "booking",
@@ -222,19 +279,13 @@ export function BookingNewClient() {
     } catch (e) {
       setSubmitting(false);
       if (agreement.handle(e)) return;
-      if (e instanceof ApiError && e.details?.code === "account_exists") {
+      if (refusalCode(e) === "account_exists") {
         setAccountExists(true);
         draft.set({ step: "details" });
         return;
       }
-      const fieldErrors = issueErrors(e);
-      if (Object.keys(fieldErrors).length > 0) {
-        setGuestServerErrors(fieldErrors);
-        draft.set({ step: "details" });
-      }
-      toast.error("Couldn’t send that request", {
-        description: e instanceof Error ? e.message : "Please try again.",
-      });
+      // Something changed since the check (the hours, the clock): back to the field.
+      if (showProblems(e)) draft.set({ step: "details" });
     }
   }
 
@@ -243,24 +294,13 @@ export function BookingNewClient() {
     if (!currentUser || !caretaker || !draft.serviceType) return;
     setSubmitting(true);
     try {
-      const booking = await createBooking({
-        caretakerId: caretaker.profile.id,
-        petIds: draft.petIds,
-        serviceType: draft.serviceType,
-        // datetime-local is wall-clock time with no zone; the API wants an instant.
-        startDateTime: new Date(draft.startDateTime).toISOString(),
-        endDateTime: new Date(draft.endDateTime).toISOString(),
-        notes: draft.notes,
-        utcOffsetMinutes: utcOffsetMinutesAt(new Date(draft.startDateTime).toISOString()),
-      });
+      const booking = await createBooking(bookingInput());
       toast.success("Booking requested — we’ll notify you when it’s accepted.");
       draft.reset();
       navigate(`/booking/${booking.id}`);
     } catch (e) {
-      toast.error("Couldn’t send that request", {
-        description: e instanceof Error ? e.message : "Please try again.",
-      });
       setSubmitting(false);
+      if (showProblems(e)) draft.set({ step: "details" });
     }
   }
 
@@ -323,7 +363,10 @@ export function BookingNewClient() {
                       key={pet.id}
                       pet={pet}
                       selected={draft.petIds.includes(pet.id)}
-                      onSelect={() => draft.togglePet(pet.id)}
+                      onSelect={() => {
+                        draft.togglePet(pet.id);
+                        setProblems(null);
+                      }}
                     />
                   ))
                 ) : (
@@ -336,8 +379,12 @@ export function BookingNewClient() {
                   />
                 )}
               </div>
-              {attempted && draft.petIds.length === 0 && (
+              {attempted && draft.petIds.length === 0 ? (
                 <p className="mt-1.5 text-xs text-leash">Select at least one pet.</p>
+              ) : (
+                fieldProblem("petIds") && (
+                  <p role="alert" className="mt-1.5 text-xs text-leash">{fieldProblem("petIds")}</p>
+                )
               )}
             </div>
             )}
@@ -352,7 +399,7 @@ export function BookingNewClient() {
                     <button
                       key={s}
                       type="button"
-                      onClick={() => draft.set({ serviceType: s as ServiceType })}
+                      onClick={() => change({ serviceType: s as ServiceType })}
                       aria-pressed={active}
                       className={cn(
                         "flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm transition-colors",
@@ -376,6 +423,9 @@ export function BookingNewClient() {
                   );
                 })}
               </div>
+              {fieldProblem("serviceType") && (
+                <p role="alert" className="mt-1.5 text-xs text-leash">{fieldProblem("serviceType")}</p>
+              )}
             </div>
 
             <div>
@@ -394,52 +444,60 @@ export function BookingNewClient() {
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Starts" htmlFor="start" error={attempted && !draft.startDateTime ? "Required" : undefined}>
+              <Field
+                label="Starts"
+                htmlFor="start"
+                error={attempted && !draft.startDateTime ? "Required" : fieldProblem("startDateTime")}
+              >
                 <input
                   id="start"
                   type="datetime-local"
                   value={draft.startDateTime}
-                  onChange={(e) => draft.set({ startDateTime: e.target.value })}
+                  onChange={(e) => change({ startDateTime: e.target.value })}
                   className="w-full rounded-xl border border-mist bg-white px-3.5 py-2.5 text-sm text-charcoal focus:border-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
                 />
               </Field>
               <Field
                 label="Ends"
                 htmlFor="end"
-                error={
-                  attempted && draft.startDateTime && draft.endDateTime && !datesValid
-                    ? "End must be after start"
-                    : undefined
-                }
+                error={attempted && !draft.endDateTime ? "Required" : fieldProblem("endDateTime")}
               >
                 <input
                   id="end"
                   type="datetime-local"
                   value={draft.endDateTime}
-                  onChange={(e) => draft.set({ endDateTime: e.target.value })}
+                  onChange={(e) => change({ endDateTime: e.target.value })}
                   className="w-full rounded-xl border border-mist bg-white px-3.5 py-2.5 text-sm text-charcoal focus:border-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
                 />
               </Field>
-              {outsideHours && (
+              {problems?.when && (
                 <p role="alert" className="text-xs text-leash sm:col-span-2">
-                  {outsideHours}
+                  {problems.when}
+                  {problems.offerPlus && !guestMode && (
+                    <>
+                      {" "}
+                      <Link to="/plus" className="font-medium underline">
+                        Leash Plus members can book at shorter notice.
+                      </Link>
+                    </>
+                  )}
                 </p>
               )}
             </div>
 
-            <Field label="Notes for your caretaker" htmlFor="notes" hint="Optional">
+            <Field label="Notes for your caretaker" htmlFor="notes" hint="Optional" error={fieldProblem("notes")}>
               <Textarea
                 id="notes"
                 value={draft.notes}
-                onChange={(e) => draft.set({ notes: e.target.value })}
+                onChange={(e) => change({ notes: e.target.value })}
                 placeholder="Anything they should know — routines, quirks, gate codes…"
               />
             </Field>
 
             <div className="flex items-center justify-between border-t border-mist pt-5">
               <PriceHint units={units} total={total} unit={pricing?.unit} />
-              <Button variant="cta" onClick={goReview}>
-                Review request
+              <Button variant="cta" onClick={goReview} disabled={checking}>
+                {checking ? "Checking…" : "Review request"}
               </Button>
             </div>
           </div>

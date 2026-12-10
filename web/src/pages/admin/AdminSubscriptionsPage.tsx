@@ -21,6 +21,7 @@ import { Field, Input } from "@/components/ui/Field";
 import { SelectFilter } from "@/components/ui/SelectFilter";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCents, formatDate } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /** Members, and the two things support is ever asked to do about one. */
 const PAGE_SIZE = 25;
@@ -81,7 +82,7 @@ export default function AdminSubscriptionsPage() {
       reload();
     } catch (e) {
       toast.error("That didn't work", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     } finally {
       setBusyId(null);

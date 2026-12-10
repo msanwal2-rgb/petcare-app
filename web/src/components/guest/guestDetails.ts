@@ -1,11 +1,10 @@
 import type { Sex, Species } from "@/types";
 import type { GuestContact, GuestPet } from "@/api/guest";
-import { ApiError } from "@/api/_client";
-
 /**
- * "Your details & your pet" — the state and rules behind `GuestDetailsForm`
- * (STATUS §3-G). The rules mirror the API's (`GuestValidators`); the server
- * checks them again and its issues land on the same fields (`issueErrors`).
+ * "Your details & your pet" — the state behind `GuestDetailsForm` (STATUS
+ * §3-G). The rules are the API's (`GuestValidators`): this file only says
+ * which boxes are empty (`guestProblems`), and where the server's paths land
+ * (`GUEST_SERVER_FIELDS`) when the step is checked or sent.
  */
 
 export interface GuestDetails {
@@ -42,28 +41,25 @@ export const EMPTY_GUEST: GuestDetails = {
 type FieldKey = keyof GuestDetails;
 export type GuestErrors = Partial<Record<FieldKey, string>>;
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE = /^[0-9+()\-. ]{7,20}$/;
-
 export function todayKey(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** What is wrong with the details, by field. Empty when they can be sent. */
+/**
+ * The required boxes still empty, by field — a hint that needs no round
+ * trip (VALIDATION_PLAN.md V6). Whether an email or a phone number is shaped
+ * right, a birthday is in the past or a weight is whole pounds is the
+ * server's to say, when the step is checked.
+ */
 export function guestProblems(d: GuestDetails): GuestErrors {
   const e: GuestErrors = {};
   if (!d.name.trim()) e.name = "What should we call you?";
-  if (!EMAIL.test(d.email.trim())) e.email = "Enter a valid email.";
+  if (!d.email.trim()) e.email = "Enter a valid email.";
   if (!d.phone.trim()) e.phone = "Add a phone number so they can reach you.";
-  else if (!PHONE.test(d.phone.trim())) e.phone = "Digits, spaces and + ( ) - only.";
   if (!d.petName.trim()) e.petName = "Give your pet a name.";
   if (!d.dob) e.dob = "Add their date of birth — a guess is fine.";
-  else if (d.dob > todayKey()) e.dob = "Date of birth must be in the past.";
-  const w = Number(d.weightLbs);
-  if (d.weightLbs.trim() === "" || !Number.isInteger(w) || w < 0 || w > 400) {
-    e.weightLbs = "Weight in whole pounds, 0–400.";
-  }
+  if (d.weightLbs.trim() === "") e.weightLbs = "Add their weight in pounds.";
   return e;
 }
 
@@ -88,7 +84,8 @@ export function toGuestPet(d: GuestDetails): GuestPet {
   };
 }
 
-const SERVER_FIELDS: Record<string, FieldKey> = {
+/** Where the guest request's paths land on this form. */
+export const GUEST_SERVER_FIELDS: Record<string, FieldKey> = {
   "guest.name": "name",
   "guest.email": "email",
   "guest.phone": "phone",
@@ -99,15 +96,8 @@ const SERVER_FIELDS: Record<string, FieldKey> = {
   "pet.dob": "dob",
   "pet.weightLbs": "weightLbs",
   "pet.behaviorNotes": "behaviorNotes",
+  "pet.allergies": "allergies",
 };
 
-/** The server's 400 issues, on the fields of this form. */
-export function issueErrors(error: unknown): GuestErrors {
-  if (!(error instanceof ApiError) || !error.issues) return {};
-  const out: GuestErrors = {};
-  for (const issue of error.issues) {
-    const key = SERVER_FIELDS[issue.path] ?? (issue.path.startsWith("pet.allergies") ? "allergies" : undefined);
-    if (key && !out[key]) out[key] = issue.message;
-  }
-  return out;
-}
+/** The form's fields, for `serverProblems`. */
+export const GUEST_FIELDS = Object.keys(EMPTY_GUEST) as FieldKey[];

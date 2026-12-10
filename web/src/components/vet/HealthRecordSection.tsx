@@ -13,6 +13,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { AlertIcon, SyringeIcon } from "@/components/ui/icons";
 import { formatDate, formatRange } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /** Vaccinations due within this window are surfaced as a reminder. */
 const DUE_SOON_DAYS = 60;
@@ -86,7 +87,7 @@ export function HealthRecordSection({ pet }: { pet: Pet }) {
       reload();
     } catch (e) {
       toast.error("Couldn't remove that entry", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     }
   }

@@ -161,7 +161,7 @@ public sealed class OwnImageEndpointTests(DatabaseFixture db) : IAsyncLifetime
 
     private static Dictionary<string, object?> NewPet(string photoUrl) => new()
     {
-        ["name"] = "Pixel", ["species"] = "cat", ["breed"] = "", ["sex"] = "female", ["dob"] = "2024-01-01",
+        ["name"] = "Pixel", ["species"] = "cat", ["breed"] = "Domestic shorthair", ["sex"] = "female", ["dob"] = "2024-01-01",
         ["weightLbs"] = 9, ["photoUrl"] = photoUrl, ["vaccinated"] = true,
         ["allergies"] = Array.Empty<string>(), ["medications"] = Array.Empty<string>(),
         ["behaviorNotes"] = "", ["feedingInstructions"] = "",

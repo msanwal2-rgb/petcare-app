@@ -26,14 +26,14 @@ public sealed partial class GuestContactValidator : AbstractValidator<GuestConta
         RuleFor(g => g.Email)
             .NotEmpty().WithMessage("Enter a valid email.")
             .MaximumLength(254)
-            .EmailAddress().WithMessage("Enter a valid email.");
+            .ValidEmail();
 
         // Required: a guest cannot read messages, so a phone number is how the
         // caretaker or clinic reaches them.
         RuleFor(g => g.Phone)
             .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("Add a phone number so they can reach you.")
-            .Must(p => PhoneShape().IsMatch(p.Trim()))
+            .Must(p => PhoneShape().IsMatch(p.Trim())).WithErrorCode(IssueCodes.InvalidFormat)
             .WithMessage("Enter a phone number — digits, spaces and + ( ) - only.");
     }
 }
@@ -45,27 +45,27 @@ public sealed class GuestPetValidator : AbstractValidator<GuestPetRequest>
         RuleFor(p => p.Name).NotEmpty().WithMessage("Give your pet a name").MaximumLength(80);
 
         RuleFor(p => p.Species)
-            .Must(Species.IsValid)
+            .Must(Species.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Species must be one of: {string.Join(", ", Species.All)}");
 
         RuleFor(p => p.Sex)
-            .Must(PetSex.IsValid)
+            .Must(PetSex.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Sex must be one of: {string.Join(", ", PetSex.All)}");
 
         RuleFor(p => p.Breed).NotNull().MaximumLength(120);
 
         RuleFor(p => p.Dob)
-            .Must(PetInputValidator.BeAPlausibleBirthday)
+            .Must(PetInputValidator.BeAPlausibleBirthday).WithErrorCode(IssueCodes.OutOfRange)
             .WithMessage("Date of birth must be in the past, and within the last 50 years");
 
         RuleFor(p => p.WeightLbs).InclusiveBetween(0, 400)
             .WithMessage("Weight must be between 0 and 400 lb");
 
         RuleFor(p => p.Allergies!)
-            .Must(a => a.Length <= 20).WithMessage("List at most 20 allergies")
+            .Must(a => a.Length <= 20).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = 20 }).WithMessage("List at most 20 allergies")
             .When(p => p.Allergies is not null);
-        RuleForEach(p => p.Allergies!).NotEmpty().MaximumLength(120)
-            .WithMessage("An allergy cannot be blank")
+        RuleForEach(p => p.Allergies!).NotEmpty().WithMessage("An allergy cannot be blank")
+            .MaximumLength(120)
             .When(p => p.Allergies is not null);
 
         RuleFor(p => p.BehaviorNotes!).MaximumLength(4000).When(p => p.BehaviorNotes is not null);
@@ -79,7 +79,7 @@ public sealed class GuestBookingDetailsValidator : AbstractValidator<GuestBookin
         RuleFor(b => b.CaretakerId).NotEmpty().WithMessage("Choose a caretaker");
 
         RuleFor(b => b.ServiceType)
-            .Must(ServiceTypes.IsValid)
+            .Must(ServiceTypes.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Service must be one of: {string.Join(", ", ServiceTypes.All)}");
 
         RuleFor(b => b.EndDateTime)
@@ -103,7 +103,7 @@ public sealed class GuestAppointmentDetailsValidator : AbstractValidator<GuestAp
         RuleFor(a => a.VetId).NotEmpty().WithMessage("Choose a vet");
 
         RuleFor(a => a.Mode)
-            .Must(ConsultModes.IsValid)
+            .Must(ConsultModes.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Consult mode must be one of: {string.Join(", ", ConsultModes.All)}");
 
         RuleFor(a => a.Reason)
@@ -111,7 +111,7 @@ public sealed class GuestAppointmentDetailsValidator : AbstractValidator<GuestAp
             .MaximumLength(500);
 
         RuleFor(a => a.Symptoms!)
-            .Must(s => s.Length <= 20).WithMessage("List at most 20 symptoms")
+            .Must(s => s.Length <= 20).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = 20 }).WithMessage("List at most 20 symptoms")
             .When(a => a.Symptoms is not null);
         RuleForEach(a => a.Symptoms!).NotEmpty().MaximumLength(120)
             .When(a => a.Symptoms is not null);

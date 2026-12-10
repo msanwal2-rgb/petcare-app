@@ -4,7 +4,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { ApiError } from "@/api/_client";
 import { signup } from "@/api/auth";
 import { getPublicConfig } from "@/api/config";
 import { destinationAfterAuth, loginWithGoogle, refreshSessionUser, SIGN_IN_ERRORS } from "@/auth/session";
@@ -12,18 +11,21 @@ import { AgreementFields } from "@/components/legal/AgreementFields";
 import { useLegalAgreement } from "@/components/legal/useLegalAgreement";
 import { Field, Input } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
+import { applyServerIssues, refusalCode } from "@/lib/serverErrors";
 
 /**
- * Mirrors the server's SignupRequestValidator, so the common mistakes are caught
- * without a round trip. The server is still the authority — this is a courtesy,
- * and the 400 it returns carries the same messages against the same field paths.
+ * Required-field hints only (VALIDATION_PLAN.md V6). The email's shape and the
+ * password's length are the server's `SignupRequestValidator`, whose 400 puts
+ * each message on its field through `applyServerIssues`.
  */
 const schema = z.object({
-  name: z.string().min(1, "What should we call you?"),
-  email: z.string().email("Enter a valid email."),
+  name: z.string().trim().min(1, "What should we call you?"),
+  email: z.string().trim().min(1, "Enter a valid email."),
   phone: z.string().optional(),
-  password: z.string().min(8, "Use at least 8 characters."),
+  password: z.string().min(1, "Choose a password."),
 });
+
+const FIELDS = ["name", "email", "phone", "password"] as const;
 
 type FormValues = z.infer<typeof schema>;
 
@@ -38,6 +40,7 @@ export default function SignupPage() {
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
@@ -73,13 +76,14 @@ export default function SignupPage() {
       navigate(destinationAfterAuth(location.search, "/onboarding"), { replace: true });
     } catch (error) {
       if (agreement.handle(error)) return;
-      toast.error(
-        error instanceof ApiError && error.status === 409
-          ? "That email is already registered. Try logging in."
-          : error instanceof ApiError && error.status === 503
-            ? "New accounts are temporarily closed."
-            : "Couldn’t create your account. Try again.",
-      );
+      if (refusalCode(error) === "email_taken") {
+        setError("email", { type: "server", message: "That email is already registered. Try logging in." }, { shouldFocus: true });
+        return;
+      }
+      // A guest who booked before gets their set-password link (`finish_setup`);
+      // signups closed is a 503. The server's words say which.
+      const rest = applyServerIssues(error, setError, FIELDS);
+      if (rest) toast.error("Couldn’t create your account", { description: rest });
     }
   }
 
@@ -143,7 +147,7 @@ export default function SignupPage() {
             autoComplete="email"
           />
         </Field>
-        <Field label="Phone" htmlFor="phone" hint="Optional">
+        <Field label="Phone" htmlFor="phone" hint="Optional" error={errors.phone?.message}>
           <Input
             id="phone"
             {...register("phone")}

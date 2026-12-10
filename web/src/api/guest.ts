@@ -1,5 +1,5 @@
 import type { ConsultMode, Sex, ServiceType, Species } from "@/types";
-import { postJson } from "./_client";
+import { checkJson, postJson } from "./_client";
 import type { LegalAgreement } from "./legal";
 
 /**
@@ -15,6 +15,11 @@ import type { LegalAgreement } from "./legal";
  *  - 409 with `leadTimeHours` — too soon (a guest is never a member);
  *  - 429 — rate limited;
  *  - 400 with `issues` naming `guest.email`, `pet.dob`, `booking.startDateTime`…
+ *
+ * Each has a check (`checkGuestBooking`, `checkGuestAppointment`) that runs
+ * the same rules and saves nothing — except whether the email has an account,
+ * which a check never says (it would tell anyone who is registered), and the
+ * agreement, which is the form's last step. Neither spends the rate limit.
  */
 
 export interface GuestContact {
@@ -109,4 +114,14 @@ export function bookCaretakerAsGuest(input: GuestBookingInput): Promise<GuestBoo
 /** POST /guest/appointments */
 export function bookVetAsGuest(input: GuestAppointmentInput): Promise<GuestAppointmentResult> {
   return postJson<GuestAppointmentResult>("/guest/appointments", input);
+}
+
+/** POST /guest/bookings as a check (VALIDATION_PLAN.md V4): 204, or the refusal the request would get. */
+export function checkGuestBooking(input: GuestBookingInput): Promise<void> {
+  return checkJson("POST", "/guest/bookings", input);
+}
+
+/** POST /guest/appointments as a check: 204, or the refusal the request would get. */
+export function checkGuestAppointment(input: GuestAppointmentInput): Promise<void> {
+  return checkJson("POST", "/guest/appointments", input);
 }

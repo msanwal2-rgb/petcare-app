@@ -16,6 +16,8 @@ import { RevealGroup, RevealItem } from "@/components/ui/Reveal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { CalendarIcon, ClockIcon, WalletIcon } from "@/components/ui/icons";
 import { startOfTodayIso } from "@/lib/calendar";
+import { can } from "@/lib/actions";
+import { errorMessage } from "@/lib/serverErrors";
 import { SERVICE_LABELS, formatCents, formatRange, formatCurrency } from "@/lib/utils";
 import { ProfileStrip } from "./schedule/ProfileStrip";
 import { ScheduleOverview } from "./schedule/ScheduleOverview";
@@ -87,34 +89,42 @@ export function CaretakerDashboard({ user }: { user: User }) {
       await updateBookingStatus(id, status);
       toast.success(msg);
       refresh();
-    } catch {
-      toast.error("Couldn’t update. Try again.");
+    } catch (e) {
+      toast.error("Couldn’t update that booking", { description: errorMessage(e) });
+      refresh();
     } finally {
       setBusyId(null);
     }
   }
 
-  /** Accept and decline — the same buttons in the queue and on the calendar. */
+  /**
+   * Accept and decline — the same buttons in the queue and on the calendar,
+   * each where the server's `actions` allow it.
+   */
   function answer(b: Booking) {
-    if (b.status !== "requested") return null;
+    if (!can(b.actions?.accept) && !can(b.actions?.decline)) return null;
     return (
       <>
-        <Button
-          variant="cta"
-          size="sm"
-          onClick={() => act(b.id, "accepted", "Request accepted.")}
-          disabled={busyId === b.id}
-        >
-          Accept
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => act(b.id, "declined", "Request declined.")}
-          disabled={busyId === b.id}
-        >
-          Decline
-        </Button>
+        {can(b.actions?.accept) && (
+          <Button
+            variant="cta"
+            size="sm"
+            onClick={() => act(b.id, "accepted", "Request accepted.")}
+            disabled={busyId === b.id}
+          >
+            Accept
+          </Button>
+        )}
+        {can(b.actions?.decline) && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => act(b.id, "declined", "Request declined.")}
+            disabled={busyId === b.id}
+          >
+            Decline
+          </Button>
+        )}
       </>
     );
   }

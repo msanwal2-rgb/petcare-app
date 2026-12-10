@@ -15,9 +15,7 @@ import {
 } from "@/lib/calendar";
 import {
   fingerprint,
-  hoursProblem,
   lastPlannableDay,
-  MAX_SLOTS_PER_DAY,
   nextSlot,
   sortSlots,
   toMap,
@@ -26,6 +24,9 @@ import {
   type Slot,
 } from "@/lib/availability";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
+import { ApiError } from "@/api/_client";
+import { usePublicRules } from "@/hooks/usePublicRules";
 
 const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -44,15 +45,23 @@ const DEFAULT_HOURS: Slot[] = [
  * them; or fill a weekly pattern for weeks ahead. Nothing is sent until
  * "Save availability", which replaces the whole published calendar (the API's
  * rule) with every day from today on.
+ *
+ * **The hours are the server's to judge** (VALIDATION_PLAN.md V6): real clock
+ * times, each set ending after it starts, none overlapping, at most
+ * `rules.maxSlotsPerDay` a day. A moment after the hours change they are sent
+ * as a check (`onCheck`, saving nothing), and its message shows under them.
  */
 export function AvailabilityEditor({
   initial,
   onSave,
+  onCheck,
   audience,
 }: {
   initial: AvailabilityDay[];
   /** Persist the calendar; resolves with what the server now holds. */
   onSave: (days: AvailabilityDay[]) => Promise<AvailabilityDay[]>;
+  /** Send days as a check only: resolves if the server would take them, throws its refusal. */
+  onCheck: (days: AvailabilityDay[]) => Promise<void>;
   /** Who books — "owners" reads naturally for both roles today. */
   audience?: string;
 }) {
@@ -70,7 +79,39 @@ export function AvailabilityEditor({
   const thisMonth = startOfMonth(new Date());
   const lastMonth = addMonths(thisMonth, PLANNING_MONTHS);
 
-  const problem = hoursProblem(hours);
+  // The server's verdict on `hours`, keyed by what it judged, so an edit
+  // since then reads as "not checked yet" rather than as the old answer.
+  const rules = usePublicRules();
+  const hoursKey = JSON.stringify(hours);
+  const [verdict, setVerdict] = useState<{ key: string; problem: string | null } | null>(null);
+  const problem =
+    hours.length === 0
+      ? "Add at least one set of hours."
+      : verdict?.key === hoursKey
+        ? verdict.problem
+        : null;
+  const checked = hours.length > 0 && verdict?.key === hoursKey;
+
+  useEffect(() => {
+    if (hours.length === 0) return;
+    let alive = true;
+    const key = JSON.stringify(hours);
+    const timer = setTimeout(() => {
+      onCheck([{ date: dayKey(new Date()), slots: sortSlots(hours) }])
+        .then(() => alive && setVerdict({ key, problem: null }))
+        // Only a refusal blocks; if the check could not be made, the save is
+        // still checked in full.
+        .catch((e: unknown) =>
+          alive && setVerdict({ key, problem: e instanceof ApiError ? errorMessage(e) : null }),
+        );
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+    // onCheck is a fresh closure each render; the hours are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hoursKey]);
   const dirty = fingerprint(days) !== saved;
   const upcoming = useMemo(
     () => toPayload(days).filter((d) => d.slots.length > 0),
@@ -115,7 +156,7 @@ export function AvailabilityEditor({
   }
 
   function openSelected() {
-    if (problem || selected.size === 0) return;
+    if (problem || !checked || selected.size === 0) return;
     const next = new Map(days);
     const slots = sortSlots(hours);
     for (const key of selected) next.set(key, slots.map((s) => ({ ...s })));
@@ -131,7 +172,7 @@ export function AvailabilityEditor({
   }
 
   function fillWeekly() {
-    if (problem || weekdays.length === 0) return;
+    if (problem || !checked || weekdays.length === 0) return;
     const dates = weeklyDates(weekdays, weeks);
     const next = new Map(days);
     const slots = sortSlots(hours);
@@ -153,7 +194,7 @@ export function AvailabilityEditor({
       });
     } catch (e) {
       toast.error("Couldn't save your availability", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     } finally {
       setSaving(false);
@@ -318,7 +359,7 @@ export function AvailabilityEditor({
         </ul>
         <button
           type="button"
-          disabled={hours.length >= MAX_SLOTS_PER_DAY}
+          disabled={rules !== null && hours.length >= rules.maxSlotsPerDay}
           onClick={() => setHours([...hours, nextSlot(hours)])}
           className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-leash hover:text-leash-hover disabled:opacity-40"
         >
@@ -336,7 +377,7 @@ export function AvailabilityEditor({
             type="button"
             size="sm"
             variant="primary"
-            disabled={selected.size === 0 || !!problem}
+            disabled={selected.size === 0 || !!problem || !checked}
             onClick={openSelected}
           >
             Open {selected.size > 1 ? `${selected.size} days` : "day"} with these hours
@@ -403,7 +444,7 @@ export function AvailabilityEditor({
             type="button"
             size="sm"
             variant="outline"
-            disabled={weekdays.length === 0 || !!problem}
+            disabled={weekdays.length === 0 || !!problem || !checked}
             onClick={fillWeekly}
           >
             Fill

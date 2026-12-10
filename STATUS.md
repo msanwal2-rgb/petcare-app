@@ -2,7 +2,7 @@
 
 Where the build is, and what to pick up next.
 
-Last updated: **2026-12-06**, the signed-in sidebar (§3-NAV): every signed-in page — the dashboard, account pages, orders and the admin console — now sits beside one sidebar built from `web/src/lib/nav.ts`, grouped by role, with the admin console in five groups instead of 15 flat tabs; a drawer on phones. Before it, GDPR Phase 7 — walk, load test and sign-off: every GDPR endpoint walked by role as a test (nine kinds of caller), the nine callers walked in the browser at 1280 and 390 px (854 checks), export and erasure run on a 1.8 GB load database with three very large histories, three fixes from it (erasure batches on the partitioned logs, profile look-ups, and `015`'s two indexes), and the sign-off report `docs/gdpr-signoff.md`. **Production sign-off is not met**: 11 of the 19 acceptance lines are true in the software; the rest wait on the host (U1), the lawyer, the accountant and two drills on staging (§3-GDPR). Phase 6 before it — security, transfers and breach readiness: every admin screen that shows a person's data now writes a staff access record (who, which screen, every account shown, when; append-only, 6 years, admins only, and shown on each user page), the processor and transfer register (`docs/processors.md`), the breach runbook with its templates and drill (`docs/breach-runbook.md`), the staff data-handling policy, an EU hosting checklist and server-log settings in `deploy/README.md`, and the privacy-by-design checklist in ARCHITECTURE; the drill and the owner's answers (U1–U3, U5, U8, U9) wait on people (§3-GDPR). Phase 2 before it — notices, acceptances and consents: versioned terms, privacy notice and cookie policy (all drafts marked DRAFT — PENDING LEGAL REVIEW, published from Admin → Legal), the exact version each person accepted or was shown recorded at signup, Google sign-up and guest booking with an age box, a one-time prompt when a version changes, new bookings and orders held until new terms are accepted, and consent records ready but not offered (§3-GDPR). Phase 5 before it — retention: a job that keeps every kind of personal data only for its period (the activity log no longer forever, D7), unclaimed guests and unused accounts erased, and a deleted-accounts register that stops a restored backup bringing an erased person back (§3-GDPR). Phase 4 before it — the privacy rights: "Your data" (a copy and a portable file, built at download and never stored), email change with a confirm link, and the staff privacy register with deadlines, restriction and objection (§3-GDPR); Phase 3 (erasure), Phases 0 (the personal data map) and 1 (third-party leaks) before it, and the admin monitoring dashboard (§3-MON) before that. **Every module in the plan is built, and every GDPR phase**; the GDPR sign-off (the owner's answers U1–U9, the lawyer's and accountant's, the restore and breach drills on staging — `docs/gdpr-signoff.md`) and deploying remain — see §4 and `NEXT_PROMPT.md`.
+Last updated: **2026-12-09**, validation owned by the API, phase 3 (§3-VAL3). The web no longer copies any server rule. Forms show the server's message under the field. Multi-step forms ask the server before moving on (lead time, open hours, address). Every lifecycle button reads `actions`. `lib/cancellation.ts`, `lib/booking-priority.ts`, `canCustomerCancel`, `stayProblem` and `hoursProblem` are gone. The API's email rule is now as strict as the web's was. Before it, the same day, phase 2 (§3-VAL2): bookings, appointments, orders, adoption applications and pets now carry `actions` — what the caller may do next, with the 409 code a refused action would get and the late-cancellation warning now decided on the server — and any write can be checked without saving (`X-Leash-Validate-Only: true`; bookings and appointments run their database rules too). Before it, **2026-12-08**, phase 1 (§3-VAL): every 400 issue and every 409 now carries a machine-readable `code` (and the numbers behind the rule), a wrong JSON type names its field, the pet rules follow the web form (breed and photo required, 1–400 whole pounds), and `GET /config` plus the OpenAPI document publish the rules, so the mobile app need not copy them; phase 3 is §3-VAL3. Before it, **2026-12-06**, the signed-in sidebar (§3-NAV): every signed-in page — the dashboard, account pages, orders and the admin console — now sits beside one sidebar built from `web/src/lib/nav.ts`, grouped by role, with the admin console in five groups instead of 15 flat tabs; a drawer on phones. Before it, GDPR Phase 7 — walk, load test and sign-off: every GDPR endpoint walked by role as a test (nine kinds of caller), the nine callers walked in the browser at 1280 and 390 px (854 checks), export and erasure run on a 1.8 GB load database with three very large histories, three fixes from it (erasure batches on the partitioned logs, profile look-ups, and `015`'s two indexes), and the sign-off report `docs/gdpr-signoff.md`. **Production sign-off is not met**: 11 of the 19 acceptance lines are true in the software; the rest wait on the host (U1), the lawyer, the accountant and two drills on staging (§3-GDPR). Phase 6 before it — security, transfers and breach readiness: every admin screen that shows a person's data now writes a staff access record (who, which screen, every account shown, when; append-only, 6 years, admins only, and shown on each user page), the processor and transfer register (`docs/processors.md`), the breach runbook with its templates and drill (`docs/breach-runbook.md`), the staff data-handling policy, an EU hosting checklist and server-log settings in `deploy/README.md`, and the privacy-by-design checklist in ARCHITECTURE; the drill and the owner's answers (U1–U3, U5, U8, U9) wait on people (§3-GDPR). Phase 2 before it — notices, acceptances and consents: versioned terms, privacy notice and cookie policy (all drafts marked DRAFT — PENDING LEGAL REVIEW, published from Admin → Legal), the exact version each person accepted or was shown recorded at signup, Google sign-up and guest booking with an age box, a one-time prompt when a version changes, new bookings and orders held until new terms are accepted, and consent records ready but not offered (§3-GDPR). Phase 5 before it — retention: a job that keeps every kind of personal data only for its period (the activity log no longer forever, D7), unclaimed guests and unused accounts erased, and a deleted-accounts register that stops a restored backup bringing an erased person back (§3-GDPR). Phase 4 before it — the privacy rights: "Your data" (a copy and a portable file, built at download and never stored), email change with a confirm link, and the staff privacy register with deadlines, restriction and objection (§3-GDPR); Phase 3 (erasure), Phases 0 (the personal data map) and 1 (third-party leaks) before it, and the admin monitoring dashboard (§3-MON) before that. **Every module in the plan is built, and every GDPR phase**; the GDPR sign-off (the owner's answers U1–U9, the lawyer's and accountant's, the restore and breach drills on staging — `docs/gdpr-signoff.md`) and deploying remain — see §4 and `NEXT_PROMPT.md`.
 
 - `REQUIREMENTS.md` — what to build
 - `BUILD_PLAN.md` — when, and the decisions
@@ -255,7 +255,7 @@ Shell, design system (`components/ui/`), session store, API client layer and the
 route guard are all in place. `web/src/types/index.ts` is the reference
 project's file, copied, with `PublicConfig.googleEnabled` added.
 
-### Tests — 1568 passing
+### Tests — 1643 passing
 
 | File | Covers |
 |---|---|
@@ -326,6 +326,201 @@ project's file, copied, with `PublicConfig.googleEnabled` added.
 | `MobileTokenTests` | Dual auth, rotation, replay detection |
 
 ---
+
+## 3-VAL3. Validation owned by the API — phase 3 (2026-12-09, branch `api-validation`)
+
+Phase 3, "the web switched over" (V6 in `VALIDATION_PLAN.md`; §9 has the
+detail). The web keeps no copy of a server rule.
+
+**What landed (web):**
+
+- **Server messages on the field**, from `lib/serverErrors.ts`
+  (`applyServerIssues`, `serverProblems`, `errorMessage`, `refusalCode`):
+  - the pet, signup and guest forms;
+  - booking and appointment requests;
+  - the caretaker, vet and shelter profiles;
+  - the visit summary, the adoption application, change email, checkout;
+  - set and reset password, and reviews.
+
+  About 40 `e instanceof Error ? e.message : …` fallbacks now go through
+  `errorMessage`, which also lists a 400's issues.
+- **Steps check before moving on** (`X-Leash-Validate-Only`):
+  - booking and appointment requests, signed-in and guest. Lead time,
+    including the earliest allowed time and a Plus link for non-members, and
+    open hours show under the date or time (`lib/requestProblems.ts`).
+  - checkout's address;
+  - a caretaker's or vet's hours, debounced, in `AvailabilityEditor`.
+- **Buttons read `actions`** (`lib/actions.ts`): the booking and
+  appointment pages, the caretaker, vet and shelter dashboards, orders,
+  adoption applications, and removing a pet. The late-cancel prompt appears
+  only when the server sends the warning.
+  - Behaviour change on the shelter dashboard: Approve no longer shows on a
+    *submitted* application (the server never allowed it), and Decline now
+    shows on an approved one (the server allows it).
+- **Deleted:**
+  - `lib/cancellation.ts` and `lib/booking-priority.ts`;
+  - `canCustomerCancel`;
+  - `stayProblem`, `hoursProblem` and `MAX_SLOTS_PER_DAY`;
+  - the guest species rule;
+  - the reschedule future-time check;
+  - the password length checks;
+  - the email and phone patterns in `guestProblems`.
+
+  zod schemas check only that required fields are filled. Shown limits come
+  from `/config` (`usePublicRules`). `lib/pricing.ts` stays as an estimate.
+
+**What landed (API):**
+
+- `EmailRule.ValidEmail()` on every email field. FluentValidation's
+  `EmailAddress()` passed `sam@nowhere`, which the web used to catch.
+- A blank allergy and a too-long one each say what is wrong. They shared
+  "cannot be blank".
+
+**Tests:** +7 in `ValidationContractTests` (1643 in all):
+
+- the allergy messages, for both pet validators;
+- the email rule on signup, forgot password, guest contact and change email.
+
+**Walked** in headless Edge at 1280 and 390 px, with a scratch API and
+database, using bad input:
+
+- the pet form (decimal, out of range, future birthday);
+- overlapping vet hours;
+- a too-soon appointment (24 h, the earliest time, the Plus link);
+- a guest's bad email and phone;
+- signup (a short password, a taken email);
+- checkout (a ZIP that is too long);
+- the shelter dashboard's buttons;
+- an order's Cancel, shown and hidden;
+- a booking's late-cancel prompt.
+
+Every message showed on its field, or under the time.
+
+**Open:**
+
+- The visit summary still shows according to the appointment's status.
+- The API's postal code only needs to be filled, while the reference asks
+  for 3 or more characters. That gap predates this work.
+- Q1, Q2 and Q4 in VALIDATION_PLAN §6.
+
+## 3-VAL2. Validation owned by the API — phase 2 (2026-12-09, branch `api-validation`)
+
+Phase 2, "no copied rules" (V3, V4 in `VALIDATION_PLAN.md`; §8 has the
+detail). The API now says which buttons to show, and checks a form without
+saving it. Phase 3 (the web switched over) is §3-VAL3.
+
+**What landed:**
+
+- **`actions` on lifecycle records (V3).** Each action is
+  `{ allowed, reason?: { code }, warning?: { code, hours } }`.
+  - Bookings: accept, decline, start, complete, cancel, review.
+  - Appointments: confirm, decline, start, complete, cancel, reschedule,
+    review.
+  - Orders: cancel, pay.
+  - Adoption applications: review, approve, reject, withdraw, pay, complete.
+  - Pets: delete.
+  - They appear on the caller's own reads, lists and write answers. Store
+    operations and a caretaker reading a pet get none.
+  - Each service's move check (`CheckMove`) is one method the write and
+    `ActionsFor` both call.
+  - `reason.code` is the write's 409 code, or `not_permitted` for the other
+    side's move.
+  - Rules about other records (a rival approval, live bookings) stay the
+    write's.
+- **The late-cancellation warning is on the server.** `actions.cancel.warning`
+  is `{ code: "late_cancellation", hours: 12 }` inside 12 hours of the start,
+  or after it. Cancelling stays allowed and free (C14).
+- **Check without saving (V4): `X-Leash-Validate-Only: true`.**
+  - Any write: `204` or the same `400`. The validation filter answers before
+    the action runs.
+  - `POST /bookings` and `POST /appointments` also run every database rule,
+    in a transaction that is never committed.
+  - The two guest endpoints run the booking's rules but never the account
+    (that would reveal whether an email is registered) or the agreement.
+- `/config` `rules.actionCodes`; web types `ActionState`, `*Actions` and
+  `PublicRules.actionCodes` (`web/src/types`). No screen reads them yet.
+
+**Tests:** `ActionsContractTests` (+40; 1636 in all). The tables check, for every status
+and both sides, that `allowed` matches whether the write succeeds and that
+the refusal codes match, for bookings, appointments (and reschedule), orders
+and applications. Also covered:
+
+- reviews both ways and once;
+- the late warning (11 h yes, 13 h no, after the start, never when
+  finished);
+- the adoption fee and completion;
+- pet delete;
+- store operations without buttons;
+- the JSON shape;
+- `actionCodes`;
+- validate-only on a pet, a booking, an appointment and a guest booking, each
+  saving nothing.
+
+No existing test changed.
+
+**Not walked in a browser or a scratch API:** no screen changed, and the
+endpoint tests run over HTTP.
+
+## 3-VAL. Validation owned by the API — phase 1 (2026-12-08, branch `api-validation`)
+
+**Asked for:** the client wants the API, not the React app, to own validation,
+so the mobile app gets it without rebuilding it. The analysis and the
+three-phase plan are in `VALIDATION_PLAN.md`. Phase 1, "unblock mobile"
+(V1, V2, V5), is built; phase 2 is §3-VAL2.
+
+
+**What landed:**
+
+- **Codes on every refusal (V1).** Each issue of a 400 is
+  `{ path, message, code, params? }` (`code` from `IssueCodes`:
+  `required`, `too_long`, `out_of_range`, `invalid_choice`, `invalid_type`, …;
+  `params` such as `{ min: 1, max: 400 }`). Every 409 carries a `code` from
+  the closed `ConflictCode` set (40 codes). `ApiResults.Conflict` takes one as
+  its first argument, and the eight codes the web already read are unchanged.
+  `Leash.Core/Validation/ErrorCodes.cs`, `Leash.Api/Http/ValidationIssues.cs`.
+- **A wrong JSON type names its field.** `weightLbs: 12.5` answers
+  `invalid_type` "Enter a whole number" on `weightLbs`, where it used to be a
+  bare "Invalid JSON body" that the pet form turned into "Couldn't save".
+- **Plain-English default messages.** Rules without their own message no
+  longer say "The length of 'Name' must be…". They are pinned to English
+  (`Validation/DefaultMessages.cs`).
+- **The pet rules follow the web form (V2, owner's decision 2026-12-08).**
+  Breed and photo are required and weight is 1–400 whole pounds, on create and
+  on any edit that sends the field. The add-pet form asks for whole pounds
+  (`step="1"`, zod `.int()`, `noValidate`). Two existing bugs in the edit
+  validator were fixed: a too-long name's message, and the `weightLbs.value` /
+  `dob.value` paths.
+- **The rules are published (V5).** `GET /config` → `rules` has the lead time
+  (24 h / 2 h for members), `lateCancellationHours` (12, now
+  `Services/LateCancellation.cs`), `maxSlotsPerDay`, `maxAvailabilityDays` and
+  both code lists. The OpenAPI document carries every validator's required
+  fields, lengths, ranges and patterns (`MicroElements.Swashbuckle.FluentValidation`
+  7.3.3, compatible with Swashbuckle 10.2.3).
+- **Web types:** `ApiIssue` (`api/_client.ts`) and `PublicRules` (`types`).
+  No screen reads the codes yet; that's phase 3.
+
+**Tests:** `ValidationContractTests` (+28; 1596 in all): a code and params for each
+kind of rule; the wrong-type and not-JSON bodies; the V2 pet rules on create
+and edit; the 409 codes on signup and pet delete; the code lists unique and
+snake_case, keeping the eight the web reads; no `code =` hidden in a
+conflict's extras; `/config`'s rules; the OpenAPI constraints. Two existing
+tests changed: a plain taken-email 409 now has `email_taken`, and the
+third-party-photo test's pet has a breed. In the full run `RestoreDrillTests` once timed out in its cleanup
+(`DROP DATABASE … WITH (FORCE)`, left a `petapp_test_drill_*` database behind);
+it passes alone and the drop takes 0.3 s by hand, so it is load, not this change.
+
+**Checked in a running API** (a scratch build on :5002 against a copy of
+`petapp_dev`, since stopped and dropped). As an owner: `12.5` lb, several
+mistakes at once, a valid pet (201), deleting a pet with history
+(`has_history`), a booking at 3 hours' notice (`lead_time` with `earliestAt`).
+As anonymous: signup with a taken email (`email_taken`). As support staff: an
+unknown user-status filter (`invalid_choice`). As a shelter: a body that isn't
+JSON. Not walked in a browser: the only screen change is the pet form's
+weight field.
+
+**Left for later:** see VALIDATION_PLAN.md §7 (codes on the ~20 non-validation
+400s, staff-only `Must` rules that answer `invalid`, the custom messages'
+punctuation, query-string type errors).
 
 ## 3-NAV. The signed-in sidebar (2026-12-06)
 

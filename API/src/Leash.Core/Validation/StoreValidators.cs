@@ -50,8 +50,8 @@ public sealed class QuoteRequestValidator : AbstractValidator<QuoteRequest>
         RuleFor(q => q.Items)
             .Cascade(CascadeMode.Stop)
             .NotNull()
-            .Must(Basket.Bounded).WithMessage($"A basket holds at most {Basket.MaxLines} products")
-            .Must(Basket.Distinct).WithMessage("The same product is listed twice");
+            .Must(Basket.Bounded).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = Basket.MaxLines }).WithMessage($"A basket holds at most {Basket.MaxLines} products")
+            .Must(Basket.Distinct).WithErrorCode(IssueCodes.Duplicate).WithMessage("The same product is listed twice");
 
         RuleForEach(q => q.Items).SetValidator(new CartLineValidator());
     }
@@ -72,8 +72,8 @@ public sealed class CreateOrderValidator : AbstractValidator<CreateOrderRequest>
         RuleFor(o => o.Items)
             .Cascade(CascadeMode.Stop)
             .NotNull()
-            .Must(Basket.Bounded).WithMessage($"A basket holds at most {Basket.MaxLines} products")
-            .Must(Basket.Distinct).WithMessage("The same product is listed twice");
+            .Must(Basket.Bounded).WithErrorCode(IssueCodes.TooMany).WithState(_ => new { max = Basket.MaxLines }).WithMessage($"A basket holds at most {Basket.MaxLines} products")
+            .Must(Basket.Distinct).WithErrorCode(IssueCodes.Duplicate).WithMessage("The same product is listed twice");
 
         RuleForEach(o => o.Items).SetValidator(new CartLineValidator());
 
@@ -105,7 +105,7 @@ public sealed class UpdateOrderStatusValidator : AbstractValidator<UpdateOrderSt
     public UpdateOrderStatusValidator()
     {
         RuleFor(r => r.Status)
-            .Must(OrderStatuses.IsValid)
+            .Must(OrderStatuses.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Status must be one of: {string.Join(", ", OrderStatuses.All)}");
 
         RuleFor(r => r.Location!).MaximumLength(200).When(r => r.Location is not null);

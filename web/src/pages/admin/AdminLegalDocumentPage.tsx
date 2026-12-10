@@ -24,6 +24,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDateTime } from "@/lib/utils";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * One version of a legal document (GDPR_PLAN.md Phase 2). A draft is edited,
@@ -154,7 +155,7 @@ function DraftEditor({ data, onSaved }: { data: AdminLegalDocument; onSaved: () 
       toast.success("Draft saved");
       onSaved();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't save");
+      toast.error(errorMessage(e, "Couldn't save"));
     } finally {
       setSaving(false);
     }
@@ -167,7 +168,7 @@ function DraftEditor({ data, onSaved }: { data: AdminLegalDocument; onSaved: () 
       toast.success("Draft deleted");
       navigate("/dashboard/admin/legal");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't delete");
+      toast.error(errorMessage(e, "Couldn't delete"));
     }
   }
 
@@ -188,7 +189,7 @@ function DraftEditor({ data, onSaved }: { data: AdminLegalDocument; onSaved: () 
       toast.success(`Published as version ${published.document.version}`);
       onSaved();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't publish");
+      toast.error(errorMessage(e, "Couldn't publish"));
       setSaving(false);
     }
   }

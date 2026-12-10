@@ -16,11 +16,11 @@ public sealed class ShelterPatchValidator : AbstractValidator<ShelterPatchReques
         RuleFor(s => s.Name!).Must(n => n.Trim().Length is >= 1 and <= 120)
             .When(s => s.Name is not null).WithMessage("Give the shelter a name of up to 120 characters");
         RuleFor(s => s.Bio!).MaximumLength(4000).When(s => s.Bio is not null);
-        RuleFor(s => s.Kind!).Must(ShelterKinds.IsValid).When(s => s.Kind is not null)
+        RuleFor(s => s.Kind!).Must(ShelterKinds.IsValid).WithErrorCode(IssueCodes.InvalidChoice).When(s => s.Kind is not null)
             .WithMessage($"Kind must be one of: {string.Join(", ", ShelterKinds.All)}");
         RuleFor(s => s.RegistrationNumber!).MaximumLength(60).When(s => s.RegistrationNumber is not null);
         RuleFor(s => s.RegistrationState!).MaximumLength(60).When(s => s.RegistrationState is not null);
-        RuleFor(s => s.AcceptedSpecies!).Must(a => a.All(Species.IsValid)).When(s => s.AcceptedSpecies is not null)
+        RuleFor(s => s.AcceptedSpecies!).Must(a => a.All(Species.IsValid)).WithErrorCode(IssueCodes.InvalidChoice).When(s => s.AcceptedSpecies is not null)
             .WithMessage($"Species must be from: {string.Join(", ", Species.All)}");
         RuleFor(s => s.WebsiteUrl!).MaximumLength(300).When(s => s.WebsiteUrl is not null);
         RuleFor(s => s.Phone!).MaximumLength(40).When(s => s.Phone is not null);
@@ -54,11 +54,11 @@ internal static class ListingRules
         foreach (var (name, get) in new[] { ("goodWithKids", kids), ("goodWithDogs", dogs),
                                             ("goodWithCats", cats), ("houseTrained", trained) })
         {
-            v.RuleFor(x => get(x)!).Must(TriStates.IsValid).When(x => get(x) is not null)
+            v.RuleFor(x => get(x)!).Must(TriStates.IsValid).WithErrorCode(IssueCodes.InvalidChoice).When(x => get(x) is not null)
                 .OverridePropertyName(name).WithMessage($"{name} must be yes, no or unknown");
         }
 
-        v.RuleFor(x => energy(x)!).Must(EnergyLevels.IsValid).When(x => energy(x) is not null)
+        v.RuleFor(x => energy(x)!).Must(EnergyLevels.IsValid).WithErrorCode(IssueCodes.InvalidChoice).When(x => energy(x) is not null)
             .OverridePropertyName("energyLevel").WithMessage("Energy must be low, moderate or high");
         v.RuleFor(x => notes(x)!).MaximumLength(2000).When(x => notes(x) is not null)
             .OverridePropertyName("specialNeedsNotes");
@@ -92,7 +92,7 @@ public sealed class ListingStatusValidator : AbstractValidator<ListingStatusRequ
 {
     public ListingStatusValidator()
     {
-        RuleFor(s => s.Status).Must(ListingStatuses.IsValid)
+        RuleFor(s => s.Status).Must(ListingStatuses.IsValid).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Status must be one of: {string.Join(", ", ListingStatuses.All)}");
     }
 }
@@ -104,7 +104,7 @@ public sealed class CreateApplicationValidator : AbstractValidator<CreateApplica
         RuleFor(a => a.ListingId).NotEmpty().WithMessage("Say which animal you are applying for");
         RuleFor(a => a.HouseholdAdults).InclusiveBetween(1, 20).WithMessage("Between 1 and 20 adults");
         RuleFor(a => a.HouseholdChildren).InclusiveBetween(0, 20).WithMessage("Between 0 and 20 children");
-        RuleFor(a => a.HomeType).Must(t => t is not null && HomeTypes.IsValid(t))
+        RuleFor(a => a.HomeType).Must(t => t is not null && HomeTypes.IsValid(t)).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Home must be one of: {string.Join(", ", HomeTypes.All)}");
         RuleFor(a => a.HoursAlonePerDay).InclusiveBetween(0, 24).WithMessage("Between 0 and 24 hours");
         RuleFor(a => a.OtherPetsNotes!).MaximumLength(2000).When(a => a.OtherPetsNotes is not null);
@@ -118,7 +118,7 @@ public sealed class ApplicationStatusValidator : AbstractValidator<ApplicationSt
 {
     public ApplicationStatusValidator()
     {
-        RuleFor(s => s.Status).Must(ApplicationStatuses.Writable.Contains)
+        RuleFor(s => s.Status).Must(ApplicationStatuses.Writable.Contains).WithErrorCode(IssueCodes.InvalidChoice)
             .WithMessage($"Status must be one of: {string.Join(", ", ApplicationStatuses.Writable)}");
         RuleFor(s => s.Note!).MaximumLength(1000).When(s => s.Note is not null);
     }

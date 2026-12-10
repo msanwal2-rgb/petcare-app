@@ -6,6 +6,7 @@ using Leash.Core.Models.Dtos;
 using Leash.Core.Models.Enums;
 using Leash.Core.Services;
 using Leash.Core.Services.Interfaces;
+using Leash.Core.Validation;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -64,12 +65,11 @@ public sealed class AuthController(
             // nothing that answer did not.
             var setup = await emails.RequestAccountSetupAsync(request.Email, ct);
             return setup is null
-                ? ApiResults.Conflict("An account with that email already exists")
+                ? ApiResults.Conflict(ConflictCode.EmailTaken, "An account with that email already exists")
                 : ApiResults.Conflict(
+                    ConflictCode.FinishSetup,
                     "You've booked with us before. We've emailed you a link to set your password.",
-                    devMode.Enabled
-                        ? new { code = "finish_setup", devLink = setup }
-                        : (object)new { code = "finish_setup" });
+                    devMode.Enabled ? new { devLink = setup } : null);
         }
 
         // Best-effort. A mail provider being down is not a reason to throw away

@@ -16,6 +16,8 @@ import { ProgressLeash } from "@/components/ui/ProgressLeash";
 import { BLUR_DATA_URL } from "@/lib/photos";
 import { STRIPE_KEY } from "@/lib/payments";
 import { formatCents, formatDateTime } from "@/lib/utils";
+import { can } from "@/lib/actions";
+import { errorMessage } from "@/lib/serverErrors";
 
 /**
  * The applicant's view of their own application — the reference's
@@ -95,7 +97,11 @@ export default function AdoptionApplicationPage() {
   }
 
   const closed = ["completed", "rejected", "withdrawn"].includes(application.status);
-  const owesFee = application.status === "approved" && application.feeCents > 0;
+  // What the applicant may do is the server's answer (`lib/actions`): the fee
+  // is offered while it is owed, withdrawing while the application is open.
+  const actions = application.actions;
+  const owesFee = can(actions?.pay) || clientSecret !== null;
+  const feePaid = actions?.pay.reason?.code === "already_paid";
 
   async function pay() {
     setBusy(true);
@@ -111,7 +117,7 @@ export default function AdoptionApplicationPage() {
       reload();
     } catch (e) {
       toast.error("Couldn't take that payment", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     } finally {
       setBusy(false);
@@ -132,7 +138,7 @@ export default function AdoptionApplicationPage() {
       reload();
     } catch (e) {
       toast.error("Couldn't withdraw that", {
-        description: e instanceof Error ? e.message : undefined,
+        description: errorMessage(e),
       });
     } finally {
       setBusy(false);
@@ -227,7 +233,13 @@ export default function AdoptionApplicationPage() {
         </Panel>
       )}
 
-      {!closed && (
+      {feePaid && (
+        <p className="mt-6 rounded-2xl border border-mist bg-white px-4 py-3 text-sm text-charcoal/75">
+          Fee paid. The shelter will be in touch to complete the adoption.
+        </p>
+      )}
+
+      {can(actions?.withdraw) && (
         <div className="mt-6">
           <Button variant="ghost" size="sm" disabled={busy} onClick={withdraw}>
             Withdraw application

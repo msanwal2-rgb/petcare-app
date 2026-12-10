@@ -6,7 +6,7 @@ import type {
   OrderStatus,
   PlacedOrder,
 } from "@/types";
-import { getJson, postJson, patchJson, qs } from "./_client";
+import { checkJson, getJson, postJson, patchJson, qs } from "./_client";
 
 /**
  * Checkout and orders — API client.
@@ -43,6 +43,15 @@ export function quote(items: CartLineInput[], petId?: string | null): Promise<Ca
 /** POST /orders -> the placed order with its payment handoff (201). */
 export function createOrder(input: CreateOrderInput): Promise<PlacedOrder> {
   return postJson<PlacedOrder>("/orders", input);
+}
+
+/**
+ * POST /orders as a check (VALIDATION_PLAN.md V4): the order's shape — the
+ * address, the instructions, the lines — and nothing placed or charged.
+ * Stock and prices are `quoteCart`'s, and are checked again when it is placed.
+ */
+export function checkOrder(input: CreateOrderInput): Promise<void> {
+  return checkJson("POST", "/orders", input);
 }
 
 /** GET /orders -> the caller's own orders, newest first. */

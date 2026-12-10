@@ -19,11 +19,11 @@ public sealed class UpdateUserRequestValidator : AbstractValidator<UpdateUserReq
         // One of our own photos or nothing: an avatar at an address a user
         // types tells that host who views the profile (GDPR_PLAN.md G6).
         RuleFor(r => r.AvatarUrl)
-            .Must(OwnImages.IsAllowed).WithMessage(OwnImages.Message)
+            .Must(OwnImages.IsAllowed).WithErrorCode(IssueCodes.InvalidFormat).WithMessage(OwnImages.Message)
             .When(r => r.AvatarUrl is not null);
 
         RuleForEach(r => r.Roles)
-            .Must(UserRoles.IsValid).WithMessage("Unknown role.")
+            .Must(UserRoles.IsValid).WithErrorCode(IssueCodes.InvalidChoice).WithMessage("Unknown role.")
             .When(r => r.Roles is not null);
 
         When(r => r.Address is not null, () =>
