@@ -1,3 +1,203 @@
+# Deploying Leash
+
+Two layouts:
+
+- **[The Linux host](#the-linux-host-runbook)**: one Debian or Ubuntu server
+  (the netcup VPS), with nginx in front, the API as a systemd service and
+  PostgreSQL 18 on the same machine. The SPA and the API share **one
+  origin**, so there is no CORS, no `CrossSiteCookie` and no API address in
+  the CSP. This runbook comes first.
+- **[IIS](#deploying-to-iis-backend-and-frontend-as-two-sites)**: the review
+  PC, with two sites on :8080 and :8081 (below). Sections §4–§7, "Database"
+  and "Restoring a backup" apply to both.
+
+## The Linux host: runbook
+
+```
+browser ──https──▶ nginx :443 ─┬─ /api, /health, /swagger ─▶ Leash.Api 127.0.0.1:5000 ─▶ PostgreSQL 18 (localhost)
+                               └─ everything else ─▶ /opt/leash/current/web (the SPA)
+```
+
+| What | Where on the server | Deploys replace it? |
+|---|---|---|
+| Releases (api/, web/, db/, deploy/linux/) | `/opt/leash/releases/leash-<stamp>-<commit>/` | new folder each time; the five newest are kept |
+| The live release | `/opt/leash/current` → a symlink to one of them | yes, switched by `install-release.sh` |
+| **Every API setting and secret** | **`/etc/leash/api.env`** (root:leash, 0640) | **never** |
+| **The SPA's runtime settings** | **`/etc/leash/web/config.js`** (`apiBaseUrl: ""`) | **never** |
+| Session-cookie keys (ASP.NET data protection) | `/var/lib/leash/` | never (losing them signs everyone out) |
+| nginx site | `/etc/nginx/sites-available/leash` | only by `setup-server.sh` |
+| Certificate | `/etc/letsencrypt/live/<name>/` | renewed by certbot's timer |
+| Database dumps | `/var/backups/leash/` (nightly, 35 days) | never |
+
+**Keep** `/etc/leash/`, `/var/lib/leash/`, `/var/backups/leash/` and
+`/etc/letsencrypt/`. Everything under `/opt/leash/` can be rebuilt from a
+bundle.
+
+The scripts, all in `deploy/linux/` and shipped inside every bundle:
+
+| Script | Runs where | What it does |
+|---|---|---|
+| `deploy/publish-linux.sh` | your PC (Git Bash) | builds the bundle `deploy/out/leash-<stamp>-<commit>.tar.gz`; with `--deploy root@HOST` also uploads and installs it |
+| `setup-server.sh <name> [email]` | server, once | packages, user, PostgreSQL, `api.env`, systemd, nginx + certificate, firewall, backup timer. Safe to re-run |
+| `migrate.sh status \| apply \| init [--demo]` | server | the database: what is applied, apply what is pending, or load an empty one |
+| `install-release.sh [--migrate]` | server | puts a bundle live, checks `/health`, rolls back if the API does not come up |
+
+### 0. Before you start (decisions)
+
+- **The name.** The site needs a DNS name that points at the server, for
+  its certificate: the client's own (e.g. `app.<their domain>`, an A record
+  to `62.83.193.64` and an AAAA record to its IPv6 address) or, until then,
+  the server's netcup name `v2202612486280584006.luckysrv.de`. Moving to
+  the client's name later means running `setup-server.sh <new name>` again
+  and changing `App__Origin` and `AllowedHosts` in `api.env`.
+- **Demo data or real people.** `migrate.sh init --demo` loads the demo
+  accounts (review only). A server that will hold real people starts with
+  `migrate.sh init` and must meet §6 (the EU hosting checklist) first.
+
+### 1. Secure the server (by hand, once)
+
+As root, over SSH:
+
+```bash
+passwd                                   # replace the password the provider sent
+adduser <you> && usermod -aG sudo <you>  # a named account for each person (§6)
+# put your public key in /home/<you>/.ssh/authorized_keys, check you can log in with it, then:
+sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/; s/^#\?PermitRootLogin .*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config
+systemctl reload ssh
+apt-get update && apt-get -y upgrade
+```
+
+**Check:** a new SSH session with your key works *before* you close the old
+one; `ssh -o PubkeyAuthentication=no root@HOST` is refused.
+
+### 2. Build a bundle and copy it up (your PC)
+
+```bash
+./deploy/publish-linux.sh
+scp deploy/out/leash-<stamp>.tar.gz root@HOST:/tmp/
+```
+
+**Check:** the script ends `✓ …/leash-<stamp>.tar.gz` and does not say
+"built with uncommitted changes" (build from a commit).
+
+### 3. Set up the server (once)
+
+```bash
+mkdir -p /opt/leash/releases
+tar -xzf /tmp/leash-<stamp>.tar.gz -C /opt/leash/releases/
+cd /opt/leash/releases/leash-<stamp>
+chmod +x deploy/linux/*.sh
+./deploy/linux/setup-server.sh <name> <email for Let's Encrypt>
+```
+
+**Check:**
+- it ends `✓ Server ready`;
+- `ufw status` allows only OpenSSH, 80 and 443;
+- `ss -tlnp | grep 5432` shows `127.0.0.1` only;
+- `curl -I http://<name>` answers `301` to https.
+
+### 4. Load the database (once)
+
+```bash
+./deploy/linux/migrate.sh init --demo    # review server; without --demo for real people
+./deploy/linux/migrate.sh status
+```
+
+`init` runs `db/petapp.sql` (the whole current schema, every change
+through `015` already in it), `db/reference/`, and with `--demo`
+`db/devseed/` (the demo accounts and the first legal documents, published
+as pending legal review). The API creates the deleted-accounts register's
+table in `leash_register` itself.
+
+**Check:** `status` lists `001` to `015`, all `✓`, none `PENDING`.
+
+### 5. Put the release live
+
+```bash
+./deploy/linux/install-release.sh
+```
+
+**Check:**
+- it ends `✓ leash-<stamp> is live`;
+- `systemctl status leash-api` says `active (running)`;
+- `curl https://<name>/health` returns `{"status":"ok"}`;
+- in a browser, `https://<name>` opens, and signing in as
+  `maya.chen@example.com` / `leashdemo123` (demo data) works. In the
+  developer tools, the `leash.session` cookie is `Secure`, `HttpOnly`,
+  `SameSite=Lax`, and the console shows no CSP errors.
+
+Without `--demo` there is no account yet. Sign up on the site, then make
+that account an admin:
+`sudo -u postgres psql leash -c "UPDATE users SET \"isOps\" = true, \"staffRoles\" = '{admin}' WHERE email = '<you>'"`.
+Publish the terms, privacy notice and cookie policy from Admin → Legal
+("Publishing the legal documents", below).
+
+### 6. Every later deploy
+
+From your PC, in one step:
+
+```bash
+SSH_KEY=~/.ssh/<your key> ./deploy/publish-linux.sh --deploy root@HOST            # no new db/changes
+SSH_KEY=~/.ssh/<your key> ./deploy/publish-linux.sh --deploy root@HOST --migrate  # applies new db/changes first
+```
+
+`install-release.sh` refuses to switch when the bundle has a
+`db/changes/NNN_*.sql` that this database has not had, and lists them.
+Read that script's notes under **Database** below, then deploy with
+`--migrate`, which applies them, in order, before the new API starts. Each
+script refuses to run twice. If the new API does not answer `/health` within
+60 seconds, the previous release is put back. An applied migration stays
+applied; every one so far is additive, so the previous release runs on it.
+
+**Check:** as in step 5; `migrate.sh status` shows nothing pending.
+
+### 7. Settings (`/etc/leash/api.env`)
+
+`setup-server.sh` writes it from `deploy/linux/api.env.example`, with a
+fresh `Auth__Secret` and database password that it never prints. Change a
+value with `nano /etc/leash/api.env`, then `systemctl restart leash-api`.
+The keys are the ones in §2 and §4 below, with `:` written as `__`
+(`Payments__Stripe__SecretKey`, `Email__ResendApiKey`, …). Never copy this
+file into git or into a chat.
+
+| Setting | Set to |
+|---|---|
+| `App__Origin` | `https://<name>` |
+| `AllowedHosts` | `<name>;localhost;127.0.0.1` |
+| `Email__Provider` | `none` until Resend is set up (§4) |
+| `ConnectionStrings__Register` | the `leash_register` database (never `Privacy__Register__Provider=none` on this host) |
+| `Swagger__Enabled` | `true` for review; `false` before real users |
+| `Logging__LogLevel__Default` | `Warning`, so stand-in emails' recipients stay out of the journal |
+
+Not needed here: `Cors__Origins`, `Auth__CrossSiteCookie` and
+`Network__TrustedProxies` (nginx is on loopback, which is always trusted).
+
+### 8. Logs and backups
+
+- **The API:** `journalctl -u leash-api`, kept 30 days
+  (`/etc/systemd/journald.conf.d/leash.conf`).
+- **nginx:** `/var/log/nginx/leash.access.log`: path only, never the query
+  string; daily, 30 files kept.
+- **PostgreSQL:** `/var/log/postgresql/`; statements never logged,
+  connections logged (`/etc/postgresql/18/main/conf.d/leash.conf`).
+- **Backups:** `systemctl list-timers leash-backup.timer`; dumps in
+  `/var/backups/leash/`. **They are on the same disk and not encrypted.**
+  They protect against a mistake, not the loss of the server. Copying them
+  off the server, encrypted, to EU storage is still to do (§6).
+  Test one: `sudo -u postgres pg_restore -l /var/backups/leash/leash-<stamp>.dump | head`.
+
+### 9. When something is wrong
+
+| Symptom | Look at |
+|---|---|
+| `install-release.sh` rolled back | the journal lines it printed; usually a missing setting (the API names it) or a pending migration |
+| 502 from nginx | `systemctl status leash-api`; `journalctl -u leash-api -n 50` |
+| The API refuses to start: "erased accounts are back" | "Restoring a backup", below (`./Leash.Api --reconcile-restore`, run from `/opt/leash/current/api` as the `leash` user with `/etc/leash/api.env` loaded) |
+| Signed out after every deploy | `/var/lib/leash` is missing or not owned by `leash` |
+| Certificate | `certbot certificates`; `certbot renew --dry-run` |
+
+---
+
 # Deploying to IIS: backend and frontend as two sites
 
 | Site | Port | Folder | What it is |

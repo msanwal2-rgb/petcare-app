@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Leash.Api.Http;
 using Leash.Api.Tests.Infrastructure;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.HttpOverrides;
 
 namespace Leash.Api.Tests;
 
@@ -27,6 +28,19 @@ public sealed class ClientIpTests
         Assert.Contains(System.Net.IPNetwork.Parse("172.16.0.0/12"), options.KnownIPNetworks);
         Assert.Contains(System.Net.IPNetwork.Parse("127.0.0.0/8"), options.KnownIPNetworks);
         Assert.Null(options.ForwardLimit);
+    }
+
+    [Fact]
+    public void The_scheme_is_taken_from_a_trusted_proxy_but_never_the_host()
+    {
+        // nginx ends TLS on the Linux host and talks plain http to the API;
+        // X-Forwarded-Proto is how the API knows the browser used https.
+        var options = new ForwardedHeadersOptions();
+        NetworkSetup.Apply(options, NetworkSetup.Parse([]));
+
+        Assert.True(options.ForwardedHeaders.HasFlag(ForwardedHeaders.XForwardedFor));
+        Assert.True(options.ForwardedHeaders.HasFlag(ForwardedHeaders.XForwardedProto));
+        Assert.False(options.ForwardedHeaders.HasFlag(ForwardedHeaders.XForwardedHost));
     }
 
     [Theory]
@@ -72,5 +86,26 @@ public sealed class ClientIpEndpointTests(DatabaseFixture db) : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Unauthorized, (await AttemptAsync(n)).StatusCode);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, (await AttemptAsync(21)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("https", true)]
+    [InlineData(null, false)]
+    public async Task Behind_a_TLS_proxy_the_session_cookie_is_Secure(string? forwardedProto, bool secure)
+    {
+        // The session cookie's policy is SameAsRequest: Secure exactly when
+        // the browser's request was https, which behind nginx only the
+        // X-Forwarded-Proto header can say.
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login")
+        {
+            Content = JsonContent.Create(new { email = "maya.chen@example.com", password = "leashdemo123" }),
+        };
+        if (forwardedProto is not null) request.Headers.Add("X-Forwarded-Proto", forwardedProto);
+
+        var response = await _app.CreateSessionClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var session = response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("leash.session="));
+        Assert.Equal(secure, session.Contains("; secure", StringComparison.OrdinalIgnoreCase));
     }
 }

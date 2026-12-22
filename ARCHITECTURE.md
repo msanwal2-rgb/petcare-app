@@ -620,7 +620,12 @@ web/src/
   it and sends `credentials: "include"`. The API allows the SPA in
   `Cors:Origins`. There is no Vite proxy. A new endpoint needs nothing extra
   to work cross-origin; a new *header* the client sends would need to be
-  allowed (the policy allows any header today).
+  allowed (the policy allows any header today). **On the Linux host they are
+  one origin again** (`deploy/linux/nginx-leash.conf`): nginx serves the SPA
+  and passes `/api` to the API, `config.js` there says `apiBaseUrl: ""`, and
+  `Cors:Origins` is unset. The client code is the same in both layouts. The
+  CSP lives in both `web/public/web.config` and the nginx site;
+  `WebSecurityPolicyTests` checks both.
 - **`@/` resolves to `src/`** — declared in *both* `vite.config.ts` and
   `tsconfig.app.json`. Both are needed (`tsc -b` runs first in `npm run build`).
 - **Pages call `src/api/*`, never `fetch`.** That rule is what kept the reference
@@ -740,7 +745,7 @@ production (double underscore for nesting: `ConnectionStrings__Default`).
 | `Payments:Stripe:WebhookSecret` | The webhook endpoint's signing secret. **Unset ⇒ every webhook is a 403** |
 | `Telemetry:Requests:Enabled` / `:WriterEnabled` / `:QueueCapacity` | The request log (STATUS §3-MON): the middleware and its writer (default on), only the writer (the tests turn it off and flush by hand), and how many records may wait before new ones are dropped (10,000). Safe on every instance |
 | `Telemetry:Errors:Enabled` / `:WriterEnabled` / `:QueueCapacity` | The error log (STATUS §3-MON): capturing logged errors and its writer (default on; the exception handler's 500 answer does not depend on it), only the writer (off in the tests), and the queue (2,000) |
-| `Network:TrustedProxies` | Addresses or CIDR networks of proxies allowed to say who the client was in `X-Forwarded-For`. Loopback is always trusted. **A value that does not parse refuses to start.** `Http/NetworkSetup.cs` |
+| `Network:TrustedProxies` | Addresses or CIDR networks of proxies allowed to say who the client was (`X-Forwarded-For`) and whether it used https (`X-Forwarded-Proto`, which makes the `SameAsRequest` cookies `Secure` behind nginx). Loopback is always trusted. The host header is never taken from a proxy. **A value that does not parse refuses to start.** `Http/NetworkSetup.cs` |
 | `Telemetry:Maintenance:Enabled` / `:IntervalMinutes` | The monitoring tables' partition and retention job (default on, 360). Safe on every instance |
 | `Telemetry:Retention:ApiRequestDays` / `:ErrorDays` / `:HourlyStatsMonths` | 30 / 90 / 13 (owner, 2026-11-28). Activity is never trimmed |
 | `Legal:MinimumAge` / `:MinimumAgeByCountry:{CC}` | The age a person confirms at signup and guest booking (18, D16; never below 13). Per country when the app knows it (not yet). GDPR_PLAN.md Phase 2 |
