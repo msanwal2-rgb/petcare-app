@@ -1,0 +1,58 @@
+# ──────────────────────────────────────────────────────────────────────────
+# The Leash API as a systemd service. Installed to
+# /etc/systemd/system/leash-api.service by deploy/linux/setup-server.sh.
+#
+# A self-contained linux-x64 build (deploy/publish-linux.sh): no .NET runtime
+# on the host. Kestrel listens on loopback only; nginx is the way in.
+# Every setting, secrets included, comes from /etc/leash/api.env
+# (root:leash, 0640), never from a file in the release folder.
+#
+# /var/lib/leash (StateDirectory) is the one place it writes: ASP.NET's
+# data-protection keys, which seal the session cookie. Kept there, a restart
+# or a deploy does not sign everyone out.
+#
+#   systemctl status leash-api        is it up
+#   journalctl -u leash-api -n 100    what it said (kept 30 days)
+# ──────────────────────────────────────────────────────────────────────────
+[Unit]
+Description=Leash API
+After=network-online.target postgresql.service
+Wants=network-online.target
+# The restore gate refuses to start on purpose (deploy/README.md, "Restoring
+# a backup"); five tries in five minutes, then systemd stops trying.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=leash
+Group=leash
+WorkingDirectory=/opt/leash/current/api
+ExecStart=/opt/leash/current/api/Leash.Api
+EnvironmentFile=/etc/leash/api.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+Environment=HOME=/var/lib/leash
+Environment=DOTNET_NOLOGO=1
+StateDirectory=leash
+StateDirectoryMode=0700
+
+# The fulfilment, erasure, retention and outbox jobs run inside this
+# process: keep it running.
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+# Hardening: read-only everywhere but /var/lib/leash.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

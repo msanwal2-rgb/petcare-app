@@ -29,8 +29,15 @@ namespace Leash.Api.Http;
 /// peer, so its <c>X-Forwarded-For</c> is ignored entirely. Under IIS
 /// in-process hosting the peer is the real client.
 ///
-/// Only <c>X-Forwarded-For</c>: the host and scheme headers are not honoured,
-/// because emailed links come from <c>App:Origin</c>, never the request.
+/// <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c>, from the same trusted
+/// proxies only. The scheme matters behind a proxy that ends TLS (nginx on the
+/// Linux host, deploy/README.md): without it every request looks like plain
+/// http, so the session cookie loses <c>Secure</c> (its policy is
+/// <c>SameAsRequest</c>) and Google sign-in would send an http redirect URI.
+/// An untrusted caller's <c>X-Forwarded-Proto</c> is ignored like its
+/// <c>X-Forwarded-For</c>. The host header is not honoured: emailed links come
+/// from <c>App:Origin</c>, never the request, and the proxy passes the real
+/// <c>Host</c> through.
 /// </summary>
 public static class NetworkSetup
 {
@@ -71,7 +78,7 @@ public static class NetworkSetup
 
     public static void Apply(ForwardedHeadersOptions options, TrustedProxies trusted)
     {
-        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
 
         // No fixed number of hops: walk back through as many trusted proxies
         // as there are, and no further.

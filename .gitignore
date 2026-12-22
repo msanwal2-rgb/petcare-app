@@ -71,3 +71,6 @@ API/.vs/
 .idea/
 *.suo
 
+
+# Linux release bundles (deploy/publish-linux.sh)
+deploy/out/

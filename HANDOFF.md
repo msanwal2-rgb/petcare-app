@@ -4,6 +4,36 @@ For whoever picks this up next. Written at the end of **M10, adoption**, 2026-10
 
 ---
 
+## 0-DEP. Deploying to the Linux host (2026-12-22, branch `deployment`)
+
+STATUS §3-DEP has what landed; `deploy/README.md` ("The Linux host:
+runbook") is the step-by-step. What to know:
+
+- **It is live**: https://v2202612486280584006.luckysrv.de (Debian 13), with
+  demo data. Deploy with `SSH_KEY=~/.ssh/leash_netcup_ed25519
+  ./deploy/publish-linux.sh --deploy root@62.83.193.64` (add `--migrate` when
+  there are new `db/changes`). The scripts support Debian and Ubuntu only.
+- **Never `. /etc/os-release` in a script that has a `NAME` variable**: the
+  file sets `NAME` too. That's how the first certificate was requested for
+  "Debian GNU/Linux".
+- **Nothing nginx serves may live under `/etc/leash`** (0750, the secrets).
+  That's why `config.js` is in `/etc/leash-web`.
+- **Never source `/etc/leash/api.env` in a shell.** The connection strings
+  contain `;`. `migrate.sh` reads them with `grep`; systemd reads the file
+  itself.
+- **Line endings.** `core.autocrlf` is on, so the scripts are CRLF in the
+  working tree. `publish-linux.sh` strips the CRs inside the bundle. Copying
+  a script to the server any other way breaks it (`$'\r': command not found`).
+- **Don't add `X-Forwarded-Host`.** Emailed links come from `App:Origin`,
+  and nginx passes the real `Host` through.
+- **A CSP change goes in two files**: `web/public/web.config` and
+  `deploy/linux/nginx-leash.conf` (twice in that file: once at server level
+  and once in `location = /index.html`, because nginx doesn't inherit
+  `add_header` into a location that sets its own). `WebSecurityPolicyTests`
+  fails if they drift.
+
+---
+
 ## 0-VAL3. Validation owned by the API — phase 3 (2026-12-09, branch `api-validation`)
 
 The web switched over (V6). VALIDATION_PLAN.md §9 has what landed, and STATUS
