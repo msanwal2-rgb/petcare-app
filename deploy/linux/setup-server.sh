@@ -8,7 +8,7 @@
 # e.g. ./deploy/linux/setup-server.sh leash.example.com ops@example.com
 #
 # Safe to re-run: every step keeps what is already there. Never overwrites
-# /etc/leash/api.env (the secrets) or /etc/leash/web/config.js.
+# /etc/leash/api.env (the secrets) or /etc/leash-web/config.js.
 #
 #   1. Packages: nginx, PostgreSQL 18 (PGDG), certbot, ufw, ICU.
 #   2. The `leash` system user and the folders.
@@ -32,8 +32,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PG=18
 
 [[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
-. /etc/os-release
-[[ "$ID" == debian || "$ID" == ubuntu ]] || { echo "Debian or Ubuntu only (this is $ID)." >&2; exit 1; }
+# In a subshell: /etc/os-release sets NAME, which would overwrite ours.
+OS_ID=$(. /etc/os-release && echo "$ID")
+[[ "$OS_ID" == debian || "$OS_ID" == ubuntu ]] || { echo "Debian or Ubuntu only (this is $OS_ID)." >&2; exit 1; }
 step() { echo; echo "── $*"; }
 
 # ── 1. Packages ──────────────────────────────────────────────────────────
@@ -54,8 +55,10 @@ echo "nginx $(nginx -v 2>&1 | sed 's|.*/||'), PostgreSQL $PG, $ICU"
 step "User and folders"
 id leash &>/dev/null || useradd --system --home-dir /var/lib/leash --no-create-home --shell /usr/sbin/nologin leash
 install -d -m 0755 -o root -g root /opt/leash /opt/leash/releases /var/www/letsencrypt
+# The secrets: the API (group leash) may read them, nginx may not.
 install -d -m 0750 -o root -g leash /etc/leash
-install -d -m 0755 -o root -g root /etc/leash/web
+# config.js is public (nginx serves it), so it lives outside /etc/leash.
+install -d -m 0755 -o root -g root /etc/leash-web
 install -d -m 0700 -o postgres -g postgres /var/backups/leash
 echo "ok"
 
@@ -116,8 +119,8 @@ if [[ ! -f /etc/leash/api.env ]]; then
 else
   echo "kept /etc/leash/api.env"
 fi
-if [[ ! -f /etc/leash/web/config.js ]]; then
-  cat > /etc/leash/web/config.js <<'EOF'
+if [[ ! -f /etc/leash-web/config.js ]]; then
+  cat > /etc/leash-web/config.js <<'EOF'
 // Leash runtime settings on this server (deploy/linux/setup-server.sh).
 // The API is on this same origin behind nginx, so apiBaseUrl is "".
 // stripePublishableKey: Stripe's pk_… key once Payments__Provider=stripe.
@@ -126,10 +129,10 @@ window.LEASH_CONFIG = {
   stripePublishableKey: "",
 };
 EOF
-  chmod 0644 /etc/leash/web/config.js
-  echo "wrote /etc/leash/web/config.js"
+  chmod 0644 /etc/leash-web/config.js
+  echo "wrote /etc/leash-web/config.js"
 else
-  echo "kept /etc/leash/web/config.js"
+  echo "kept /etc/leash-web/config.js"
 fi
 
 # ── 5. The API service, journald ─────────────────────────────────────────

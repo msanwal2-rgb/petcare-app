@@ -23,13 +23,13 @@ browser ──https──▶ nginx :443 ─┬─ /api, /health, /swagger ─▶
 | Releases (api/, web/, db/, deploy/linux/) | `/opt/leash/releases/leash-<stamp>-<commit>/` | new folder each time; the five newest are kept |
 | The live release | `/opt/leash/current` → a symlink to one of them | yes, switched by `install-release.sh` |
 | **Every API setting and secret** | **`/etc/leash/api.env`** (root:leash, 0640) | **never** |
-| **The SPA's runtime settings** | **`/etc/leash/web/config.js`** (`apiBaseUrl: ""`) | **never** |
+| **The SPA's runtime settings** | **`/etc/leash-web/config.js`** (`apiBaseUrl: ""`) | **never** |
 | Session-cookie keys (ASP.NET data protection) | `/var/lib/leash/` | never (losing them signs everyone out) |
 | nginx site | `/etc/nginx/sites-available/leash` | only by `setup-server.sh` |
 | Certificate | `/etc/letsencrypt/live/<name>/` | renewed by certbot's timer |
 | Database dumps | `/var/backups/leash/` (nightly, 35 days) | never |
 
-**Keep** `/etc/leash/`, `/var/lib/leash/`, `/var/backups/leash/` and
+**Keep** `/etc/leash/`, `/etc/leash-web/`, `/var/lib/leash/`, `/var/backups/leash/` and
 `/etc/letsencrypt/`. Everything under `/opt/leash/` can be rebuilt from a
 bundle.
 

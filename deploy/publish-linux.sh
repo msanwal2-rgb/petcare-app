@@ -14,7 +14,7 @@
 #   api/            dotnet publish, linux-x64, self-contained (no .NET on the host),
 #                   without appsettings.Development.json (it holds the dev key)
 #   web/            web/dist, without config.js (the server keeps its own in
-#                   /etc/leash/web) and web.config (IIS only)
+#                   /etc/leash-web) and web.config (IIS only)
 #   db/             petapp.sql, changes/, reference/, devseed/*.sql
 #   deploy/linux/   the server scripts, the nginx site and the systemd unit
 #   RELEASE         the commit it was built from

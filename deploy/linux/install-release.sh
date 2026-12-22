@@ -15,7 +15,7 @@
 #    (A migration already applied stays applied; each one so far is additive.)
 # 4. Keeps the five newest releases.
 #
-# Never touches /etc/leash (api.env, web/config.js): the server's settings.
+# Never touches /etc/leash/api.env or /etc/leash-web/config.js: the server's settings.
 # ──────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
